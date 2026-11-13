@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Sequence
 from typing import Protocol
 
 from guard_core._misconfiguration_kinds import (
@@ -182,32 +183,31 @@ def _states_every_changed_default(config: StagedDefaultsConfig) -> bool:
     )
 
 
-def signal_changed_defaults(config: StagedDefaultsConfig) -> None:
-    if not logger.isEnabledFor(logging.WARNING):
-        return
-    if _states_every_changed_default(config):
-        return
-    entries = (
-        _DEFAULT_ENTRIES
-        if _states_only_defaults(config)
-        else _changed_default_entries(config)
-    )
+def _entries_to_state(config: StagedDefaultsConfig) -> Sequence[tuple[str, str]]:
+    if _states_only_defaults(config):
+        return _DEFAULT_ENTRIES
+    return _changed_default_entries(config)
+
+
+def _claim_unlogged_entries(
+    config: StagedDefaultsConfig, entries: Sequence[tuple[str, str]]
+) -> tuple[str, tuple[str, ...]] | None:
     if not entries:
-        return
+        return None
     logged = _changed_defaults_logged.for_app(config)
     if logged:
         entries = [pair for pair in entries if pair[0] not in logged]
         if not entries:
-            return
+            return None
     if entries is _DEFAULT_ENTRIES:
         logged.update(_DEFAULT_ENTRY_IDS)
-        text = _DEFAULT_ENTRY_TEXT
-        flips = _DEFAULT_ENTRY_IDS
-    else:
-        texts = dict(entries)
-        logged.update(texts)
-        text = "; ".join(texts.values())
-        flips = tuple(texts)
+        return _DEFAULT_ENTRY_TEXT, _DEFAULT_ENTRY_IDS
+    texts = dict(entries)
+    logged.update(texts)
+    return "; ".join(texts.values()), tuple(texts)
+
+
+def _log_changed_defaults(text: str, flips: tuple[str, ...]) -> None:
     logger.warning(
         "guard-core 5.0.0 changed defaults that this configuration leaves unset: "
         "%s. Each default is logged once per configuration.",
@@ -216,6 +216,16 @@ def signal_changed_defaults(config: StagedDefaultsConfig) -> None:
             "problems": tuple((_CHANGED_DEFAULT_KINDS[flip], None) for flip in flips)
         },
     )
+
+
+def signal_changed_defaults(config: StagedDefaultsConfig) -> None:
+    if not logger.isEnabledFor(logging.WARNING):
+        return
+    if _states_every_changed_default(config):
+        return
+    claimed = _claim_unlogged_entries(config, _entries_to_state(config))
+    if claimed is not None:
+        _log_changed_defaults(*claimed)
 
 
 def _warn_default_redis_prefix() -> None:
