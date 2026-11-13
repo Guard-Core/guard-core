@@ -1124,6 +1124,28 @@ class _SecurityConfigFields(BaseModel, Generic[RequestT]):
         ),
     )
 
+    agent_stop_timeout: float | None = Field(
+        default=None,
+        gt=0,
+        description=(
+            "Overall seconds the agent's stop() spends on its last flush. None "
+            "defers to the agent's own default (5.0). Each batch is sent once, "
+            "without retries or backoff; what is still unsent after the deadline "
+            "stays in Redis when it is configured and is counted as lost "
+            "otherwise."
+        ),
+    )
+
+    agent_buffer_block_timeout: float | None = Field(
+        default=None,
+        gt=0,
+        description=(
+            "Seconds the agent's 'block' buffer overflow policy waits for free "
+            "space before dropping the new entry with a sampled warning. None "
+            "defers to the agent's own default (1.0)."
+        ),
+    )
+
     agent_compression_enabled: bool | None = Field(
         default=None,
         description=(

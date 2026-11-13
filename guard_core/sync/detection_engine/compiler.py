@@ -10,7 +10,7 @@ from typing import TypeVar
 
 from guard_core._lazy_patterns import module_reexport_lookup
 from guard_core.exceptions import BodyReadFailedError as BodyReadFailedError
-from guard_core.exceptions import RegexQueueWaitError
+from guard_core.exceptions import PatternScanError, RegexQueueWaitError
 from guard_core.sync._utils._scan_outcomes import (
     SCAN_OUTCOME_QUEUE_WAIT,
     SCAN_OUTCOME_RUN_TIMEOUT,
@@ -385,8 +385,8 @@ class PatternCompiler:
                 future.cancel()
                 report_scan_timeout()
                 return None
-            except Exception:
-                return None
+            except Exception as error:
+                raise PatternScanError from error
 
         return safe_match
 
@@ -440,8 +440,8 @@ class PatternCompiler:
                 report_scan_timeout()
                 scan_outcome.append(SCAN_OUTCOME_RUN_TIMEOUT)
                 return []
-            except Exception:
-                return []
+            except Exception as error:
+                raise PatternScanError from error
 
         return safe_finditer
 

@@ -28,7 +28,7 @@ from guard_core._utils.scan_config_scope import (
 )
 from guard_core._utils.scan_surface import note_scan_surface
 from guard_core._utils.user_agent_compiler import user_agent_compiler
-from guard_core.exceptions import BodyReadFailedError
+from guard_core.exceptions import BodyReadFailedError, PatternScanError
 
 if TYPE_CHECKING:
     from guard_core.handlers.suspatterns_handler import SusPatternsManager
@@ -727,6 +727,8 @@ async def _check_value_enhanced(
 
         return True, "Threat detected", threats, None
 
+    except PatternScanError:
+        raise
     except (RecursionError, BodyReadFailedError) as error:
         note_scan_surface(error, context)
         raise

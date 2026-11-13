@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from guard_core.exceptions import GeoLookupFailedError
 from guard_core.handlers.ipinfo_handler import IPInfoManager
 
 
@@ -188,8 +189,8 @@ async def test_get_country_exception_with_agent(
     mock_reader.get.side_effect = Exception("Database corrupted")
     manager.reader = mock_reader
 
-    result = manager.get_country("192.168.1.100")
-    assert result is None
+    with pytest.raises(GeoLookupFailedError):
+        manager.get_country("192.168.1.100")
 
     await asyncio.sleep(0.1)
 
@@ -226,8 +227,8 @@ def test_get_country_exception_create_task_fails(  # async-only
         "guard_core.handlers.ipinfo_handler.asyncio.create_task",
         side_effect=mock_create_task,
     ):
-        result = manager.get_country("192.168.1.100")
-        assert result is None
+        with pytest.raises(GeoLookupFailedError):
+            manager.get_country("192.168.1.100")
 
     assert create_task_called
     mock_agent.send_event.assert_not_called()
@@ -244,8 +245,8 @@ async def test_get_country_exception_no_agent(
     mock_reader.get.side_effect = Exception("Database error")
     manager.reader = mock_reader
 
-    result = manager.get_country("192.168.1.100")
-    assert result is None
+    with pytest.raises(GeoLookupFailedError):
+        manager.get_country("192.168.1.100")
 
 
 @pytest.mark.asyncio

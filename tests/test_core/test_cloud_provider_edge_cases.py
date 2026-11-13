@@ -74,6 +74,7 @@ async def test_check_passive_mode(
     cloud_check.config.passive_mode = True
 
     with patch.object(cloud_check, "cloud_handler") as mock_cloud_handler:
+        mock_cloud_handler.providers_without_ranges.return_value = []
         mock_cloud_handler.is_cloud_ip.return_value = True
         mock_cloud_handler.get_cloud_provider_details.return_value = (
             "AWS",
@@ -105,6 +106,7 @@ async def test_check_not_cloud_ip(
     cloud_check: CloudProviderCheck, mock_request: Mock
 ) -> None:
     with patch.object(cloud_check, "cloud_handler") as mock_cloud_handler:
+        mock_cloud_handler.providers_without_ranges.return_value = []
         mock_cloud_handler.is_cloud_ip.return_value = False
 
         result = await cloud_check.check(mock_request)
@@ -118,6 +120,7 @@ async def test_check_cloud_ip_active_mode(
     cloud_check.config.passive_mode = False
 
     with patch.object(cloud_check, "cloud_handler") as mock_cloud_handler:
+        mock_cloud_handler.providers_without_ranges.return_value = []
         mock_cloud_handler.is_cloud_ip.return_value = True
         mock_cloud_handler.get_cloud_provider_details.return_value = (
             "AWS",

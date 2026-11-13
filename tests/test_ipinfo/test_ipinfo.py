@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, Mock, call, patch
 import maxminddb
 import pytest
 
+from guard_core.exceptions import GeoDatabaseLoadError, GeoLookupFailedError
 from guard_core.handlers.ipinfo_handler import IPInfoManager, _describe_download_error
 from tests.geo_fixture import country_database_bytes
 from tests.mock_download import streamed
@@ -205,7 +206,8 @@ async def test_get_country_exception_handling(tmp_path: Path) -> None:
     db.reader = Mock()
     db.reader.get.side_effect = Exception("DB error")
 
-    assert db.get_country("1.1.1.1") is None
+    with pytest.raises(GeoLookupFailedError):
+        db.get_country("1.1.1.1")
 
 
 def test_db_age_check_missing_db(tmp_path: Path) -> None:
@@ -860,7 +862,8 @@ async def test_get_country_exception_with_agent_dispatches_geo_event(  # async-o
         return Mock()
 
     with patch("asyncio.create_task", side_effect=fake_create_task):
-        assert mgr.get_country("4.4.4.4") is None
+        with pytest.raises(GeoLookupFailedError):
+            mgr.get_country("4.4.4.4")
 
     assert len(captured) == 1
     IPInfoManager._instance = None
@@ -877,7 +880,8 @@ async def test_get_country_exception_with_agent_handles_create_task_failure(
     mgr.agent_handler.send_event = AsyncMock()
 
     with patch("asyncio.create_task", side_effect=RuntimeError("no loop")):
-        assert mgr.get_country("5.5.5.5") is None
+        with pytest.raises(GeoLookupFailedError):
+            mgr.get_country("5.5.5.5")
     IPInfoManager._instance = None
 
 
@@ -1194,9 +1198,9 @@ async def test_get_country_warns_permanent_failure_after_failed_init_attempt(
     assert db.reader is None
 
     with caplog.at_level("WARNING", logger="guard_core.handlers.ipinfo"):
-        result = db.get_country("1.1.1.1")
+        with pytest.raises(GeoDatabaseLoadError):
+            db.get_country("1.1.1.1")
 
-    assert result is None
     assert "failed initialization attempt" in caplog.text
     assert "1.1.1.1" not in caplog.text
     IPInfoManager._instance = None

@@ -19,6 +19,13 @@ from guard_core.sync.protocols.request_protocol import SyncGuardRequest
 from tests.geo_fixture import CLIENT_IP, country_database_bytes
 
 
+def _verdict(ip: str, config: SyncSecurityConfig, manager: IPInfoManager) -> object:
+    try:
+        return check_ip_country(ip, config, manager)
+    except GeoDatabaseLoadError:
+        return "database_load_failed"
+
+
 @pytest.fixture(autouse=True)
 def _reset_singleton() -> Generator[None, None, None]:
     IPInfoManager._instance = None
@@ -108,16 +115,14 @@ def test_a_failing_download_is_attempted_once_per_backoff_window(
 
     with patch.object(manager, "_download_database", download):
         denied = [
-            check_ip_country(CLIENT_IP, _allow_list_config(manager), manager)
-            for _ in range(5)
+            _verdict(CLIENT_IP, _allow_list_config(manager), manager) for _ in range(5)
         ]
         allowed = [
-            check_ip_country(CLIENT_IP, _blocking_config(manager), manager)
-            for _ in range(5)
+            _verdict(CLIENT_IP, _blocking_config(manager), manager) for _ in range(5)
         ]
 
-    assert denied == [True] * 5
-    assert allowed == [False] * 5
+    assert denied == ["database_load_failed"] * 5
+    assert allowed == ["database_load_failed"] * 5
     assert download.call_count == 1
     assert manager._last_load_error is None
 
@@ -134,11 +139,11 @@ def test_a_load_that_fails_at_startup_is_retried_after_the_backoff(
         manager.initialize()
     manager.db_path.write_bytes(country_database_bytes("CN"))
 
-    within_the_backoff = check_ip_country(CLIENT_IP, _blocking_config(manager), manager)
+    within_the_backoff = _verdict(CLIENT_IP, _blocking_config(manager), manager)
     time.sleep(0.3)
-    after_the_backoff = check_ip_country(CLIENT_IP, _blocking_config(manager), manager)
+    after_the_backoff = _verdict(CLIENT_IP, _blocking_config(manager), manager)
 
-    assert within_the_backoff is False
+    assert within_the_backoff == "database_load_failed"
     assert after_the_backoff is True
 
 
@@ -154,11 +159,10 @@ def test_a_download_that_does_not_open_counts_as_a_failed_attempt(
 
     with patch.object(manager, "_download_database", download):
         verdicts = [
-            check_ip_country(CLIENT_IP, _allow_list_config(manager), manager)
-            for _ in range(3)
+            _verdict(CLIENT_IP, _allow_list_config(manager), manager) for _ in range(3)
         ]
 
-    assert verdicts == [True] * 3
+    assert verdicts == ["database_load_failed"] * 3
     assert download.call_count == 1
     assert manager.reader is None
     assert not manager.db_path.exists()
@@ -173,7 +177,7 @@ def test_a_request_after_a_failed_attempt_retries_once_the_backoff_ends(
 
     with patch.object(manager, "_download_database", download):
         for _ in range(3):
-            check_ip_country(CLIENT_IP, _allow_list_config(manager), manager)
+            _verdict(CLIENT_IP, _allow_list_config(manager), manager)
 
     assert download.call_count == 3
 

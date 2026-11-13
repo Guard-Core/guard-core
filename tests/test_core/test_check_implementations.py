@@ -1046,6 +1046,7 @@ async def test_cloud_provider_blocks() -> None:
     req.state.is_whitelisted = False
     req.state.client_ip = "1.2.3.4"
     with patch.object(check, "cloud_handler") as mock_ch:
+        mock_ch.providers_without_ranges.return_value = []
         mock_ch.is_cloud_ip = MagicMock(return_value=True)
         mock_ch.get_cloud_provider_details = MagicMock(return_value=None)
         with patch(f"{_IMPL}.cloud_provider.log_activity", new_callable=AsyncMock):
@@ -1061,6 +1062,7 @@ async def test_cloud_provider_not_cloud_ip() -> None:
     req.state.is_whitelisted = False
     req.state.client_ip = "1.2.3.4"
     with patch.object(check, "cloud_handler") as mock_ch:
+        mock_ch.providers_without_ranges.return_value = []
         mock_ch.is_cloud_ip = MagicMock(return_value=False)
         result = await check.check(req)
     assert result is None
@@ -1074,6 +1076,7 @@ async def test_cloud_provider_passive_mode() -> None:
     req.state.is_whitelisted = False
     req.state.client_ip = "1.2.3.4"
     with patch.object(check, "cloud_handler") as mock_ch:
+        mock_ch.providers_without_ranges.return_value = []
         mock_ch.is_cloud_ip = MagicMock(return_value=True)
         mock_ch.get_cloud_provider_details = MagicMock(return_value=None)
         with patch(f"{_IMPL}.cloud_provider.log_activity", new_callable=AsyncMock):

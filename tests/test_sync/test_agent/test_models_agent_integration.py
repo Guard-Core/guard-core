@@ -300,6 +300,8 @@ FORWARDED_OPTIONAL_AGENT_FIELDS: list[tuple[str, str, object]] = [
     ("agent_backoff_factor", "backoff_factor", 2.5),
     ("agent_sensitive_headers", "sensitive_headers", ["x-secret"]),
     ("agent_max_payload_size", "max_payload_size", 2048),
+    ("agent_stop_timeout", "stop_timeout", 7.5),
+    ("agent_buffer_block_timeout", "buffer_block_timeout", 0.25),
     ("agent_compression_enabled", "compression_enabled", False),
     ("agent_compression_threshold", "compression_threshold", 4096),
     ("agent_install_id", "install_id", "custom-install-id"),
@@ -356,6 +358,17 @@ def test_to_agent_config_omits_none_optional_fields_leaving_agent_defaults() -> 
             call_default_factory=True
         )
         assert getattr(result, agent_field) == expected_default
+
+
+@pytest.mark.parametrize("field", ["agent_stop_timeout", "agent_buffer_block_timeout"])
+@pytest.mark.parametrize("value", [0, -1.5])
+def test_agent_timeouts_refuse_a_non_positive_value_at_construction(
+    field: str, value: float
+) -> None:
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        SyncSecurityConfig(**{field: value})
 
 
 def test_agent_buffer_overflow_policy_rejects_invalid_value() -> None:

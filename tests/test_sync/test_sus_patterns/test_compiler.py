@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from guard_core.exceptions import PatternScanError
 from guard_core.sync.detection_engine._redos_structure import (
     _detect_nested_unbounded_quantifier,
     _strip_escapes_and_char_classes,
@@ -446,8 +447,8 @@ def test_create_safe_matcher_with_exception(compiler: PatternCompiler) -> None:
         mock_future.result.side_effect = Exception("Test error")
         mock_shared_executor.return_value.submit.return_value = mock_future
 
-        result = matcher("test123")
-        assert result is None
+        with pytest.raises(PatternScanError):
+            matcher("test123")
 
 
 def test_create_safe_finditer_matcher_returns_all_matches(
@@ -495,7 +496,7 @@ def test_create_safe_finditer_matcher_timeout_returns_empty(
         assert matcher("a" * 24 + "b") == []
 
 
-def test_create_safe_finditer_matcher_exception_returns_empty(
+def test_create_safe_finditer_matcher_exception_raises_pattern_scan_error(
     compiler: PatternCompiler,
 ) -> None:
     matcher = compiler.create_safe_finditer_matcher(r"test.*")
@@ -507,7 +508,8 @@ def test_create_safe_finditer_matcher_exception_returns_empty(
         mock_future.result.side_effect = Exception("Test error")
         mock_shared_executor.return_value.submit.return_value = mock_future
 
-        assert matcher("test123") == []
+        with pytest.raises(PatternScanError):
+            matcher("test123")
 
 
 def test_create_safe_finditer_matcher_uses_default_timeout() -> None:

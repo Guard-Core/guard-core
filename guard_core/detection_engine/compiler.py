@@ -20,7 +20,7 @@ from guard_core._utils.pattern_source_redaction import _SensitiveNameSets
 from guard_core.detection_engine import _validation_cache
 from guard_core.detection_engine.cache_stats import CacheStats, build_cache_stats
 from guard_core.exceptions import BodyReadFailedError as BodyReadFailedError
-from guard_core.exceptions import RegexQueueWaitError
+from guard_core.exceptions import PatternScanError, RegexQueueWaitError
 
 logger = logging.getLogger("guard_core.detection_engine.compiler")
 
@@ -397,8 +397,8 @@ class PatternCompiler:
                 future.cancel()
                 report_scan_timeout()
                 return None
-            except Exception:
-                return None
+            except Exception as error:
+                raise PatternScanError from error
 
         return safe_match
 
@@ -452,8 +452,8 @@ class PatternCompiler:
                 report_scan_timeout()
                 scan_outcome.append(SCAN_OUTCOME_RUN_TIMEOUT)
                 return []
-            except Exception:
-                return []
+            except Exception as error:
+                raise PatternScanError from error
 
         return safe_finditer
 

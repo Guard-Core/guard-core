@@ -216,8 +216,8 @@ async def test_the_first_start_without_a_database_says_what_country_rules_do(
         await manager.initialize()
 
     message = " ".join(record.message for record in caplog.records)
-    assert "whitelist_countries denies" in message
-    assert "blocked_countries allows" in message
+    assert "a country rule cannot be evaluated" in message
+    assert "fail_secure answers every request it applies to" in message
 
 
 async def test_the_download_lock_outlives_the_longest_download(tmp_path: Path) -> None:

@@ -26,8 +26,8 @@ from guard_core.core.checks._ip_ban_read import (
 )
 from guard_core.core.checks._pending_ban import resolve_pending_ban
 from guard_core.core.checks.helpers import (
-    check_country_access,
     check_route_ip_access,
+    country_access_without_failure,
     emit_access_denied_event,
     report_hostile_signal,
 )
@@ -38,6 +38,7 @@ from guard_core.core.events.event_types import (
     EVENT_IP_BLOCKED,
 )
 from guard_core.decorators.base import RouteConfig
+from guard_core.exceptions import GeoDatabaseLoadError, GeoLookupFailedError
 from guard_core.protocols.request_protocol import GuardRequest
 from guard_core.protocols.response_protocol import GuardResponse
 from guard_core.utils import (
@@ -70,7 +71,9 @@ def _route_country_whitelist_matched(
 ) -> bool:
     if not route_config:
         return False
-    return check_country_access(client_ip, route_config, geo_ip_handler) is True
+    return (
+        country_access_without_failure(client_ip, route_config, geo_ip_handler) is True
+    )
 
 
 def _resolve_is_whitelisted(
@@ -110,7 +113,10 @@ def _classify_route_ip_denial(
     ):
         return "access_control", "ip_restriction"
     if route_config.blocked_countries and geo_ip_handler is not None:
-        country = geo_ip_handler.get_country(client_ip)
+        try:
+            country = geo_ip_handler.get_country(client_ip)
+        except (GeoLookupFailedError, GeoDatabaseLoadError):
+            country = None
         if country in route_config.blocked_countries:
             return "block_countries", "country_restriction"
     return "allow_countries", "country_restriction"
@@ -199,7 +205,7 @@ class IpSecurityCheck(IpBanReadMixin):
             sensitive_body_fields=self.config.log_sensitive_body_fields,
         )
 
-        country_result = check_country_access(
+        country_result = country_access_without_failure(
             client_ip, route_config, self.middleware.geo_ip_handler
         )
         decorator_type, violation_type = _classify_route_ip_denial(

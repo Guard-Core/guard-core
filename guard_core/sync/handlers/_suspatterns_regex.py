@@ -5,6 +5,7 @@ import time
 from collections.abc import Callable, Iterator, Sequence
 from typing import TYPE_CHECKING
 
+from guard_core.exceptions import PatternScanError
 from guard_core.sync._utils._scan_outcomes import (
     SCAN_OUTCOME_QUEUE_WAIT,
     SCAN_OUTCOME_RUN_TIMEOUT,
@@ -371,7 +372,7 @@ class _SusPatternsRegexMixin(_SusPatternsRegistryMixin, _SusPatternsEnhancedMixi
                 f"Error in windowed regex search for pattern "
                 f"{_redact_pattern_source(pattern.pattern, self)[:50]}...: {e}"
             )
-            return None, False
+            raise PatternScanError from e
         if not matches and _inline_run_was_late(timeout, pattern_start):
             logger.warning(
                 "Pattern timeout: "
@@ -464,7 +465,7 @@ class _SusPatternsRegexMixin(_SusPatternsRegistryMixin, _SusPatternsEnhancedMixi
                 f"Error in regex search for pattern "
                 f"{_redact_pattern_source(pattern.pattern, self)[:50]}...: {e}"
             )
-            return None, False
+            raise PatternScanError from e
 
     _KNOWN_CONTEXTS = frozenset(
         {"query_param", "header", "url_path", "request_body", "unknown"}

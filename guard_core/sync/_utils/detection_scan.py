@@ -7,7 +7,7 @@ from contextlib import contextmanager
 from types import MappingProxyType
 from typing import TYPE_CHECKING, TypeVar
 
-from guard_core.exceptions import BodyReadFailedError
+from guard_core.exceptions import BodyReadFailedError, PatternScanError
 from guard_core.sync._utils._scan_outcomes import ScanBudgetSpent
 from guard_core.sync._utils.detection_config import (
     _DEFAULT_BINARY_MIN_RUN_LENGTH,
@@ -725,6 +725,8 @@ def _check_value_enhanced(
 
         return True, "Threat detected", threats, None
 
+    except PatternScanError:
+        raise
     except (RecursionError, BodyReadFailedError) as error:
         note_scan_surface(error, context)
         raise

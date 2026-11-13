@@ -58,6 +58,11 @@ from guard_core.core.events.event_types import (
 )
 from guard_core.decorators.base import BaseSecurityDecorator, RouteConfig
 from guard_core.detection_result import DetectionResult
+from guard_core.exceptions import (
+    GeoDatabaseLoadError,
+    GeoLookupFailedError,
+    GuardCoreError,
+)
 from guard_core.models import SecurityConfig, ThreatBanConfig
 from guard_core.protocols.request_protocol import GuardRequest
 from guard_core.utils import (
@@ -75,6 +80,7 @@ if TYPE_CHECKING:
     from guard_core.handlers.ipban_handler import IPBanManager
     from guard_core.protocols.middleware_protocol import GuardMiddlewareProtocol
 
+_geo_logger = logging.getLogger(__name__)
 SUSPICIOUS_COUNT_WINDOW_SECONDS = 3600
 _DETECTION_RESULT_STATE_ATTR = "_guard_detection_result_cache"
 _MAX_RETAINED_EVENTS_PER_CATEGORY = 10_000
@@ -317,6 +323,33 @@ def is_ip_in_whitelist(
     return _ip_in_list(ip_addr, client_ip, whitelist, nat64)
 
 
+def country_access_without_failure(
+    client_ip: str,
+    route_config: RouteConfig,
+    geo_ip_handler: "GeoIPHandlerOfThisTree | None",
+) -> bool | None:
+    """``check_country_access`` for a caller that only classifies or pre-matches:
+    a lookup failure is no verdict here, and the deciding check answers it."""
+    try:
+        return check_country_access(client_ip, route_config, geo_ip_handler)
+    except (GeoLookupFailedError, GeoDatabaseLoadError):
+        return None
+
+
+def _country_verdict_of_a_lookup_failure(
+    middleware: "GuardMiddlewareProtocol | GeoRuleMiddleware",
+    failure: GuardCoreError,
+) -> bool | None:
+    fail_secure = getattr(getattr(middleware, "config", None), "fail_secure", True)
+    _geo_logger.warning(
+        "Route country rule could not be evaluated (%s): the request is %s "
+        "(fail_secure)",
+        type(failure).__name__,
+        "denied" if fail_secure else "let through",
+    )
+    return False if fail_secure else None
+
+
 def check_country_access(
     client_ip: str,
     route_config: RouteConfig,
@@ -389,9 +422,12 @@ async def check_route_ip_access(
         ):
             ip_result = False
 
-        country_result = check_country_access(
-            client_ip, route_config, middleware.geo_ip_handler
-        )
+        try:
+            country_result = check_country_access(
+                client_ip, route_config, middleware.geo_ip_handler
+            )
+        except (GeoLookupFailedError, GeoDatabaseLoadError) as failure:
+            country_result = _country_verdict_of_a_lookup_failure(middleware, failure)
 
         verdicts = (ip_result, country_result)
         if False in verdicts:

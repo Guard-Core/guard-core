@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from guard_core.detection_engine.binary_prefix import BinaryPrefix
+from guard_core.exceptions import PatternScanError
 from guard_core.handlers import suspatterns_handler as _suspatterns_module
 from guard_core.handlers.redis_handler import RedisManager
 from guard_core.handlers.suspatterns_handler import (
@@ -593,7 +594,7 @@ async def test_legacy_pattern_timeout_uses_configured_compiler_timeout(
 
 
 @pytest.mark.asyncio
-async def test_regex_search_exception_fallback() -> None:
+async def test_regex_search_exception_raises_pattern_scan_error() -> None:
     SusPatternsManager._instance = None
     manager = SusPatternsManager()
 
@@ -611,9 +612,8 @@ async def test_regex_search_exception_fallback() -> None:
         mock_shared_executor.return_value.submit.return_value = mock_future
 
         with patch("guard_core.handlers._suspatterns_regex.logger") as mock_logger:
-            result = await manager.detect("test content", "127.0.0.1", "test_exception")
-
-            assert not result["is_threat"]
+            with pytest.raises(PatternScanError):
+                await manager.detect("test content", "127.0.0.1", "test_exception")
 
             mock_logger.error.assert_called()
             assert any(

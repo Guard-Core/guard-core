@@ -13,6 +13,7 @@ from guard_core._utils.ip_extraction import (
 from guard_core._utils.logging_utils import _log_at_level
 from guard_core._utils.nat64 import DEFAULT_NAT64_TABLE, Nat64Table, nat64_table_of
 from guard_core._utils.whitelist_match import is_listed
+from guard_core.exceptions import CloudRangesUnknownError
 from guard_core.protocols.request_protocol import GuardRequest
 
 if TYPE_CHECKING:
@@ -286,6 +287,9 @@ async def _check_cloud_providers_detail(
     if not config.block_cloud_providers:
         return None
     cloud_handler = cloud_handler_for(config)
+    unknown = cloud_handler.providers_without_ranges(config.block_cloud_providers)
+    if unknown:
+        raise CloudRangesUnknownError(unknown)
     if not cloud_handler.is_cloud_ip(ip, config.block_cloud_providers):
         return None
 

@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 import pytest
 
+from guard_core.exceptions import PatternScanError
 from guard_core.handlers.suspatterns_handler import (
     _CMD_INJECTION_NEWLINE_SHELL_DASH_C_COMPILED_RE,
     _CMD_INJECTION_NEWLINE_SHELL_DASH_C_RE,
@@ -158,23 +159,21 @@ async def test_check_windowed_pattern_timeout_returns_none_and_logs() -> None:
 
 
 @pytest.mark.asyncio
-async def test_check_windowed_pattern_exception_returns_none_and_logs() -> None:
+async def test_check_windowed_pattern_exception_raises_and_logs() -> None:
     def _finder(_content: str) -> Iterator[re.Match[str]]:
         raise RuntimeError("boom")
 
     with patch("guard_core.handlers._suspatterns_regex.logger") as mock_logger:
-        threat, timed_out = await sus_patterns_handler._check_windowed_pattern(
-            _CMD_INJECTION_NEWLINE_SHELL_DASH_C_COMPILED_RE,
-            _finder,
-            "\nA=B sh -c id",
-            time.monotonic(),
-            "cmd_injection",
-            "unknown",
-        )
+        with pytest.raises(PatternScanError):
+            await sus_patterns_handler._check_windowed_pattern(
+                _CMD_INJECTION_NEWLINE_SHELL_DASH_C_COMPILED_RE,
+                _finder,
+                "\nA=B sh -c id",
+                time.monotonic(),
+                "cmd_injection",
+                "unknown",
+            )
 
-    assert threat is None
-    assert timed_out is False
-    mock_logger.error.assert_called()
     mock_logger.error.assert_called()
 
 

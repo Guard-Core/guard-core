@@ -22,6 +22,7 @@ from guard_core.detection_engine.monitor_anomalies import (
 )
 from guard_core.detection_engine.monitor_reporting import build_pattern_report
 from guard_core.detection_engine.monitor_types import PatternStats
+from guard_core.exceptions import PatternScanError
 from guard_core.handlers import suspatterns_handler as sph
 from guard_core.handlers._behavior_response_pattern import (
     BehaviorResponsePatternMixin,
@@ -144,12 +145,11 @@ async def test_check_windowed_pattern_exception_log_redacts_secret_shaped_patter
 
     pattern = re.compile(_SECRET_PATTERN)
     with patch("guard_core.handlers._suspatterns_regex.logger") as mock_logger:
-        threat, timed_out = await manager._check_windowed_pattern(
-            pattern, _finder, "content", time.monotonic(), "custom", "unknown"
-        )
+        with pytest.raises(PatternScanError):
+            await manager._check_windowed_pattern(
+                pattern, _finder, "content", time.monotonic(), "custom", "unknown"
+            )
 
-    assert threat is None
-    assert timed_out is False
     logged = " ".join(str(call) for call in mock_logger.error.call_args_list)
     assert "hunter2" not in logged
     assert "[REDACTED]" in logged
@@ -196,12 +196,11 @@ async def test_check_pattern_with_timeout_exception_log_redacts_secret_shaped_pa
         mock_executor.return_value.submit.return_value = mock_future
 
         with patch("guard_core.handlers._suspatterns_regex.logger") as mock_logger:
-            match, timed_out = await manager._check_pattern_with_timeout(
-                pattern, "content", "203.0.113.5", 0.0
-            )
+            with pytest.raises(PatternScanError):
+                await manager._check_pattern_with_timeout(
+                    pattern, "content", "203.0.113.5", 0.0
+                )
 
-    assert match is None
-    assert timed_out is False
     logged = " ".join(str(call) for call in mock_logger.error.call_args_list)
     assert "hunter2" not in logged
     assert "[REDACTED]" in logged

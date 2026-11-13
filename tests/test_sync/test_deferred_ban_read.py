@@ -732,7 +732,9 @@ def test_a_banned_client_gets_the_banned_response_at_a_cloud_denial(
     middleware.route_resolver.should_bypass_check = lambda *_: False
     middleware.route_resolver.get_cloud_providers_to_check = lambda _route: ["AWS"]
     check = CloudProviderCheck(middleware)
-    check.cloud_handler = MagicMock(is_cloud_ip=lambda *_: True)
+    check.cloud_handler = MagicMock(
+        is_cloud_ip=lambda *_: True, providers_without_ranges=lambda *_: []
+    )
     banned_response = object()
     monkeypatch.setattr(
         "guard_core.sync.core.checks.implementations.cloud_provider.resolve_pending_ban",

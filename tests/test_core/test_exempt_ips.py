@@ -222,6 +222,7 @@ async def test_cloud_provider_check_is_skipped_for_an_exempt_request() -> None:
     )
     check.cloud_handler = Mock()
     check.cloud_handler.is_cloud_ip = Mock(return_value=True)
+    check.cloud_handler.providers_without_ranges = Mock(return_value=[])
     check.cloud_handler.get_cloud_provider_details = Mock(
         return_value=("AWS", "3.0.0.0/8")
     )

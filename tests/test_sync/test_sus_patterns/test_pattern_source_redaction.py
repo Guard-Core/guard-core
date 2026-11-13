@@ -8,6 +8,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from guard_core.exceptions import PatternScanError
 from guard_core.models import DynamicRules, SyncSecurityConfig
 from guard_core.sync._utils.detection_scan import _fallback_pattern_check
 from guard_core.sync.decorators.content_filtering import ContentFilteringMixin
@@ -145,12 +146,11 @@ def test_check_windowed_pattern_exception_log_redacts_secret_shaped_pattern(
 
     pattern = re.compile(_SECRET_PATTERN)
     with patch("guard_core.sync.handlers._suspatterns_regex.logger") as mock_logger:
-        threat, timed_out = manager._check_windowed_pattern(
-            pattern, _finder, "content", time.monotonic(), "custom", "unknown"
-        )
+        with pytest.raises(PatternScanError):
+            manager._check_windowed_pattern(
+                pattern, _finder, "content", time.monotonic(), "custom", "unknown"
+            )
 
-    assert threat is None
-    assert timed_out is False
     logged = " ".join(str(call) for call in mock_logger.error.call_args_list)
     assert "hunter2" not in logged
     assert "[REDACTED]" in logged
@@ -197,12 +197,11 @@ def test_check_pattern_with_timeout_exception_log_redacts_secret_shaped_pattern(
         mock_executor.return_value.submit.return_value = mock_future
 
         with patch("guard_core.sync.handlers._suspatterns_regex.logger") as mock_logger:
-            match, timed_out = manager._check_pattern_with_timeout(
-                pattern, "content", "203.0.113.5", 0.0
-            )
+            with pytest.raises(PatternScanError):
+                manager._check_pattern_with_timeout(
+                    pattern, "content", "203.0.113.5", 0.0
+                )
 
-    assert match is None
-    assert timed_out is False
     logged = " ".join(str(call) for call in mock_logger.error.call_args_list)
     assert "hunter2" not in logged
     assert "[REDACTED]" in logged

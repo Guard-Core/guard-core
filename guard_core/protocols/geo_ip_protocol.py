@@ -35,7 +35,9 @@ class GeoIPHandler(Protocol):
         ...
 
     def get_country(self, ip: str) -> str | None:
-        """Return the ISO country code for ``ip``, or ``None`` if unknown."""
+        """Return the ISO country code for ``ip``, or ``None`` if the dataset does not
+        hold it. Raise when the lookup itself fails or the dataset is not loaded:
+        ``fail_secure`` answers a raise, and ``None`` is read as "no country"."""
         ...
 
     async def refresh(self) -> None:
