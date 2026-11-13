@@ -9,12 +9,19 @@ from guard_core import (
     _misconfiguration_kinds,
     _parked_records,
 )
-from guard_core._utils import app_scope, config_registry, route_gate, sampling
+from guard_core._utils import (
+    app_scope,
+    body_reader,
+    config_registry,
+    route_gate,
+    sampling,
+)
 
 ADAPTER_FACING: dict[str, ModuleType] = {
     "AppScope": app_scope,
     "Problem": _misconfiguration_kinds,
     "REDIS_HANDLERS": config_registry,
+    "capped_body_fetch_size": body_reader,
     "config_logger": _misconfiguration,
     "detection_exclusion_path_param_problems": route_gate,
     "hold_app_scope": app_scope,
@@ -23,8 +30,11 @@ ADAPTER_FACING: dict[str, ModuleType] = {
     "register_per_app_record": _parked_records,
     "release_app_scope": app_scope,
     "report_declared_path_param_problems": _misconfiguration,
+    "resolve_inspect_cap": body_reader,
     "route_unknown_to_decorator_problem": route_gate,
 }
+
+PRIVATE_NAME: dict[str, str] = {"capped_body_fetch_size": "_capped_body_fetch_size"}
 
 
 def test_public_names_are_exactly_what_the_adapters_import() -> None:
@@ -33,7 +43,8 @@ def test_public_names_are_exactly_what_the_adapters_import() -> None:
 
 @pytest.mark.parametrize("name", sorted(ADAPTER_FACING))
 def test_each_public_name_is_the_private_object_not_a_copy(name: str) -> None:
-    assert getattr(adapter_support, name) is getattr(ADAPTER_FACING[name], name)
+    private_name = PRIVATE_NAME.get(name, name)
+    assert getattr(adapter_support, name) is getattr(ADAPTER_FACING[name], private_name)
 
 
 def test_every_name_in_all_resolves() -> None:
