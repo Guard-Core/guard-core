@@ -1,7 +1,7 @@
 from guard_core._config_capabilities import register_adapter
 from guard_core._misconfiguration import (
     config_logger,
-    report_declared_path_param_problems,
+    report_route_declaration_problems,
 )
 from guard_core._misconfiguration_kinds import Problem
 from guard_core._parked_records import register_per_app_record
@@ -24,6 +24,6 @@ __all__ = [
     "register_adapter",
     "register_per_app_record",
     "release_app_scope",
-    "report_declared_path_param_problems",
+    "report_route_declaration_problems",
     "route_unknown_to_decorator_problem",
 ]

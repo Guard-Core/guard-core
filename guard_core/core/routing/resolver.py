@@ -1,4 +1,4 @@
-from guard_core._misconfiguration import report_declared_path_param_problems
+from guard_core._misconfiguration import report_route_declaration_problems
 from guard_core._utils.route_gate import route_unknown_to_decorator_problem
 from guard_core.core.routing.context import RoutingContext
 from guard_core.decorators.base import RouteConfig
@@ -14,7 +14,7 @@ class RouteConfigResolver:
         self, request: GuardRequest, route_id: str
     ) -> None:
         request.state.guard_route_unresolved = True
-        report_declared_path_param_problems(
+        report_route_declaration_problems(
             self.context.config,
             [route_unknown_to_decorator_problem(route_id)],
             logger=self.context.logger,

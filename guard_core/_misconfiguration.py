@@ -113,7 +113,7 @@ def declared_path_problems_of(
     return problems
 
 
-def report_declared_path_param_problems(
+def report_route_declaration_problems(
     config: "SecurityConfig[RequestT]",
     problems: Sequence[Problem],
     *,

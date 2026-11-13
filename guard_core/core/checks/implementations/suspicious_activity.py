@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 from guard_core._misconfiguration import (
     config_logger,
     declared_path_problems_of,
-    report_declared_path_param_problems,
+    report_route_declaration_problems,
 )
 from guard_core._utils.agent_events import agent_receives_events
 from guard_core._utils.route_gate import (
@@ -317,7 +317,7 @@ class SuspiciousActivityCheck(SecurityCheck):
         if not isinstance(template, str):
             return
         route = str(getattr(request.state, "guard_route_id", template))
-        report_declared_path_param_problems(
+        report_route_declaration_problems(
             self.config,
             declared_path_problems_of(self.config, route, template, declared),
             logger=config_logger,
