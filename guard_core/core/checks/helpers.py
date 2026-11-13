@@ -350,6 +350,28 @@ def _country_verdict_of_a_lookup_failure(
     return False if fail_secure else None
 
 
+def _country_verdict_or_failure(
+    client_ip: str,
+    route_config: RouteConfig,
+    middleware: "GuardMiddlewareProtocol | GeoRuleMiddleware",
+) -> bool | None:
+    try:
+        return check_country_access(client_ip, route_config, middleware.geo_ip_handler)
+    except (GeoLookupFailedError, GeoDatabaseLoadError) as failure:
+        return _country_verdict_of_a_lookup_failure(middleware, failure)
+
+
+def country_without_failure(
+    geo_ip_handler: "GeoIPHandlerOfThisTree", client_ip: str
+) -> str | None:
+    """The country of a client for a caller that only classifies: a lookup failure
+    is no country here, and the deciding check answers it."""
+    try:
+        return geo_ip_handler.get_country(client_ip)
+    except (GeoLookupFailedError, GeoDatabaseLoadError):
+        return None
+
+
 def check_country_access(
     client_ip: str,
     route_config: RouteConfig,
@@ -422,12 +444,9 @@ async def check_route_ip_access(
         ):
             ip_result = False
 
-        try:
-            country_result = check_country_access(
-                client_ip, route_config, middleware.geo_ip_handler
-            )
-        except (GeoLookupFailedError, GeoDatabaseLoadError) as failure:
-            country_result = _country_verdict_of_a_lookup_failure(middleware, failure)
+        country_result = _country_verdict_or_failure(
+            client_ip, route_config, middleware
+        )
 
         verdicts = (ip_result, country_result)
         if False in verdicts:

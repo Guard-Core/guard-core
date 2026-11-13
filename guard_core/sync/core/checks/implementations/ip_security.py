@@ -1,7 +1,6 @@
 from ipaddress import ip_address
 from typing import TYPE_CHECKING
 
-from guard_core.exceptions import GeoDatabaseLoadError, GeoLookupFailedError
 from guard_core.protocols.response_protocol import GuardResponse
 from guard_core.sync._utils.access_control import load_geo_database_for_route_rules
 from guard_core.sync._utils.agent_events import agent_receives_events
@@ -30,6 +29,7 @@ from guard_core.sync.core.checks._pending_ban import resolve_pending_ban
 from guard_core.sync.core.checks.helpers import (
     check_route_ip_access,
     country_access_without_failure,
+    country_without_failure,
     emit_access_denied_event,
     report_hostile_signal,
 )
@@ -113,10 +113,7 @@ def _classify_route_ip_denial(
     ):
         return "access_control", "ip_restriction"
     if route_config.blocked_countries and geo_ip_handler is not None:
-        try:
-            country = geo_ip_handler.get_country(client_ip)
-        except (GeoLookupFailedError, GeoDatabaseLoadError):
-            country = None
+        country = country_without_failure(geo_ip_handler, client_ip)
         if country in route_config.blocked_countries:
             return "block_countries", "country_restriction"
     return "allow_countries", "country_restriction"

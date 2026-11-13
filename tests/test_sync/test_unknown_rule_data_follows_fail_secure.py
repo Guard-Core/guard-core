@@ -1,4 +1,5 @@
 import logging
+from contextlib import AbstractContextManager
 from ipaddress import ip_network
 from pathlib import Path
 from unittest.mock import MagicMock, Mock, patch
@@ -27,7 +28,7 @@ CLIENT = "198.51.100.7"
 def _handler(tmp_path: Path, *, state: str) -> IPInfoManager:
     IPInfoManager._instance = None
     handler = IPInfoManager(token="test", db_path=tmp_path / "test.mmdb")
-    handler.ensure_database_loaded = MagicMock()
+    handler.__dict__["ensure_database_loaded"] = MagicMock()
     if state == "not_loaded_yet":
         return handler
     if state == "load_attempt_ended_without_a_reader":
@@ -156,7 +157,7 @@ def _request() -> Mock:
     return request
 
 
-def _ranges(ranges: dict[str, set]) -> object:
+def _ranges(ranges: dict[str, set]) -> AbstractContextManager[object]:
     return patch.dict(cloud_handler.ip_ranges, ranges)
 
 
