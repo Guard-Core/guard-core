@@ -8,8 +8,10 @@ JSON line per finder and shape with the CPU seconds at each size and the growth 
 """
 
 import json
+import re
 import sys
 import time
+from collections.abc import Callable, Iterator
 
 from guard_core.handlers._suspatterns_windowed_finders import (
     _WINDOWED_PATTERN_FINDERS,
@@ -50,10 +52,10 @@ def _shapes(size: int) -> dict[str, str]:
     }
 
 
-def _cpu(finder_text: tuple[object, str]) -> float:
+def _cpu(finder_text: tuple[Callable[[str], Iterator[re.Match]], str]) -> float:
     finder, text = finder_text
     start = time.thread_time()
-    list(finder(text))  # type: ignore[operator]
+    list(finder(text))
     return time.thread_time() - start
 
 

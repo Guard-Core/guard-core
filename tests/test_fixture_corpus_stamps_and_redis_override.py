@@ -8,6 +8,7 @@ from guard_core import __version__
 
 _ROOT = Path(__file__).resolve().parent.parent
 _TOOLS = _ROOT / "specs" / "fixtures" / "tools"
+_PYTHON = os.path.abspath(sys.executable)
 _CASES = sorted((_ROOT / "specs" / "fixtures" / "cases").glob("*.json"))
 _PRIVATE_REDIS = "redis://127.0.0.1:6538/9"
 _PROBE = (
@@ -33,8 +34,8 @@ def test_fixture_redis_override_wins_and_the_corpus_keeps_the_canonical_url() ->
         "REDIS_URL": "redis://another:2/0",
     }
 
-    out = subprocess.run(  # noqa: S603
-        [sys.executable, "-c", _PROBE],
+    out = subprocess.run(
+        [_PYTHON, "-c", _PROBE],
         cwd=_TOOLS,
         env={**env, "PYTHONPATH": f"{_ROOT}{os.pathsep}{_TOOLS}"},
         capture_output=True,
