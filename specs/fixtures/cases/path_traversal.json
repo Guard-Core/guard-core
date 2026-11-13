@@ -1,7 +1,7 @@
 {
   "suite": "path_traversal",
   "kind": "detect",
-  "spec_version": "4.1.0",
+  "spec_version": "5.0.0",
   "engine_version": "5.0.0",
   "cases": [
     {

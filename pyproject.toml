@@ -320,6 +320,7 @@ known_first_party = [
     "pipeline_harness",
     "redis_interop_cases",
     "run_fixtures",
+    "spec_version",
 ]
 per_rule_ignores = { "DEP002" = [
     "tzdata",
