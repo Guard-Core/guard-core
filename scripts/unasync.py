@@ -79,6 +79,7 @@ SKIP_TESTS = {
     "mock_download.py",
     "test_field_validator_user_agent_cap.py",
     "test_geo_awaited_load_concurrency.py",
+    "test_cold_start_cloud_outage_retry.py",
     "test_geo_handler_for_tree.py",
     "test_geo_sync_handler_in_async_engine.py",
     "test_modifier_body_replay.py",
@@ -823,6 +824,7 @@ SUBS: list[tuple[str, str]] = [
     (r"from guard_core\.detection_engine\b", "from guard_core.sync.detection_engine"),
     (r"from guard_core\.detection_result\b", "from guard_core.sync.detection_result"),
     (r"from guard_core\.decorators\b", "from guard_core.sync.decorators"),
+    (r"from guard_core\.testing\b", "from guard_core.sync.testing"),
     (
         r"^(\s*from guard_core\.models import .*\bSecurityConfig\b.*)$",
         r"\1, SyncSecurityConfig",

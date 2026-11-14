@@ -46,8 +46,9 @@ idiomatic internally.
 ## Parity matrix
 
 Coverage declarations per port, last audited 2026-10-11 against engine 4.3.2
-with the spec 4.1.0 corpus (the case and suite counts are in
-fixtures/cases/index.json). `full` =
+with the spec 4.1.0 corpus. The corpus is now spec 5.0.0 (the case and suite
+counts are in fixtures/cases/index.json) and this table has not been audited
+against it. `full` =
 all sections implemented and conformance-green. `partial` = the section is not
 yet at parity (missing stages or surfaces). `partial-with-deviations` = the
 corpus is green but documented semantic divergences remain. Ports MUST keep

@@ -6,6 +6,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 from guard_core.exceptions import GeoDatabaseLoadError
+from guard_core.handlers._retry_cadence import retry_delay_seconds
 
 
 class IpInfoBackgroundMixin:
@@ -15,6 +16,8 @@ class IpInfoBackgroundMixin:
     _max_age: int
     _RETRY_BACKOFF_SECONDS: float
     _last_attempt_at: float | None
+    _consecutive_failures: int
+    _retry_delay: float
     _background_in_flight: bool
     _background_task: asyncio.Task[None] | None
     _refresh_due: bool
@@ -31,7 +34,7 @@ class IpInfoBackgroundMixin:
     def _is_backing_off(self) -> bool:
         return (
             self._last_attempt_at is not None
-            and time.monotonic() - self._last_attempt_at < self._RETRY_BACKOFF_SECONDS
+            and time.monotonic() - self._last_attempt_at < self._retry_delay
         )
 
     _load_loop: asyncio.AbstractEventLoop | None = None
@@ -117,7 +120,13 @@ class IpInfoBackgroundMixin:
 
     def _back_off_unless_loaded(self) -> None:
         if self.reader is None or self._refresh_due:
+            self._consecutive_failures += 1
+            self._retry_delay = retry_delay_seconds(
+                self._consecutive_failures, self._RETRY_BACKOFF_SECONDS
+            )
             self._last_attempt_at = time.monotonic()
+            return
+        self._consecutive_failures = 0
 
     def _mark_refresh_due(self) -> None:
         self._refresh_due = True

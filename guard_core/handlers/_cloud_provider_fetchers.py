@@ -5,6 +5,13 @@ from guard_core.handlers._cloud_prefix_parse import (
     log_rejected_prefixes,
     parse_prefix_or_note,
 )
+from guard_core.handlers._cloud_range_urls import (
+    AWS_RANGES_URL,
+    DIGITALOCEAN_RANGES_URL,
+    GCP_RANGES_URL,
+    LINODE_RANGES_URL,
+    VULTR_RANGES_URL,
+)
 
 logger = logging.getLogger("guard_core.handlers.cloud")
 
@@ -17,7 +24,7 @@ async def fetch_aws_ip_ranges() -> tuple[
     try:
         async with aiohttp.ClientSession() as session:
             response = await session.get(
-                "https://ip-ranges.amazonaws.com/ip-ranges.json",
+                AWS_RANGES_URL,
                 timeout=aiohttp.ClientTimeout(total=10),
             )
             response.raise_for_status()
@@ -52,7 +59,7 @@ async def fetch_gcp_ip_ranges() -> tuple[
     try:
         async with aiohttp.ClientSession() as session:
             response = await session.get(
-                "https://www.gstatic.com/ipranges/cloud.json",
+                GCP_RANGES_URL,
                 timeout=aiohttp.ClientTimeout(total=10),
             )
             response.raise_for_status()
@@ -110,9 +117,7 @@ async def fetch_digitalocean_ip_ranges() -> set[
     ipaddress.IPv4Network | ipaddress.IPv6Network
 ]:
     try:
-        return await _fetch_csv_prefix_networks(
-            "https://www.digitalocean.com/geo/google.csv"
-        )
+        return await _fetch_csv_prefix_networks(DIGITALOCEAN_RANGES_URL)
     except Exception as e:
         logger.error(f"Failed to fetch DigitalOcean IP ranges: {str(e)}")
         return set()
@@ -122,7 +127,7 @@ async def fetch_linode_ip_ranges() -> set[
     ipaddress.IPv4Network | ipaddress.IPv6Network
 ]:
     try:
-        return await _fetch_csv_prefix_networks("https://geoip.linode.com/")
+        return await _fetch_csv_prefix_networks(LINODE_RANGES_URL)
     except Exception as e:
         logger.error(f"Failed to fetch Linode IP ranges: {str(e)}")
         return set()
@@ -134,7 +139,7 @@ async def fetch_vultr_ip_ranges() -> set[ipaddress.IPv4Network | ipaddress.IPv6N
     try:
         async with aiohttp.ClientSession() as session:
             response = await session.get(
-                "https://geofeed.constant.com/?json",
+                VULTR_RANGES_URL,
                 timeout=aiohttp.ClientTimeout(total=10),
             )
             response.raise_for_status()

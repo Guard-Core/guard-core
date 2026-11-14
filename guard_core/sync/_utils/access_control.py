@@ -287,7 +287,9 @@ def _check_cloud_providers_detail(
     if not config.block_cloud_providers:
         return None
     cloud_handler = cloud_handler_for(config)
-    unknown = cloud_handler.providers_without_ranges(config.block_cloud_providers)
+    unknown = cloud_handler.providers_without_ranges(
+        config.block_cloud_providers, config
+    )
     if unknown:
         raise CloudRangesUnknownError(unknown)
     if not cloud_handler.is_cloud_ip(ip, config.block_cloud_providers):

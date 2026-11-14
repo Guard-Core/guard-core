@@ -187,6 +187,7 @@ Responses that changed
 | `max_request_size(0)` | no size check | 413 for any request that carries a body byte | pass `None` for no limit |
 | Stalled or failed body read | silently skipped | 408 or 400 under `fail_secure`, a log line and a `suspicious_request` event, no strike | `fail_secure=False` |
 | `route_resolution_strict`, unknown path or wrong method | 500 `Route resolution failed` | 404 for a path no route serves, 405 for a path another method serves | none |
+| A country rule whose GeoIP database did not load, or a blocked cloud provider whose ranges stay unknown | every request passed (cloud: until the first fetch succeeded) | 500 under `fail_secure` for every request the rule applies to; cloud ranges get 30 s after the first request that needed them; with `fail_secure=False` the request passes with a warning | persist `ipinfo_db_path`; allow egress to the download or range URL; set `cloud_ip_store`; `fail_secure=False` |
 | Time-window evaluation error | allowed | denied like a request outside the window (`403 Access not allowed at this time`), one ERROR log | fix the restriction |
 | Global `enforce_https=True` on a route with only a rate limit or content filter | not redirected | redirected like an undecorated route | none |
 | Excluded path such as `/health` in `emergency_mode` | served | `503 Service temporarily unavailable` with `Retry-After: 60` unless in `emergency_exempt_paths` | list the probe paths in `emergency_exempt_paths` (a path and its subtree, never `/`) |
@@ -202,6 +203,7 @@ Notes on the ones that need more than a cell:
 - Capitalized auth type: the WARNING reads `require_auth(type='Bearer') on <route> uses the built-in 'bearer' scheme, as HTTP auth scheme names are case-insensitive. Its verifier receives only the credential, as for type='bearer'; guard-core 4.x handed it the whole Authorization header, so a verifier that parses that header must read the credential instead. Write type='bearer' to say it plainly.`
 - Upload sizes: the multipart limit is a separate field from the body limit (`262144` and `1048576` by default). A `Content-Type` is multipart only when its media type is `multipart/form-data`. A route's `max_request_size` above the applicable limit now also sets how many bytes are inspected, and it sizes the read buffer, so raise it only as far as the memory per request you accept.
 - Throttle rules: `on_block` now also fires for throttle refusals (`status_code` 429, `check_name` `behavior_throttle`; in passive mode `status_code=None`).
+- Country and cloud rules that cannot load their data: the change hits every request on an app that sets `blocked_countries` or `whitelist_countries` (globally or on a route) while the GeoIP database is not loaded, and every request on an app that sets `block_cloud_providers` while a provider's ranges are unknown. It shows up first on a restart with nothing persisted: no file at `ipinfo_db_path` (default `data/ipinfo/country_asn.mmdb`) and a failed download, or no `cloud_ip_store` snapshot (Redis supplies one automatically when it is enabled) and a range URL the host cannot reach. A database file an earlier load left on disk is used even when it is out of date, and a snapshot in `cloud_ip_store` is used before any fetch, so a restart with stored data and the source down refuses nothing. Each warning names the cause and the remedies, once per window (geo every 60 s, cloud every 300 s per provider): persist `ipinfo_db_path` across restarts, allow egress to the IPInfo download URL or the provider's range URL, set `cloud_ip_store`, or set `fail_secure=False` to pass with the warning. The outage ends by itself: after a failed attempt the load is retried on the first request 60 s later, then after twice as long each time up to 300 s, each delay varied by up to 25 percent so workers do not retry together. No restart and no `refresh()` call is needed.
 - Monitors that treat 500 as the Redis outage signal must also accept 503. Excluded paths still run the ban lookup, so a health probe on one sees the 503 during an outage.
 
 ___
@@ -275,4 +277,43 @@ Code that touches the engine directly
 - Adapters should implement the optional `read_body_prefix_until_idle(max_bytes, idle_timeout)` and `read_body_prefix(max_bytes)`, `static_file_exists(path)` and `route_template(path)` where the framework can answer them. An adapter without the body readers still works, with one warning naming the missing method.
 - `body_read_timeout` is now an idle timeout, not a total one. `async_body_read_max_concurrent` is new (default `None`, no limit) and `sync_body_read_max_concurrent` stays `64`.
 - Typing only, no runtime change: `CloudIpStoreFactory` is `Callable[[RedisHandlerProtocol | None], CloudIpStoreProtocol]` (widen a factory parameter to `RedisHandlerProtocol | None`); `GuardRequest.headers` and `GuardResponse.headers` are the structural `GuardRequestHeaders` and `GuardResponseHeaders` protocols; route decorators keep the decorated function's signature (read `_guard_route_id` through `get_route_id(decorated)`); `SecurityConfig.security_headers` is `dict[str, object] | None`, so narrow a nested key before indexing it; `SecurityConfig` is generic in the request type (`SecurityConfig[RequestT]`, default `GuardRequest`).
+- Test suites that share one `SecurityDecorator` between tests (a module-level decorator imported by every test app) can reset it with `guard_core.testing` (`guard_core.sync.testing` for the sync tree) instead of clearing `_route_configs`, `_route_id_owner` or `behavior_tracker._trip_markers`. Call `state = capture_post_decoration_state(decorator)` once, after the decorated modules are imported, and `restore_post_decoration_state(decorator, state)` between tests. The restore keeps the routes registered at the capture with their rules and owners (emptying the table would turn every route rule off, because a module-level decorator stamps its routes once at import), removes routes decorated since, puts back rules changed since and the wiring (agent, geo handler, Redis, ban manager), and clears what requests added to the behavior tracker. It is for tests only.
 - `unban_ip(ip)` clears that identity's strikes of both families, so a manually unbanned IP is no longer re-banned by one more strike.
+
+___
+
+Offline test suites that block cloud providers
+----------------------------------------------
+
+A test suite on a host with no internet access and `block_cloud_providers` set fails with `CloudRangesUnknownError: cloud provider ranges are not loaded for: AWS, Azure, GCP` once an app has waited 30 s for ranges it cannot fetch: the first request that needs them starts a 30 s grace for that app, and after it the request follows `fail_secure`. Give the suite the ranges it needs through the existing `cloud_ip_store` setting, a store that holds them. The store is read before any fetch, so no request leaves the host.
+
+```python
+class StubCloudIpStore:
+    def __init__(self, ranges):
+        self.ranges = ranges
+
+    async def get(self, provider):
+        return self.ranges.get(provider)
+
+    async def set(self, provider, ranges, ttl=None):
+        self.ranges[provider] = ranges
+
+    async def clear(self):
+        self.ranges.clear()
+
+
+stub_store = StubCloudIpStore(
+    {
+        "AWS": {"198.51.100.0/24"},
+        "Azure": {"192.0.2.0/24"},
+        "GCP": {"203.0.113.0/24"},
+    }
+)
+offline_config = SecurityConfig(
+    enable_redis=False,
+    block_cloud_providers={"AWS", "Azure", "GCP"},
+    cloud_ip_store=stub_store,
+)
+```
+
+A provider the store has no ranges for (`None` or an empty set) is fetched, and once the 30 s grace has passed a fetch that fails refuses the request under `fail_secure`.

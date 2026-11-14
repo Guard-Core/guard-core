@@ -22,6 +22,7 @@ from guard_core.sync.handlers._ipinfo_database_file import IpInfoDatabaseFileMix
 from guard_core.sync.handlers._ipinfo_download import IpInfoDownloadMixin
 from guard_core.sync.handlers._ipinfo_events import IpInfoEventsMixin
 from guard_core.sync.handlers._ipinfo_redis_copy import IpInfoRedisCopyMixin
+from guard_core.sync.handlers._retry_cadence import describe_retry_cadence
 from guard_core.sync.protocols.agent_protocol import SyncAgentHandlerProtocol
 from guard_core.sync.protocols.redis_protocol import SyncRedisHandlerProtocol
 
@@ -66,6 +67,8 @@ class IPInfoManager(
     _initialization_attempted: bool = False
     _RETRY_BACKOFF_SECONDS: float = 60.0
     _last_attempt_at: float | None = None
+    _consecutive_failures: int = 0
+    _retry_delay: float = _RETRY_BACKOFF_SECONDS
     _background_in_flight: bool = False
     _background_task: threading.Thread | None = None
     _refresh_due: bool = False
@@ -143,6 +146,8 @@ class IPInfoManager(
         instance.last_refreshed = None
         instance._initialization_attempted = False
         instance._last_attempt_at = None
+        instance._consecutive_failures = 0
+        instance._retry_delay = instance._RETRY_BACKOFF_SECONDS
         instance._background_in_flight = False
         instance._background_task = None
         instance._refresh_due = False
@@ -192,8 +197,8 @@ class IPInfoManager(
                     self._download_database()
             except Exception as e:
                 self.logger.error(
-                    "IPInfo database download failed, keeping existing reader: "
-                    f"{_describe_download_error(e)}"
+                    "IPInfo database download failed, using the file on disk if "
+                    f"there is one: {_describe_download_error(e)}"
                 )
                 if self.agent_handler:
                     self._send_geo_event(
@@ -205,6 +210,10 @@ class IPInfoManager(
                             f"{_describe_download_error(e)}"
                         ),
                     )
+                # persisted data first: a file an earlier load left is used even
+                # when it is out of date and the source is down
+                if self.reader is None and self.db_path.exists():
+                    self._apply_opened_reader(self._open_database_or_none())
                 self._warn_country_rules_without_database()
                 return
 
@@ -214,14 +223,24 @@ class IPInfoManager(
         finally:
             self._initialization_attempted = True
 
+    def _unavailable_remedy(self) -> str:
+        cadence = describe_retry_cadence(self._RETRY_BACKOFF_SECONDS)
+        return (
+            f"The database file is {self.db_path}. Remedies: persist "
+            "ipinfo_db_path across restarts (default data/ipinfo/country_asn.mmdb) "
+            "so the last database is used while the source is down; check the "
+            f"IPInfo token and egress to {self._download_url}; or set "
+            f"fail_secure=False. The load is {cadence}."
+        )
+
     def _warn_country_rules_without_database(self) -> None:
         if self.reader is not None:
             return
         self.logger.warning(
             "No GeoIP database is loaded: a country rule cannot be evaluated, so "
             "fail_secure answers every request it applies to (denied when it is "
-            "on, passed when it is off). The load is retried every %d s.",
-            int(self._RETRY_BACKOFF_SECONDS),
+            "on, passed when it is off). %s",
+            self._unavailable_remedy(),
         )
 
     def _download_database(self) -> None:
@@ -289,9 +308,9 @@ class IPInfoManager(
             self.logger.warning(
                 "Geo-IP reader unavailable after a failed initialization "
                 "attempt; the country of %s cannot be determined and fail_secure "
-                "answers the request. Check the IPInfo token and network "
-                "reachability, then call refresh() to retry.",
+                "answers the request. %s",
                 "the requesting client",
+                self._unavailable_remedy(),
             )
         else:
             self.logger.warning(

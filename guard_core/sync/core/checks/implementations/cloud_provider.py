@@ -132,7 +132,9 @@ class CloudProviderCheck(SecurityCheck):
         providers = resolver.get_cloud_providers_to_check(route_config)
         if not providers:
             return []
-        unknown = self.cloud_handler.providers_without_ranges(set(providers))
+        unknown = self.cloud_handler.providers_without_ranges(
+            set(providers), self.config
+        )
         if unknown:
             raise CloudRangesUnknownError(unknown)
         if self.cloud_handler.is_cloud_ip(client_ip, set(providers)):

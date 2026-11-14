@@ -12,6 +12,7 @@ from guard_core.handlers._cloud_prefix_parse import (
     log_rejected_prefixes,
     parse_prefix_or_note,
 )
+from guard_core.handlers._cloud_range_urls import AZURE_DOWNLOAD_PAGE_URL
 
 logger = logging.getLogger("guard_core.handlers.cloud")
 
@@ -193,10 +194,9 @@ async def fetch_azure_ip_ranges() -> set[ipaddress.IPv4Network | ipaddress.IPv6N
             "AppleWebKit/537.36 (KHTML, like Gecko) "
             "Chrome/91.0.4472.124 Safari/537.36"
         }
-        route = "/download/details.aspx?id=56519"
         async with aiohttp.ClientSession() as session:
             response = await session.get(
-                f"https://www.microsoft.com/en-us{route}",
+                AZURE_DOWNLOAD_PAGE_URL,
                 headers=headers,
                 timeout=aiohttp.ClientTimeout(total=page_timeout),
             )

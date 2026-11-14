@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 from guard_core._utils.app_managers import AppManagers
 from guard_core._utils.app_scope import ScopedAgentHandler, ScopedRedisHandler
 from guard_core._utils.logging_utils import _sanitize_for_log
-from guard_core._utils.sampling import observe_sampled_key
+from guard_core._utils.sampling import PerApp, observe_sampled_key
 from guard_core.exceptions import DownloaderNotInstalledError
 from guard_core.handlers._background_stop import (
     stop_before_redis_closes,
@@ -54,7 +54,12 @@ from guard_core.handlers._cloud_provider_registry import (
     _parse_cloud_selectors,
 )
 from guard_core.handlers._cloud_range_index import NetworkIndex
+from guard_core.handlers._cloud_range_urls import RANGE_URL_BY_PROVIDER
 from guard_core.handlers._downloader import require_downloader_installed
+from guard_core.handlers._retry_cadence import (
+    describe_retry_cadence,
+    retry_delay_seconds,
+)
 from guard_core.handlers.cloud_ip_stores import InMemoryCloudIpStore
 from guard_core.protocols.agent_protocol import AgentHandlerProtocol
 from guard_core.protocols.cloud_ip_store_protocol import CloudIpStoreProtocol
@@ -129,6 +134,21 @@ async def _fetch_provider_ranges(
 _CLOUD_HANDLER_NAME = "cloud"
 
 
+class _GraceClock:
+    """When one app first needed a provider's ranges."""
+
+    def __init__(self) -> None:
+        self.first_needed_at: float | None = None
+
+    def clear(self) -> None:
+        self.first_needed_at = None
+
+
+# Per app, not per manager: the module-level manager serves every app on a shared
+# prefix, so a manager-wide clock would give an app started later no grace at all.
+_GRACE_CLOCKS: PerApp[_GraceClock] = PerApp("cloud_grace", _GraceClock)
+
+
 class CloudManager:
     _instance = None
     ip_ranges: dict[str, set[ipaddress.IPv4Network | ipaddress.IPv6Network]]
@@ -148,7 +168,8 @@ class CloudManager:
     _corrupt_cache_lock: threading.Lock
     _EMPTY_RANGES_WARNING_COOLDOWN = 300.0
     _FIRST_FETCH_GRACE_SECONDS = 30.0
-    _first_needed_at: float | None = None
+    _range_failures: int = 0
+    _range_retry_at: float | None = None
     _CORRUPT_CACHE_WARNING_WINDOW = 60
     _MAX_TRACKED_CORRUPT_CACHE_PROVIDERS = 64
     _CORRUPT_ENTRY_LOG_LIMIT = 64
@@ -179,7 +200,8 @@ class CloudManager:
         instance._refresh_in_flight = False
         instance._refresh_lock = asyncio.Lock()
         instance._empty_ranges_warned_at = {}
-        instance._first_needed_at = None
+        instance._range_failures = 0
+        instance._range_retry_at = None
         instance._corrupt_cache_warned_at = OrderedDict()
         instance._corrupt_cache_lock = threading.Lock()
         instance._range_indexes = {}
@@ -351,7 +373,41 @@ class CloudManager:
     async def refresh(self, providers: Collection[str] = _ALL_PROVIDERS) -> None:
         if self.redis_handler is not None:
             raise RuntimeError("Use refresh_async() when Redis is enabled")
-        await self._refresh_providers(providers)
+        if isinstance(self._store, InMemoryCloudIpStore):
+            try:
+                await self._refresh_providers(providers)
+            finally:
+                self._note_range_attempt(providers)
+            return
+        await self.refresh_async(providers)
+
+    def _note_range_attempt(self, providers: Collection[str]) -> None:
+        """Record how an attempt ended: a provider still without ranges starts or
+        lengthens the retry delay, and a full load ends the outage."""
+        missing = [
+            p for p in _bare_provider_names(providers) if not self.ip_ranges.get(p)
+        ]
+        if not missing:
+            self._range_failures = 0
+            self._range_retry_at = None
+            return
+        self._range_failures += 1
+        self._range_retry_at = time.monotonic() + retry_delay_seconds(
+            self._range_failures
+        )
+
+    def ranges_retry_due(self, providers: Collection[str]) -> bool:
+        """True when a failed attempt left a blocked provider without ranges and
+        the retry delay is over. The caller starts a refresh, so an outage of the
+        range source ends by itself, without a restart or a ``refresh()`` call.
+        Costs one integer test per request while every attempt has succeeded."""
+        retry_at = self._range_retry_at
+        if not self._range_failures or retry_at is None:
+            return False
+        if time.monotonic() < retry_at:
+            return False
+        blocked, _carveouts = _parse_cloud_selectors(providers)
+        return any(not self.ip_ranges.get(name) for name in blocked)
 
     def _adopt_cached_ranges(self, provider: str, cached: set[str] | None) -> bool:
         if cached is None:
@@ -370,6 +426,14 @@ class CloudManager:
 
     async def refresh_async(
         self, providers: Collection[str] = _ALL_PROVIDERS, ttl: int = 3600
+    ) -> None:
+        try:
+            await self._refresh_from_store_or_providers(providers, ttl)
+        finally:
+            self._note_range_attempt(providers)
+
+    async def _refresh_from_store_or_providers(
+        self, providers: Collection[str], ttl: int
     ) -> None:
         if self._store is None:
             await self._refresh_providers_via_redis_handler(providers, ttl=ttl)
@@ -464,9 +528,14 @@ class CloudManager:
             provider,
         )
 
-    def providers_without_ranges(self, providers: Collection[str]) -> list[str]:
+    def providers_without_ranges(
+        self, providers: Collection[str], config: "SecurityConfig | None" = None
+    ) -> list[str]:
         """The blocked providers that still have no ranges once the first fetch has
-        had ``_FIRST_FETCH_GRACE_SECONDS`` from the first request that needed them.
+        had ``_FIRST_FETCH_GRACE_SECONDS`` from the first request of the app (its
+        ``config``) that needed them. The grace starts at that request, not at
+        startup, because a fetch is only needed once a request asks for it and a
+        lazy start begins it then.
         Inside the grace a request passes as before, so a boot-time fetch does not
         refuse every request; after it, the caller follows ``fail_secure``."""
         blocked, _carveouts = _parse_cloud_selectors(providers)
@@ -474,9 +543,10 @@ class CloudManager:
         if not empty:
             return []
         now = time.monotonic()
-        if self._first_needed_at is None:
-            self._first_needed_at = now
-        if now - self._first_needed_at < self._FIRST_FETCH_GRACE_SECONDS:
+        clock = _GRACE_CLOCKS.for_app(config)
+        if clock.first_needed_at is None:
+            clock.first_needed_at = now
+        if now - clock.first_needed_at < self._FIRST_FETCH_GRACE_SECONDS:
             return []
         for name in empty:
             self._warn_ranges_still_unknown(name)
@@ -491,13 +561,21 @@ class CloudManager:
         ):
             return
         self._empty_ranges_warned_at[provider] = now
+        url = RANGE_URL_BY_PROVIDER.get(provider, "its range URL")
         self.logger.warning(
             "Cloud IP ranges for %s are still not loaded %d s after the first "
-            "request that needed them: the host cannot reach the range URL or "
-            "cloud_ip_store is empty. Requests follow fail_secure until a fetch "
-            "succeeds (denied when it is on, passed with this warning when off).",
+            "request that needed them: the host could not reach %s, and "
+            "cloud_ip_store holds no snapshot. Requests follow fail_secure until a "
+            "fetch succeeds (denied when it is on, passed when it is off). "
+            "Remedies: allow egress to that URL, set cloud_ip_store (Redis "
+            "provides one automatically when it is enabled) so the ranges survive "
+            "a restart, or set fail_secure=False. The fetch is %s. Logged once per "
+            "%d s.",
             provider,
             int(self._FIRST_FETCH_GRACE_SECONDS),
+            url,
+            describe_retry_cadence(),
+            int(self._EMPTY_RANGES_WARNING_COOLDOWN),
         )
 
     def is_cloud_ip(self, ip: str, providers: Collection[str] = _ALL_PROVIDERS) -> bool:

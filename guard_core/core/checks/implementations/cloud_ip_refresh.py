@@ -48,6 +48,7 @@ class CloudIpRefreshCheck(SecurityCheck):
         if (
             time.time() - self.middleware.last_cloud_ip_refresh
             > self.config.cloud_ip_refresh_interval
+            or self.cloud_handler.ranges_retry_due(cloud_providers_to_check)
         ):
             previous_refresh = self.middleware.last_cloud_ip_refresh
             self.middleware.last_cloud_ip_refresh = int(time.time())

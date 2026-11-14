@@ -142,6 +142,19 @@ class BehaviorTracker(
     async def initialize_agent(self, agent_handler: AgentHandlerProtocol) -> None:
         self.agent_handler = agent_handler
 
+    def forget_tracked_requests(self) -> None:
+        """Drop everything requests added: usage and return-pattern counters,
+        throttle trip markers, eviction samples and the body-unavailable log cache.
+        The config, handlers and the cached throttle script stay."""
+        with self._lock:
+            self.usage_counts.clear()
+            self.return_patterns.clear()
+            self._trip_markers.clear()
+            self._body_unavailable_log_cache.clear()
+            self._evicted_values.clear()
+        with self._eviction_samples_lock:
+            self._eviction_samples.clear()
+
     def _rule_hit_index(self, ip: str) -> tuple[str, int]:
         key = (
             f"behavior:usage:{_hash_identity_segment(_RECENT_ENDPOINT_ID)}:"

@@ -40,6 +40,44 @@ def collapse_whitespace_runs(content: str) -> str:
     return "".join(collapsed)
 
 
+# The indicators depend on no constructor argument, so the key of the cache is
+# empty: one compile at import serves every instance (and every request).
+_ATTACK_INDICATORS: tuple[str, ...] = (
+    r"<script",
+    r"javascript:",
+    ON_HANDLER_PATTERN,
+    r"SELECT\s+.{0,50}?\s+FROM",
+    r"UNION\s+SELECT",
+    r"\.\./",
+    r"eval\s*\(",
+    r"exec\s*\(",
+    r"system\s*\(",
+    r"<\?php",
+    r"<%",
+    r"{{",
+    r"{%",
+    r"<iframe",
+    r"<object",
+    r"<embed",
+    r"onerror\s*=",
+    r"onload\s*=",
+    r"\$\{",
+    r"\\x[0-9a-fA-F]{2}",
+    r"%[0-9a-fA-F]{2}",
+    r"`",
+    r"\$\(",
+    r"[;&|]",
+    r"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b",
+)
+
+_COMPILED_ATTACK_INDICATORS: tuple[re.Pattern[str] | OnHandlerIndicator, ...] = tuple(
+    OnHandlerIndicator()
+    if pattern == ON_HANDLER_PATTERN
+    else re.compile(pattern, re.IGNORECASE)
+    for pattern in _ATTACK_INDICATORS
+)
+
+
 class ContentPreprocessor:
     _DEFAULT_MAX_FULL_SCAN_BYTES = _DEFAULT_MAX_BODY_INSPECT_BYTES
 
@@ -61,40 +99,10 @@ class ContentPreprocessor:
             else self._DEFAULT_MAX_FULL_SCAN_BYTES
         )
 
-        self.attack_indicators = [
-            r"<script",
-            r"javascript:",
-            ON_HANDLER_PATTERN,
-            r"SELECT\s+.{0,50}?\s+FROM",
-            r"UNION\s+SELECT",
-            r"\.\./",
-            r"eval\s*\(",
-            r"exec\s*\(",
-            r"system\s*\(",
-            r"<\?php",
-            r"<%",
-            r"{{",
-            r"{%",
-            r"<iframe",
-            r"<object",
-            r"<embed",
-            r"onerror\s*=",
-            r"onload\s*=",
-            r"\$\{",
-            r"\\x[0-9a-fA-F]{2}",
-            r"%[0-9a-fA-F]{2}",
-            r"`",
-            r"\$\(",
-            r"[;&|]",
-            r"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b",
-        ]
-
-        self.compiled_indicators: list[re.Pattern[str] | OnHandlerIndicator] = [
-            OnHandlerIndicator()
-            if pattern == ON_HANDLER_PATTERN
-            else re.compile(pattern, re.IGNORECASE)
-            for pattern in self.attack_indicators
-        ]
+        self.attack_indicators = list(_ATTACK_INDICATORS)
+        self.compiled_indicators: list[re.Pattern[str] | OnHandlerIndicator] = list(
+            _COMPILED_ATTACK_INDICATORS
+        )
 
     _BASE64_RE = base64_decode.BASE64_RE
     _GZIP_MAGIC = base64_decode.GZIP_MAGIC

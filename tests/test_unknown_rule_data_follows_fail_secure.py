@@ -16,7 +16,7 @@ from guard_core.exceptions import (
     GeoDatabaseLoadError,
     GeoLookupFailedError,
 )
-from guard_core.handlers.cloud_handler import cloud_handler
+from guard_core.handlers.cloud_handler import _GRACE_CLOCKS, cloud_handler
 from guard_core.handlers.ipinfo_handler import IPInfoManager
 from guard_core.models import SecurityConfig
 
@@ -165,7 +165,7 @@ async def test_ranges_still_unknown_after_the_grace_follow_fail_secure(
 ) -> None:
     with (
         _ranges({"AWS": set()}),
-        patch.object(cloud_handler, "_first_needed_at", 0.0),
+        patch.object(cloud_handler, "_FIRST_FETCH_GRACE_SECONDS", -1.0),
         patch.object(cloud_handler, "_empty_ranges_warned_at", {}),
         caplog.at_level(logging.WARNING),
     ):
@@ -178,20 +178,18 @@ async def test_ranges_still_unknown_after_the_grace_follow_fail_secure(
 async def test_ranges_unknown_inside_the_grace_still_pass() -> None:
     with (
         _ranges({"AWS": set()}),
-        patch.object(cloud_handler, "_first_needed_at", None),
     ):
         response = await _cloud_pipeline(True).execute(_request())
-        stamped = cloud_handler._first_needed_at
+        stamped = [t.first_needed_at for t in _GRACE_CLOCKS.tables()]
 
     assert response is None
-    assert stamped is not None
-    cloud_handler._first_needed_at = None
+    assert any(value is not None for value in stamped)
 
 
 async def test_loaded_ranges_after_the_grace_decide_normally() -> None:
     with (
         _ranges({"AWS": {ip_network("203.0.113.0/24")}}),
-        patch.object(cloud_handler, "_first_needed_at", 0.0),
+        patch.object(cloud_handler, "_FIRST_FETCH_GRACE_SECONDS", -1.0),
     ):
         assert await _cloud_pipeline(True).execute(_request()) is None
 
@@ -200,7 +198,7 @@ async def test_the_global_cloud_rule_raises_when_ranges_stay_unknown() -> None:
     config = SecurityConfig(block_cloud_providers={"AWS"}, ban_on_hostile_signals=False)
     with (
         _ranges({"AWS": set()}),
-        patch.object(cloud_handler, "_first_needed_at", 0.0),
+        patch.object(cloud_handler, "_FIRST_FETCH_GRACE_SECONDS", -1.0),
         patch.object(cloud_handler, "_empty_ranges_warned_at", {}),
         pytest.raises(CloudRangesUnknownError),
     ):
