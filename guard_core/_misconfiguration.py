@@ -3,6 +3,7 @@ from collections.abc import Collection, Sequence
 from typing import TYPE_CHECKING
 
 from guard_core._misconfiguration_kinds import (
+    K_ADAPTER_MIDDLEWARE_UNWIRED,
     K_CORS_WILDCARD_WITH_CREDENTIALS,
     K_ENDPOINT_KEY_ROUTER_TEMPLATE,
     K_ENDPOINT_KEY_ROUTING_ANOMALY,
@@ -48,6 +49,22 @@ def report_misconfiguration(
         extra=problem_log_extra(problem),
         stacklevel=stacklevel,
     )
+
+
+def report_unwired_adapter(
+    config: "SecurityConfig[RequestT] | None",
+    message: str,
+    *,
+    logger: logging.Logger,
+    stacklevel: int,
+) -> None:
+    """The one report of a guarded handler that finds no security middleware. An
+    adapter with no config to read the flag from (no middleware anywhere) passes
+    None, and the report is fatal: nothing says the application may serve."""
+    problem = Problem(message, kind=K_ADAPTER_MIDDLEWARE_UNWIRED)
+    if config is None:
+        raise MisconfigurationError(f"{problem} {_TRUE_NOTE}", [problem])
+    report_misconfiguration(config, problem, logger=logger, stacklevel=stacklevel + 1)
 
 
 def _raised_message(problems: Sequence[Problem]) -> str:

@@ -32,6 +32,7 @@ ADAPTER_FACING: dict[str, ModuleType] = {
     "register_per_app_record": _parked_records,
     "release_app_scope": app_scope,
     "report_route_declaration_problems": _misconfiguration,
+    "report_unwired_adapter": _misconfiguration,
     "resolve_inspect_cap": body_reader,
     "route_unknown_to_decorator_problem": route_gate,
 }

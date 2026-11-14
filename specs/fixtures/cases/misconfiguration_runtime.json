@@ -3,8 +3,14 @@
   "kind": "misconfiguration",
   "spec_version": "5.0.0",
   "engine_version": "5.0.0",
-  "doc": "Misconfiguration suite. Each case drives the reference engine twice on the same input: once with fail_on_misconfiguration=False (expected.reported) and once with fail_on_misconfiguration=True (expected.raises, expected.fatal). A pair is [kind, subject]; subject is null when the kind has none. The kinds block lists every kind the file can hold with its severity (error or warn), scope, what the subject is and what the kind means. Only kind and subject are normative. Tier 2: each case names a seam (ban_thresholds, nat64, redis_handler, country_decorators, ipv6_prefix_length, endpoint_key_routes, exclude_paths_routes, declared_path_params, lazy_init_without_redis, ipinfo_download_url_ignored, purge_on_start_left_set, security_headers_config, cors_response_wildcard, redis_prefix_split, unenforced_ban, route_unknown_to_decorator, redis_url_none, cors_override, cors_header_value, dynamic_rules_agent, forwarded_header, body_reader_fallback, throttle_without_middleware) and gives that seam's stubs; a port wires the same stubs around its own reporter. The reference reports a default redis_prefix once per process; a runner resets that memory per case.",
+  "doc": "Misconfiguration suite. Each case drives the reference engine twice on the same input: once with fail_on_misconfiguration=False (expected.reported) and once with fail_on_misconfiguration=True (expected.raises, expected.fatal). A pair is [kind, subject]; subject is null when the kind has none. The kinds block lists every kind the file can hold with its severity (error or warn), scope, what the subject is and what the kind means. Only kind and subject are normative. Tier 2: each case names a seam (ban_thresholds, nat64, redis_handler, country_decorators, ipv6_prefix_length, endpoint_key_routes, exclude_paths_routes, declared_path_params, lazy_init_without_redis, ipinfo_download_url_ignored, purge_on_start_left_set, security_headers_config, cors_response_wildcard, redis_prefix_split, unenforced_ban, route_unknown_to_decorator, redis_url_none, cors_override, cors_header_value, dynamic_rules_agent, forwarded_header, body_reader_fallback, throttle_without_middleware, unwired_adapter) and gives that seam's stubs; a port wires the same stubs around its own reporter. The reference reports a default redis_prefix once per process; a runner resets that memory per case.",
   "kinds": {
+    "adapter.middleware_unwired": {
+      "severity": "error",
+      "scope": "runtime",
+      "subject": "null",
+      "description": "a guarded handler runs in an application that holds no security middleware under the setting the adapter reads, so it would serve unguarded"
+    },
     "auto_ban_threshold.unreachable": {
       "severity": "error",
       "scope": "runtime",
@@ -1990,6 +1996,51 @@
           ]
         ],
         "fatal": []
+      }
+    },
+    {
+      "id": "unwired_adapter_is_reported_or_refused_by_the_flag",
+      "input": {
+        "seam": "unwired_adapter",
+        "config": {
+          "enable_redis": false,
+          "rate_limit": 10,
+          "ban_on_hostile_signals": false
+        },
+        "message": "The application settings have no SecurityMiddleware under \"security_middleware\", so this guarded handler would serve unguarded."
+      },
+      "expected": {
+        "raises": true,
+        "reported": [
+          [
+            "adapter.middleware_unwired",
+            null
+          ]
+        ],
+        "fatal": [
+          [
+            "adapter.middleware_unwired",
+            null
+          ]
+        ]
+      }
+    },
+    {
+      "id": "unwired_adapter_without_any_config_is_refused",
+      "input": {
+        "seam": "unwired_adapter",
+        "config": null,
+        "message": "The application settings have no SecurityMiddleware under \"security_middleware\", so this guarded handler would serve unguarded."
+      },
+      "expected": {
+        "raises": true,
+        "reported": [],
+        "fatal": [
+          [
+            "adapter.middleware_unwired",
+            null
+          ]
+        ]
       }
     },
     {

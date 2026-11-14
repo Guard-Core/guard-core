@@ -55,7 +55,10 @@ from pydantic import ValidationError
 from typing_extensions import get_protocol_members
 
 from guard_core import _staged_defaults
-from guard_core._misconfiguration import report_misconfigurations
+from guard_core._misconfiguration import (
+    report_misconfigurations,
+    report_unwired_adapter,
+)
 from guard_core._misconfiguration_kinds import (
     KINDS,
     Problem,
@@ -154,6 +157,7 @@ SEAMS = (
     "forwarded_header",
     "body_reader_fallback",
     "throttle_without_middleware",
+    "unwired_adapter",
 )
 _LOGGER = logging.getLogger("guard_core")
 QUIET_RUNTIME: JsonObject = {
@@ -889,6 +893,23 @@ def _route_unknown_driver(case_input: JsonObject) -> Driver:
     return drive
 
 
+def _unwired_adapter_driver(case_input: JsonObject) -> Driver:
+    stated = cast("JsonObject | None", case_input["config"])
+    message = cast("str", case_input["message"])
+
+    async def drive(flag: bool, fatal: FatalSink) -> list[Pair]:
+        config = None if stated is None else _config(stated, flag)
+        _try_fatal(
+            fatal,
+            lambda: report_unwired_adapter(
+                config, message, logger=_LOGGER, stacklevel=1
+            ),
+        )
+        return []
+
+    return drive
+
+
 _RUNTIME_DRIVERS: dict[str, Callable[[JsonObject], Driver]] = {
     "ban_thresholds": _ban_threshold_driver,
     "nat64": _nat64_driver,
@@ -913,6 +934,7 @@ _RUNTIME_DRIVERS: dict[str, Callable[[JsonObject], Driver]] = {
     "forwarded_header": _forwarded_header_driver,
     "body_reader_fallback": _body_reader_fallback_driver,
     "throttle_without_middleware": _throttle_without_middleware_driver,
+    "unwired_adapter": _unwired_adapter_driver,
 }
 
 

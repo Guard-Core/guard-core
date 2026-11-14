@@ -488,6 +488,14 @@ K_ROUTE_UNKNOWN_TO_DECORATOR = _kind(
     "a route carries a route id stamped by a SecurityDecorator other than the one "
     "the middleware uses, so none of its route decorators apply",
 )
+K_ADAPTER_MIDDLEWARE_UNWIRED = _kind(
+    "adapter.middleware_unwired",
+    "error",
+    "runtime",
+    NO_SUBJECT,
+    "a guarded handler runs in an application that holds no security middleware "
+    "under the setting the adapter reads, so it would serve unguarded",
+)
 K_MAX_REQUEST_SIZE_ZERO = _kind(
     "decorator.max_request_size.zero",
     "warn",
