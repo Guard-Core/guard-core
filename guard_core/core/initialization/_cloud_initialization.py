@@ -1,30 +1,16 @@
 import asyncio
-from typing import TYPE_CHECKING, TypeGuard
+from typing import TYPE_CHECKING
 
-from guard_core._security_config_cloud_store_validators import (
-    _CLOUD_IP_STORE_MEMBERS,
-)
-from guard_core._utils.capability import has_callables
 from guard_core._utils.geo_member_call import settle_geo_member_call
 from guard_core.handlers._background_stop import stop_before_redis_closes
+from guard_core.handlers._cloud_store_switch import resolve_cloud_ip_store
 from guard_core.protocols.cloud_ip_store_protocol import CloudIpStoreProtocol
 
 if TYPE_CHECKING:
     from guard_core._geo_handler_for_tree import GeoIPHandlerOfThisTree
     from guard_core.decorators.base import BaseSecurityDecorator
     from guard_core.models import SecurityConfig
-    from guard_core.protocols.cloud_ip_store_protocol import CloudIpStoreFactory
     from guard_core.protocols.redis_protocol import RedisHandlerProtocol
-
-
-def _is_cloud_ip_store_factory(store: object) -> TypeGuard["CloudIpStoreFactory"]:
-    return isinstance(store, type) or (
-        callable(store) and not has_callables(store, _CLOUD_IP_STORE_MEMBERS)
-    )
-
-
-def _is_cloud_ip_store(store: object) -> TypeGuard[CloudIpStoreProtocol]:
-    return store is not None and not _is_cloud_ip_store_factory(store)
 
 
 class CloudInitializationMixin:
@@ -46,18 +32,18 @@ class CloudInitializationMixin:
         return frozenset(providers)
 
     def _resolve_cloud_ip_store(self) -> CloudIpStoreProtocol:
-        store = self.config.cloud_ip_store
-        if _is_cloud_ip_store_factory(store):
-            return store(self.redis_handler)
-        if _is_cloud_ip_store(store):
-            return store
-        raise TypeError("cloud_ip_store is neither a store nor a store factory")
+        return resolve_cloud_ip_store(self.config.cloud_ip_store, self.redis_handler)
 
-    async def _load_cloud_and_geo_without_redis(self) -> None:
+    def _apply_configured_cloud_ip_store(self) -> None:
         from guard_core.handlers.cloud_handler import cloud_handler_for
 
         if self.config.cloud_ip_store is not None:
             cloud_handler_for(self.config).set_store(self._resolve_cloud_ip_store())
+
+    async def _load_cloud_and_geo_without_redis(self) -> None:
+        from guard_core.handlers.cloud_handler import cloud_handler_for
+
+        self._apply_configured_cloud_ip_store()
         if providers := self._cloud_providers_to_load():
             await cloud_handler_for(self.config).refresh(providers)
         if self.geo_ip_handler is not None:

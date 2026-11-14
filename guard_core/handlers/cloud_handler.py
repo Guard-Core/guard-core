@@ -274,6 +274,15 @@ class CloudManager:
         self._store = store
         self._redis_store_is_the_engines = False
 
+    def switch_store_of_the_serving_app(self, store: CloudIpStoreProtocol) -> None:
+        """Serve from a store assigned after the app started. A fetch that failed
+        against the old store must not hold requests on fail_secure for its retry
+        delay: the retry is due now and the next request that needs ranges reads
+        the new store."""
+        self.set_store(store)
+        self._range_failures = max(self._range_failures, 1)
+        self._range_retry_at = time.monotonic()
+
     def remember_state_before_the_first_app(self) -> None:
         self._store_before_first_app = (
             self._store,

@@ -55,6 +55,7 @@ SKIP_SRC = {
     "_builtin_import_table.py",
     "_parked_records.py",
     "_agent_init.py",
+    "_cloud_store_assignment.py",
 }
 
 SKIP_TESTS = {

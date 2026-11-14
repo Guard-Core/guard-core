@@ -202,7 +202,6 @@ class _HandlerInitializerStepsMixin(
         return True
 
     async def _initialize_connected_redis_handlers(self) -> None:
-        from guard_core.handlers.cloud_handler import cloud_handler_for
         from guard_core.handlers.ipban_handler import ip_ban_manager_for
         from guard_core.handlers.redis_handler import RedisManager
         from guard_core.handlers.suspatterns_handler import sus_patterns_manager_for
@@ -214,8 +213,7 @@ class _HandlerInitializerStepsMixin(
         if isinstance(redis_handler, RedisManager):
             release_config_to_app(redis_handler, self.config)
         ip_ban_manager = ip_ban_manager_for(self.config, bind=True)
-        if self.config.cloud_ip_store is not None:
-            cloud_handler_for(self.config).set_store(self._resolve_cloud_ip_store())
+        self._apply_configured_cloud_ip_store()
 
         await self._initialize_cloud_and_geo_redis(redis_handler)
         await ip_ban_manager.initialize_redis(redis_handler)
@@ -254,6 +252,7 @@ class _HandlerInitializerStepsMixin(
                     self.config, self.redis_handler, self.logger
                 )
             if without_redis and self.config.lazy_init:
+                self._apply_configured_cloud_ip_store()
                 self._warn_if_lazy_init_is_inert()
             elif without_redis or not await self._connect_redis():
                 await self._load_cloud_and_geo_without_redis()

@@ -19,6 +19,9 @@ from pydantic import (
 from typing_extensions import Self
 
 from guard_core import __version__
+from guard_core._cloud_store_assignment import (
+    switch_serving_apps_to_assigned_cloud_ip_store as _switch_serving_apps_to_store,
+)
 from guard_core._config_capabilities import _extra_installed as _extra_installed
 from guard_core._config_capabilities import (
     cloud_blocking_enabled as cloud_blocking_enabled,
@@ -182,6 +185,8 @@ class SecurityConfig(_SecurityConfigFields[RequestT]):
         should_warn = _country_shadow_should_warn(self, name, value)
 
         self._assign_held_to_construction_rules(name, value)
+        if name == "cloud_ip_store":
+            _switch_serving_apps_to_store(self, self.cloud_ip_store)
         if name != "_revision":
             object.__setattr__(self, "_revision", self._current_revision() + 1)
         if should_warn:
