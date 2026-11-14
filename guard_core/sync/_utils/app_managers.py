@@ -242,6 +242,8 @@ def release_app(config: object) -> None:
     released app's own managers and its handlers on a default it held are
     forgotten. When another app shares the default (same Redis prefix and
     connection), the default keeps serving that app and its bans.
+    The security headers manager, shared by every app, gives its Redis handler to a
+    running app, or drops it when none runs.
 
     Calling it twice, or for a config no app was bound to, does nothing. An app
     that is never released keeps the handoff that waits for the collector.
@@ -265,7 +267,19 @@ def release_app(config: object) -> None:
     withdraw_rule_patterns(config)
     for managers in tuple(_EVERY_APP_MANAGERS):
         managers.release(config)
+    _hand_the_headers_redis_handler_on(config)
     mark_release(config)
+
+
+def _hand_the_headers_redis_handler_on(config: object) -> None:
+    from guard_core.sync.core.initialization._headers_manager_attach import (
+        release_security_headers_redis_of,
+    )
+    from guard_core.sync.handlers.cloud_handler import _APP_CLOUD_MANAGERS
+
+    release_security_headers_redis_of(
+        config, list(_APP_CLOUD_MANAGERS.other_apps_on_the_default(config))
+    )
 
 
 def release_epoch_of(config: object) -> int:
