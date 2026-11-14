@@ -1,7 +1,6 @@
 from collections.abc import Collection
 from typing import TYPE_CHECKING, ClassVar
 
-from guard_core._cloud_moves import CLOUD_MOVES
 from guard_core.exceptions import CloudRangesUnknownError
 from guard_core.models import SyncSecurityConfig, cloud_blocking_enabled
 from guard_core.protocols.response_protocol import GuardResponse
@@ -47,12 +46,23 @@ class CloudProviderCheck(SecurityCheck):
         super().__init__(middleware)
         self._follow_the_cloud_manager()
 
+    def _follow_its_app_to_another_cloud_manager(self) -> None:
+        # A handler assigned on the check by hand is never replaced.
+        if self.cloud_handler is self._followed:
+            self._follow_the_cloud_manager()
+        else:
+            self._cloud_moves = self._moves.count
+
     def _follow_the_cloud_manager(self) -> None:
         # An assigned cloud_ip_store can move the app onto another manager.
-        from guard_core.sync.handlers.cloud_handler import cloud_handler_for
+        from guard_core.sync.handlers.cloud_handler import (
+            cloud_handler_for,
+            cloud_moves_of,
+        )
 
-        self._cloud_moves = CLOUD_MOVES.count
-        self.cloud_handler = cloud_handler_for(self.config)
+        self.cloud_handler = self._followed = cloud_handler_for(self.config)
+        self._moves = cloud_moves_of(self.config)
+        self._cloud_moves = self._moves.count
 
     @property
     def check_name(self) -> str:
@@ -69,8 +79,8 @@ class CloudProviderCheck(SecurityCheck):
         )
 
     def check(self, request: SyncGuardRequest) -> GuardResponse | None:
-        if self._cloud_moves != CLOUD_MOVES.count:
-            self._follow_the_cloud_manager()
+        if self._cloud_moves != self._moves.count:
+            self._follow_its_app_to_another_cloud_manager()
         if (
             getattr(request.state, "is_whitelisted", False)
             or getattr(request.state, "is_exempt", False) is True

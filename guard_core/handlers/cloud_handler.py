@@ -8,9 +8,9 @@ from collections.abc import Awaitable, Callable, Collection
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
-from guard_core._cloud_moves import CLOUD_MOVES
 from guard_core._utils.app_managers import AppManagers
 from guard_core._utils.app_scope import ScopedAgentHandler, ScopedRedisHandler
+from guard_core._utils.config_registry import ConfigHandlerRegistry
 from guard_core._utils.logging_utils import _sanitize_for_log
 from guard_core._utils.sampling import PerApp, observe_sampled_key
 from guard_core.exceptions import DownloaderNotInstalledError
@@ -172,6 +172,7 @@ class CloudManager:
     _corrupt_cache_lock: threading.Lock
     _EMPTY_RANGES_WARNING_COOLDOWN = 300.0
     _FIRST_FETCH_GRACE_SECONDS = 30.0
+    store_switched: bool = False
     _range_failures: int = 0
     _range_retry_at: float | None = None
     _CORRUPT_CACHE_WARNING_WINDOW = 60
@@ -212,15 +213,27 @@ class CloudManager:
         instance._corrupt_cache_lock = threading.Lock()
         instance._range_indexes = {}
         instance._range_donor = None
+        instance.store_switched = False
         return instance
 
     @classmethod
-    def _for_app(cls: type["CloudManager"], donor: "CloudManager") -> "CloudManager":
+    def _for_app(
+        cls: type["CloudManager"], donor: "CloudManager", own_ranges: bool = False
+    ) -> "CloudManager":
         """A manager with its own store, Redis handler and agent, over the
         provider ranges of ``donor``. The ranges, their regions, indexes and
         timestamps are the same objects: they come from the providers, not from
-        a prefix, so N apps download and index them once."""
+        a prefix, so N apps download and index them once. An app with a store of
+        its own (``own_ranges``) starts from copies, so what its store holds
+        never reaches another app."""
         instance = cls._fresh()
+        if own_ranges:
+            instance.ip_ranges = {name: set(r) for name, r in donor.ip_ranges.items()}
+            instance.network_regions = {
+                name: dict(r) for name, r in donor.network_regions.items()
+            }
+            instance.last_updated = dict(donor.last_updated)
+            return instance
         instance.ip_ranges = donor.ip_ranges
         instance.network_regions = donor.network_regions
         instance.last_updated = donor.last_updated
@@ -285,8 +298,17 @@ class CloudManager:
         the new store."""
         self.set_store(store)
         self._redis_store_is_the_engines = is_the_engines_redis_store
+        self.store_switched = True
         self._range_failures = max(self._range_failures, 1)
         self._range_retry_at = time.monotonic()
+
+    async def adopt_the_switched_store(self, providers: Collection[str]) -> None:
+        """Read the snapshot of a store assigned while the app runs, once, for the
+        request that needs ranges, whatever the old store had loaded. The fetch,
+        when the snapshot is missing, stays with the regular refresh."""
+        self.store_switched = False
+        if self._store is not None:
+            await self._refresh_from_store_or_providers(providers, 0, read_only=True)
 
     def remember_state_before_the_first_app(self) -> None:
         self._store_before_first_app = (
@@ -479,7 +501,7 @@ class CloudManager:
             self._note_range_attempt(providers)
 
     async def _refresh_from_store_or_providers(
-        self, providers: Collection[str], ttl: int
+        self, providers: Collection[str], ttl: int, read_only: bool = False
     ) -> None:
         if self._store is None:
             await self._refresh_providers_via_redis_handler(providers, ttl=ttl)
@@ -489,6 +511,8 @@ class CloudManager:
         for provider in _bare_provider_names(providers):
             try:
                 if self._adopt_cached_ranges(provider, await store.get(provider)):
+                    continue
+                if read_only:
                     continue
 
                 downloaded = self._ranges_downloaded_within(provider, ttl)
@@ -731,6 +755,30 @@ _APP_CLOUD_MANAGERS: AppManagers[CloudManager] = AppManagers(
 )
 
 
+class CloudMoves:
+    """How many times the app of a config moved onto another cloud manager."""
+
+    count = 0
+
+
+_CLOUD_MOVES: ConfigHandlerRegistry[CloudMoves] = ConfigHandlerRegistry()
+
+
+def cloud_moves_of(config: "SecurityConfig") -> CloudMoves:
+    """Held by the checks that hold the app's manager, so a move of another app
+    never makes them look again."""
+    moves = _CLOUD_MOVES.lookup(config)
+    if moves is None:
+        moves = CloudMoves()
+        _CLOUD_MOVES.register(config, moves)
+    return moves
+
+
+def _fresh_manager_for(config: "SecurityConfig") -> Callable[[], CloudManager]:
+    own_ranges = config.cloud_ip_store is not None
+    return lambda: CloudManager._for_app(cloud_handler, own_ranges)
+
+
 def cloud_handler_for(config: "SecurityConfig", bind: bool = False) -> CloudManager:
     """The cloud manager of the app built from config.
 
@@ -741,7 +789,7 @@ def cloud_handler_for(config: "SecurityConfig", bind: bool = False) -> CloudMana
     """
     if bind:
         return _APP_CLOUD_MANAGERS.bind(
-            config, cloud_handler, lambda: CloudManager._for_app(cloud_handler)
+            config, cloud_handler, _fresh_manager_for(config)
         )
     return _APP_CLOUD_MANAGERS.find(config, cloud_handler)
 
@@ -754,9 +802,9 @@ def rebind_cloud_handler(
     """Move the app of this config to the manager its ``cloud_ip_store`` now calls
     for, and serve ``store`` from it when one is given."""
     manager = _APP_CLOUD_MANAGERS.rebind(
-        config, cloud_handler, lambda: CloudManager._for_app(cloud_handler)
+        config, cloud_handler, _fresh_manager_for(config)
     )
-    CLOUD_MOVES.count += 1
+    cloud_moves_of(config).count += 1
     if store is not None:
         manager.switch_store_of_the_serving_app(store, is_the_engines_redis_store)
     return manager

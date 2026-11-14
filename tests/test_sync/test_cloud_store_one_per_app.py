@@ -3,7 +3,7 @@ import weakref
 from collections.abc import Iterator
 from ipaddress import ip_network
 from types import SimpleNamespace
-from unittest.mock import MagicMock, Mock
+from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
@@ -18,8 +18,13 @@ from guard_core.sync.core.checks.implementations.cloud_provider import (
 from guard_core.sync.core.initialization.handler_initializer import HandlerInitializer
 from guard_core.sync.handlers import cloud_handler as cloud_module
 from guard_core.sync.handlers.cloud_handler import _encode_cached, cloud_handler_for
-from guard_core.sync.handlers.cloud_ip_stores import InMemoryCloudIpStore
+from guard_core.sync.handlers.cloud_ip_stores import (
+    InMemoryCloudIpStore,
+    RedisCloudIpStore,
+)
+from guard_core.sync.handlers.redis_handler import RedisManager
 from guard_core.sync.testing import OfflineCloudIpStore
+from tests.test_sync.conftest import suite_redis_prefix
 
 _NETWORK = ip_network("198.51.100.0/24")
 _PREFIX = "wp818:one-per-app:"
@@ -289,3 +294,85 @@ def test_an_app_on_its_own_manager_keeps_it_when_another_store_is_assigned() -> 
 
     assert cloud_handler_for(second) is own
     assert own._store is replacement
+
+
+def _request_that_needs_no_ranges() -> SimpleNamespace:
+    return SimpleNamespace(state=SimpleNamespace(is_whitelisted=True))
+
+
+def test_a_check_looks_up_its_manager_again_only_when_its_own_app_moved() -> None:
+    first, second = _two_apps_on_the_default()
+    middleware = Mock()
+    middleware.config = first
+    middleware.route_resolver.get_cloud_providers_to_check.return_value = set()
+    check = CloudProviderCheck(middleware)
+    request = _request_that_needs_no_ranges()
+
+    second.cloud_ip_store = _store_holding_aws()
+    with patch.object(
+        cloud_module, "cloud_handler_for", wraps=cloud_module.cloud_handler_for
+    ) as lookup:
+        check.check(request)
+        assert lookup.call_count == 0
+
+        first.cloud_ip_store = _store_holding_aws()
+        check.check(request)
+        assert lookup.call_count == 1
+
+
+def test_a_handler_assigned_on_a_check_survives_every_move() -> None:
+    first, second = _two_apps_on_the_default()
+    middleware = Mock()
+    middleware.config = first
+    check = CloudProviderCheck(middleware)
+    handler = MagicMock()
+    check.cloud_handler = handler
+    request = _request_that_needs_no_ranges()
+
+    second.cloud_ip_store = _store_holding_aws()
+    check.check(request)
+    first.cloud_ip_store = _store_holding_aws()
+    check.check(request)
+
+    assert check.cloud_handler is handler
+
+
+def test_a_store_of_its_own_gets_ranges_of_its_own() -> None:
+    first, second = _two_apps_on_the_default()
+    default = cloud_handler_for(first)
+
+    second.cloud_ip_store = _store_holding_aws()
+    own = cloud_handler_for(second)
+    own.refresh_async({"AWS"})
+
+    assert own.is_cloud_ip("198.51.100.7", {"AWS"})
+    assert not default.is_cloud_ip("198.51.100.7", {"AWS"})
+    assert own.ip_ranges is not default.ip_ranges
+
+
+def test_none_switches_to_the_redis_backed_store_with_a_redis_handler(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fetch(provider: str) -> tuple[set[object], dict[str, str]]:
+        return {_NETWORK}, {}
+
+    monkeypatch.setattr(cloud_module, "_fetch_provider_ranges", fetch)
+    config = _config(
+        suite_redis_prefix("wp818-none"),
+        cloud_ip_store=_OwnStore(),
+        block_cloud_providers={"AWS"},
+    )
+    redis = RedisManager(config)
+    HandlerInitializer(config=config, redis_handler=redis).initialize_redis_handlers()
+    manager = cloud_handler_for(config)
+    assert isinstance(manager._store, _OwnStore)
+
+    config.cloud_ip_store = None
+
+    assert isinstance(manager._store, RedisCloudIpStore)
+    assert manager._store._redis is redis
+    assert manager._redis_store_is_the_engines is True
+    manager.refresh_async({"AWS"})
+    assert redis.get_key("cloud_ip_v2", "AWS") is not None
+    redis.delete("cloud_ip_v2", "AWS")
+    redis.close()
