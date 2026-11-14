@@ -131,3 +131,13 @@ async def test_the_offline_geo_handler_answers_from_memory() -> None:
     await handler.initialize_agent(AsyncMock())
     await handler.refresh()
     handler.close()
+
+
+def test_an_empty_offline_store_is_refused() -> None:
+    with pytest.raises(ValueError, match="at least one network"):
+        OfflineCloudIpStore([])
+
+
+def test_an_offline_store_entry_with_host_bits_is_refused_by_name() -> None:
+    with pytest.raises(ValueError, match="10.0.0.5/24.*host bits set"):
+        OfflineCloudIpStore(["198.51.100.0/24", "10.0.0.5/24"])

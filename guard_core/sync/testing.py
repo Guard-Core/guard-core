@@ -24,6 +24,7 @@ from __future__ import annotations
 import copy
 from collections.abc import Collection
 from dataclasses import dataclass
+from ipaddress import ip_network
 from typing import TYPE_CHECKING, NamedTuple, TypedDict
 
 from guard_core.sync.decorators.base import (
@@ -158,11 +159,22 @@ class OfflineCloudIpStore:
 
     The engine adopts it at the first refresh, so the app never downloads ranges.
     ``ranges`` must not be empty (an empty snapshot reads as corrupt and is
-    fetched again). The default is an unrouted range; pass the client's network
-    to place that client inside every provider.
+    fetched again) and each entry must be a network, e.g. 10.0.0.5/32 (host bits
+    set, as in 10.0.0.5/24, read as undecodable and are fetched again), so both
+    raise ``ValueError`` here. The default is an unrouted range; pass the
+    client's network to place that client inside every provider.
     """
 
     def __init__(self, ranges: Collection[str] = (_UNROUTED_RANGE,)) -> None:
+        if not ranges:
+            raise ValueError("OfflineCloudIpStore needs at least one network")
+        for entry in ranges:
+            try:
+                ip_network(entry)
+            except ValueError as error:
+                raise ValueError(
+                    f"OfflineCloudIpStore entry {entry!r} is not a network: {error}"
+                ) from None
         self._ranges = frozenset(ranges)
 
     def get(self, provider: str) -> set[str] | None:
