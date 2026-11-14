@@ -104,7 +104,11 @@ SITES: dict[tuple[str, str], tuple[str, ...]] = {
         "_warn_country_allowlist_shadows_blocklist",
     ): ("kinded",),
     ("_staged_defaults.py", "_warn_default_redis_prefix"): ("kinded",),
-    ("_staged_defaults.py", "signal_changed_defaults"): ("kinded",),
+    ("_staged_defaults.py", "_log_changed_defaults"): ("kinded",),
+    ("_agent_init.py", "_report_agent_init_failure"): (
+        "dependency_state",
+        "dependency_state",
+    ),
     ("_utils/agent_events.py", "invoke_error_hook"): ("user_callback_raised",),
     ("_utils/agent_events.py", "send_agent_event"): ("telemetry_failure",),
     ("_utils/app_managers.py", "_warn_split_connection"): ("kinded",),
@@ -175,6 +179,7 @@ SITES: dict[tuple[str, str], tuple[str, ...]] = {
     ("core/checks/_strike_forget.py", "register_strike_middleware"): (
         "adapter_capability",
     ),
+    ("core/checks/helpers.py", "_country_verdict_of_a_lookup_failure"): ("io_failure",),
     ("core/checks/helpers.py", "_log_exception_safely"): (
         "check_failure_decision",
         "check_failure_decision",
@@ -233,12 +238,10 @@ SITES: dict[tuple[str, str], tuple[str, ...]] = {
     ("core/events/composite_handler.py", "CompositeAgentHandler.initialize_redis"): (
         "telemetry_failure",
     ),
-    ("core/events/composite_handler.py", "CompositeAgentHandler.send_event"): (
-        "telemetry_failure",
-    ),
-    ("core/events/composite_handler.py", "CompositeAgentHandler.send_metric"): (
-        "telemetry_failure",
-    ),
+    (
+        "core/events/composite_handler.py",
+        "CompositeAgentHandler._log_send_failure",
+    ): ("telemetry_failure", "telemetry_failure"),
     ("core/events/composite_handler.py", "CompositeAgentHandler.start"): (
         "telemetry_failure",
     ),
@@ -708,6 +711,13 @@ SITES: dict[tuple[str, str], tuple[str, ...]] = {
         "handlers/cloud_handler.py",
         "CloudManager._refresh_providers_via_redis_handler",
     ): ("io_failure",),
+    (
+        "handlers/cloud_handler.py",
+        "CloudManager._refresh_from_store_or_providers",
+    ): ("io_failure",),
+    ("handlers/cloud_handler.py", "CloudManager._warn_ranges_still_unknown"): (
+        "io_failure",
+    ),
     ("handlers/cloud_handler.py", "CloudManager._send_cloud_event"): (
         "telemetry_failure",
     ),
@@ -717,7 +727,6 @@ SITES: dict[tuple[str, str], tuple[str, ...]] = {
         "request_dependent",
     ),
     ("handlers/cloud_handler.py", "CloudManager.is_cloud_ip"): ("request_dependent",),
-    ("handlers/cloud_handler.py", "CloudManager.refresh_async"): ("io_failure",),
     ("handlers/cloud_handler.py", "CloudManager.schedule_refresh"): ("io_failure",),
     ("handlers/cloud_handler.py", "CloudManager.schedule_refresh._run_refresh"): (
         "io_failure",
