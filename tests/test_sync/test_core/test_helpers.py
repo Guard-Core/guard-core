@@ -1,5 +1,6 @@
 import logging
 import re
+from collections.abc import Callable
 from ipaddress import ip_address
 from unittest.mock import MagicMock, patch
 
@@ -502,9 +503,11 @@ def test_log_exception_safely_falls_back_to_module_logger_when_logger_raises(
     assert fallback_records[0].getMessage() == "escalation failed for 9.9.9.9"
 
 
-def test_check_user_agent_allowed_route_blocklist_uses_inline_safe_path() -> None:
+def _route_search_calls(searcher: str, user_agent: str) -> tuple[bool, list[int]]:
     calls: list[int] = []
-    original = detection_scan._search_user_agent_windows
+    original: Callable[[re.Pattern[str], str], re.Match[str] | None] = getattr(
+        detection_scan, searcher
+    )
 
     def _spy(compiled: re.Pattern[str], text: str) -> re.Match[str] | None:
         calls.append(len(text))
@@ -513,11 +516,25 @@ def test_check_user_agent_allowed_route_blocklist_uses_inline_safe_path() -> Non
     rc = RouteConfig()
     rc.blocked_user_agents = ["badbot"]
     config = SyncSecurityConfig(blocked_user_agents=[])
-    with patch.object(detection_scan, "_search_user_agent_windows", _spy):
-        result = check_user_agent_allowed("badbot/1.0", rc, config)
+    with patch.object(detection_scan, searcher, _spy):
+        return check_user_agent_allowed(user_agent, rc, config), calls
+
+
+def test_check_user_agent_allowed_route_blocklist_uses_inline_safe_path() -> None:
+    result, calls = _route_search_calls("_search_the_only_window", "badbot/1.0")
 
     assert result is False
     assert calls == [len("badbot/1.0")]
+
+
+def test_route_blocklist_user_agent_past_one_window_takes_the_window_loop() -> None:
+    from guard_core.sync.utils import _MAX_USER_AGENT_MATCH_LENGTH
+
+    long_agent = "a" * _MAX_USER_AGENT_MATCH_LENGTH + "badbot"
+    result, calls = _route_search_calls("_search_user_agent_windows", long_agent)
+
+    assert result is False
+    assert calls == [len(long_agent)]
 
 
 def test_check_user_agent_allowed_route_blocklist_sees_the_whole_user_agent() -> None:
