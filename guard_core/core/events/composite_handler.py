@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import logging
+import threading
+from collections import OrderedDict
 from typing import TYPE_CHECKING, Protocol
 
+from guard_core._utils.sampling import observe_sampled_key
 from guard_core.core.events.event_types import EventFilter
 
 if TYPE_CHECKING:
@@ -14,6 +17,8 @@ if TYPE_CHECKING:
     from guard_core.protocols.redis_protocol import RedisHandlerProtocol
 
 logger = logging.getLogger("guard_core")
+
+_BUFFER_FULL_WARNING_WINDOW_SECONDS = 300.0
 
 
 class EventEnrichment(Protocol):
@@ -34,6 +39,35 @@ class CompositeAgentHandler:
         self._enricher = enricher
         self._started = False
         self._failed_handlers: list[str] = []
+        self._buffer_full_warned_at: OrderedDict[str, float] = OrderedDict()
+        self._buffer_full_lock = threading.Lock()
+
+    def _is_agent_buffer_full(self, error: Exception) -> bool:
+        # by name: guard_agent is optional, so the engine cannot import its class
+        return any(c.__name__ == "BufferFullError" for c in type(error).__mro__)
+
+    def _log_send_failure(self, kind: str, error: Exception) -> None:
+        if not self._is_agent_buffer_full(error):
+            logger.error("handler.send_%s failed", kind, exc_info=error)
+            return
+        if not observe_sampled_key(
+            self._buffer_full_warned_at,
+            self._buffer_full_lock,
+            kind,
+            window=_BUFFER_FULL_WARNING_WINDOW_SECONDS,
+            max_tracked=2,
+        ):
+            return
+        logger.warning(
+            "The agent's %s buffer is full and buffer_overflow_policy is 'raise': "
+            "the %s is dropped, not sent, and the request is not affected. Raise "
+            "buffer_size or set buffer_overflow_policy to 'drop' or 'block'. "
+            "Logged once per %d s. Detail: %s",
+            kind,
+            kind,
+            int(_BUFFER_FULL_WARNING_WINDOW_SECONDS),
+            error,
+        )
 
     @property
     def started(self) -> bool:
@@ -56,8 +90,8 @@ class CompositeAgentHandler:
         for handler in self._handlers:
             try:
                 await handler.send_event(event)
-            except Exception:
-                logger.exception("handler.send_event failed")
+            except Exception as e:
+                self._log_send_failure("event", e)
 
     async def send_metric(self, metric: object) -> None:
         metric_type = getattr(metric, "metric_type", None)
@@ -68,8 +102,8 @@ class CompositeAgentHandler:
         for handler in self._handlers:
             try:
                 await handler.send_metric(metric)
-            except Exception:
-                logger.exception("handler.send_metric failed")
+            except Exception as e:
+                self._log_send_failure("metric", e)
 
     async def initialize_redis(self, redis_handler: RedisHandlerProtocol) -> None:
         for handler in self._handlers:

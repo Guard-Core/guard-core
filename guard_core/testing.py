@@ -1,0 +1,134 @@
+"""Helpers for test suites that share one ``SecurityDecorator`` across tests.
+
+Not for runtime: nothing in the engine imports this module, and an application
+must not call it while it serves requests.
+
+A module-level decorator registers each route's rules once, when the module is
+imported. A test suite that builds many apps on that decorator needs it back in
+the state it had after that import, without the routes other tests decorated
+and without what earlier requests added. Emptying the route table is not that:
+the rules are stamped once, so an empty table silently turns every route rule
+off.
+
+``capture_post_decoration_state`` records the state after the import and
+``restore_post_decoration_state`` returns to it.
+"""
+
+from __future__ import annotations
+
+import copy
+from collections.abc import Collection
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, NamedTuple
+
+from guard_core.decorators.base import (
+    _LIVE_DECORATORS,
+    _ROUTE_ID_LOCK,
+    _STAMPED_STRONG,
+    _STAMPED_WEAK,
+    BaseSecurityDecorator,
+    RouteConfig,
+    _GeoCountryLookup,
+)
+
+if TYPE_CHECKING:
+    from guard_core.handlers.ipban_handler import IPBanManager
+    from guard_core.protocols.agent_protocol import AgentHandlerProtocol
+    from guard_core.protocols.redis_protocol import RedisHandlerProtocol
+
+__all__ = ["capture_post_decoration_state", "restore_post_decoration_state"]
+
+
+class _Wiring(NamedTuple):
+    agent: AgentHandlerProtocol | None
+    geo: _GeoCountryLookup | None
+    tracker_redis: RedisHandlerProtocol | None
+    tracker_agent: AgentHandlerProtocol | None
+    ban_manager: IPBanManager | None
+
+
+@dataclass(frozen=True)
+class PostDecorationState:
+    route_configs: dict[str, tuple[RouteConfig, dict[str, object]]]
+    route_id_owner: dict[str, int]
+    wiring: _Wiring
+
+
+def _wiring(decorator: BaseSecurityDecorator) -> _Wiring:
+    tracker = decorator.behavior_tracker
+    return _Wiring(
+        decorator.agent_handler,
+        decorator.geo_ip_handler,
+        tracker.redis_handler,
+        tracker.agent_handler,
+        tracker.bound_ban_manager,
+    )
+
+
+def _copy_of(
+    state: dict[str, object], decorator: BaseSecurityDecorator
+) -> dict[str, object]:
+    # the revision counter is shared with the decorator, never copied
+    revision = decorator._route_config_revision
+    return copy.deepcopy(state, {id(revision): revision})
+
+
+def capture_post_decoration_state(
+    decorator: BaseSecurityDecorator,
+) -> PostDecorationState:
+    """Record the routes (with their rules and owners) the decorator holds now and
+    what it is wired to. Call it once, after the decorated modules are imported
+    and before any request or test app touches the decorator."""
+    with _ROUTE_ID_LOCK:
+        return PostDecorationState(
+            route_configs={
+                route_id: (config, _copy_of(config.__dict__, decorator))
+                for route_id, config in decorator._route_configs.items()
+            },
+            route_id_owner=dict(decorator._route_id_owner),
+            wiring=_wiring(decorator),
+        )
+
+
+def _forget_stamps_of_routes_added_since(
+    decorator: BaseSecurityDecorator, kept: Collection[str]
+) -> None:
+    others = [d for d in _LIVE_DECORATORS if d is not decorator]
+    for route_id in set(decorator._route_configs) - set(kept):
+        if not any(route_id in other._route_configs for other in others):
+            _STAMPED_WEAK.pop(route_id, None)
+            _STAMPED_STRONG.pop(route_id, None)
+
+
+def _restore_wiring(decorator: BaseSecurityDecorator, wiring: _Wiring) -> None:
+    tracker = decorator.behavior_tracker
+    decorator.agent_handler = wiring.agent
+    decorator.geo_ip_handler = wiring.geo
+    tracker.redis_handler = wiring.tracker_redis
+    tracker.agent_handler = wiring.tracker_agent
+    tracker.bound_ban_manager = wiring.ban_manager
+
+
+def restore_post_decoration_state(
+    decorator: BaseSecurityDecorator, state: PostDecorationState
+) -> None:
+    """Return the decorator to the state ``capture_post_decoration_state`` saw.
+
+    Restored: the routes registered by then, each with the rules it had, their
+    owners and stamped ids, and what the decorator was wired to (agent, geo
+    handler, Redis, ban manager). Removed: routes decorated since, with their
+    stamped ids. Cleared: the per-request state of the behavior tracker (usage
+    and return-pattern counters, throttle trip markers, eviction samples). Kept:
+    the config object, which the caller owns."""
+    with _ROUTE_ID_LOCK:
+        _forget_stamps_of_routes_added_since(decorator, state.route_configs)
+        decorator._route_configs.clear()
+        decorator._route_id_owner.clear()
+        for route_id, (config, saved) in state.route_configs.items():
+            config.__dict__.clear()
+            config.__dict__.update(_copy_of(saved, decorator))
+            decorator._route_configs[route_id] = config
+        decorator._route_id_owner.update(state.route_id_owner)
+        decorator._route_config_revision.bump()
+    _restore_wiring(decorator, state.wiring)
+    decorator.behavior_tracker.forget_tracked_requests()
