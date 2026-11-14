@@ -8,7 +8,7 @@ keywords: cloud ip store, redis, in-memory, cloud manager, guard-core
 Cloud IP Store
 ==============
 
-`CloudIpStoreProtocol` defines the pluggable backend for cached cloud-provider IP ranges. Guard-core ships two concrete implementations, `InMemoryCloudIpStore` and `RedisCloudIpStore`, and the active store can be swapped via `SecurityConfig.cloud_ip_store`.
+`CloudIpStoreProtocol` defines the pluggable backend for cached cloud-provider IP ranges. Guard-core ships two concrete implementations, `InMemoryCloudIpStore` and `RedisCloudIpStore`, and the active store can be swapped via `SecurityConfig.cloud_ip_store`, also on a running app: the next request that needs ranges reads the new store.
 
 ___
 
