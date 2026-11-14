@@ -282,10 +282,28 @@ Code that touches the engine directly
 
 ___
 
-Offline test suites that block cloud providers
-----------------------------------------------
+Offline test suites: geo and cloud data
+---------------------------------------
 
-A test suite on a host with no internet access and `block_cloud_providers` set fails with `CloudRangesUnknownError: cloud provider ranges are not loaded for: AWS, Azure, GCP` once an app has waited 30 s for ranges it cannot fetch: the first request that needs them starts a 30 s grace for that app, and after it the request follows `fail_secure`. Give the suite the ranges it needs through the existing `cloud_ip_store` setting, a store that holds them. The store is read before any fetch, so no request leaves the host.
+A test suite on a host with no internet access fails two ways once an app sets a country or a cloud rule, and both are the 5.0.0 `fail_secure` answer to data that never loaded.
+
+- A country rule (`blocked_countries` or `whitelist_countries`, globally or on a route) with no GeoIP database on disk and a failed download denies every request the rule applies to. The log reads `GeoIP lookup failed (GeoDatabaseLoadError) for <client ip>: the request is denied (fail_secure)`.
+- `block_cloud_providers` with ranges that cannot be fetched fails with `CloudRangesUnknownError: cloud provider ranges are not loaded for: AWS, Azure, GCP` once an app has waited 30 s: the first request that needs the ranges starts a 30 s grace for that app, and after it the request follows `fail_secure`.
+
+Every offline test app takes its data through the two existing public settings, never through a patch of the engine and never through a copy of the stub in each repo: `cloud_ip_store` (a store that holds the ranges, read before any fetch, so no request leaves the host) and `geo_ip_handler` (a handler that answers from memory) or a stored database at `ipinfo_db_path`. `guard_core.testing` (`guard_core.sync.testing` for the sync tree) builds both settings in one call.
+
+```python
+from guard_core.testing import offline_data_settings
+
+offline_config = SecurityConfig(
+    enable_redis=False,
+    blocked_countries=["CN"],
+    block_cloud_providers={"AWS", "Azure", "GCP"},
+    **offline_data_settings("US"),
+)
+```
+
+`offline_data_settings(country)` returns `geo_ip_handler` and `cloud_ip_store`. The handler is always loaded and gives every IP `country` (`None` answers "no country", which a `whitelist_countries` rule denies and a `blocked_countries` rule passes). The store holds one unrouted range (`240.0.0.0/24`) for every provider, so no real client reads as cloud. To put a client inside a provider, build the store yourself with `OfflineCloudIpStore(["198.51.100.0/24"])`, or write one that keeps ranges per provider:
 
 ```python
 class StubCloudIpStore:
@@ -316,4 +334,4 @@ offline_config = SecurityConfig(
 )
 ```
 
-A provider the store has no ranges for (`None` or an empty set) is fetched, and once the 30 s grace has passed a fetch that fails refuses the request under `fail_secure`.
+A provider the store has no ranges for (`None` or an empty set) is fetched, and once the 30 s grace has passed a fetch that fails refuses the request under `fail_secure`. A test of the refusal itself (a suite that checks what the app does when the data is missing) leaves the settings out and sets `fail_secure` the way the test needs.
