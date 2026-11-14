@@ -505,11 +505,24 @@ async def _user_agent_matches_blocked_pattern(
     return await _first_blocked_user_agent_pattern(user_agent, patterns) is not None
 
 
+def _search_the_only_window(compiled: re.Pattern[str], text: str) -> re.Match | None:
+    # a text of at most one window: what _search_user_agent_windows answers for it,
+    # without its loop (a match that starts at the end of the text is not owned)
+    end = len(text)
+    found = compiled.search(text, 0, end)
+    return found if found is not None and found.start() < end else None
+
+
 async def _first_blocked_user_agent_pattern(
     user_agent: str, patterns: list[str]
 ) -> str | None:
+    search = (
+        _search_the_only_window
+        if len(user_agent) <= _MAX_USER_AGENT_MATCH_LENGTH
+        else _search_user_agent_windows
+    )
     for pattern, compiled in user_agent_compiler().compile_pattern_set_sync(patterns):
-        if _search_user_agent_windows(compiled, user_agent) is not None:
+        if search(compiled, user_agent) is not None:
             return pattern
     return None
 

@@ -1,5 +1,6 @@
 import logging
 import re
+from collections.abc import Callable
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
@@ -44,20 +45,36 @@ async def test_is_user_agent_allowed(security_config: SecurityConfig) -> None:
     assert not await is_user_agent_allowed("badbot", security_config)
 
 
-async def test_is_user_agent_allowed_uses_inline_safe_path() -> None:
+async def _search_calls(searcher: str, user_agent: str) -> tuple[bool, list[int]]:
     calls: list[int] = []
-    original = detection_scan._search_user_agent_windows
+    original: Callable[[re.Pattern[str], str], re.Match[str] | None] = getattr(
+        detection_scan, searcher
+    )
 
     def _spy(compiled: re.Pattern[str], text: str) -> re.Match[str] | None:
         calls.append(len(text))
         return original(compiled, text)
 
     config = SecurityConfig(blocked_user_agents=["badbot"])
-    with patch.object(detection_scan, "_search_user_agent_windows", _spy):
-        result = await is_user_agent_allowed("badbot/1.0", config)
+    with patch.object(detection_scan, searcher, _spy):
+        return await is_user_agent_allowed(user_agent, config), calls
+
+
+async def test_is_user_agent_allowed_uses_inline_safe_path() -> None:
+    result, calls = await _search_calls("_search_the_only_window", "badbot/1.0")
 
     assert result is False
     assert calls == [len("badbot/1.0")]
+
+
+async def test_a_user_agent_past_one_window_takes_the_window_loop() -> None:
+    from guard_core.utils import _MAX_USER_AGENT_MATCH_LENGTH
+
+    long_agent = "a" * _MAX_USER_AGENT_MATCH_LENGTH + "badbot"
+    result, calls = await _search_calls("_search_user_agent_windows", long_agent)
+
+    assert result is False
+    assert calls == [len(long_agent)]
 
 
 async def test_is_user_agent_allowed_matches_past_the_old_512_character_cap() -> None:
