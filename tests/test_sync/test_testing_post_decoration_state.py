@@ -163,3 +163,33 @@ def test_the_state_can_be_restored_again_after_a_second_app() -> None:
         assert set(decorator._route_configs) == {route_id}
         assert decorator._route_configs[route_id].ip_blacklist == [BLOCKED_IP]
         assert _status(decorator, route_id, BLOCKED_IP) == 403
+
+
+def test_a_route_id_another_decorator_still_holds_stays_reserved_after_a_restore() -> (
+    None
+):
+    restored = SecurityDecorator(_config())
+    other = SecurityDecorator(_config())
+    state = capture_post_decoration_state(restored)
+
+    def endpoint() -> str:
+        return "ok"
+
+    endpoint.__module__ = "post_decoration_harness"
+    endpoint.__qualname__ = "shared_by_two_decorators"
+    shared = other.require_https()(restored.require_https()(endpoint))
+    route_id = get_route_id(shared)
+    assert route_id in restored._route_configs
+    assert route_id in other._route_configs
+
+    restore_post_decoration_state(restored, state)
+
+    assert route_id not in restored._route_configs
+    assert route_id in other._route_configs
+    del other._route_configs[route_id]
+    twin = _decorated(
+        SecurityDecorator(_config()),
+        "shared_by_two_decorators",
+        SecurityDecorator(_config()).require_https(),
+    )
+    assert get_route_id(twin) != route_id

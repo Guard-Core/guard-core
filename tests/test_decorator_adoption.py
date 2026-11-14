@@ -501,3 +501,34 @@ async def test_an_adoption_during_a_reinitialization_stays_pending(
     await initializer.complete_decorator_adoption()
 
     assert calls == [1]
+
+
+async def test_a_decorator_adopted_during_a_completion_stays_pending_until_its_own(
+    monkeypatch: pytest.MonkeyPatch,
+    redis_managers: list[RedisManager],
+) -> None:
+    config = _app_config()
+    initializer = await _start(
+        config, await _redis_of(config, redis_managers), None, False
+    )
+    first = BaseSecurityDecorator(SecurityConfig())
+    second = BaseSecurityDecorator(SecurityConfig())
+    real = initializer._initialize_behavior_tracking_on_redis
+
+    async def adopt_the_second_meanwhile(redis_handler: RedisManager) -> None:
+        await real(redis_handler)
+        initializer.adopt_decorator(second)
+
+    initializer.adopt_decorator(first)
+    monkeypatch.setattr(
+        initializer,
+        "_initialize_behavior_tracking_on_redis",
+        adopt_the_second_meanwhile,
+    )
+    await initializer.complete_decorator_adoption()
+
+    assert first.behavior_tracker.redis_handler is initializer.redis_handler
+    assert second.behavior_tracker.redis_handler is None
+    monkeypatch.undo()
+    await initializer.complete_decorator_adoption()
+    assert second.behavior_tracker.redis_handler is initializer.redis_handler
