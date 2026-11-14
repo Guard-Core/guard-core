@@ -65,3 +65,55 @@ def test_a_parked_client_recorded_for_this_thread_is_adopted_by_a_connect(
     assert manager._redis is parked
     assert manager._parked_clients() == {}
     manager.close()
+
+
+def test_a_connect_keeps_the_main_client_of_another_live_loop_and_its_parked_ones(
+    manager: RedisManager, live_loop: asyncio.AbstractEventLoop
+) -> None:
+    manager.initialize()
+    main = manager._redis
+    assert main is not None
+    manager._client_loop = live_loop
+    parked_on_live_loop = MagicMock()
+    manager._parked_clients()[live_loop] = (parked_on_live_loop, None)
+
+    manager._discard_before_connecting()
+
+    assert manager._redis is main
+    assert manager._parked_clients() == {live_loop: (parked_on_live_loop, None)}
+    manager._client_loop = None
+    manager._parked_clients().clear()
+    manager.close()
+
+
+def test_a_connect_drops_the_parked_client_of_a_closed_loop_only(
+    manager: RedisManager, live_loop: asyncio.AbstractEventLoop
+) -> None:
+    closed_loop = asyncio.new_event_loop()
+    closed_loop.close()
+    parked_on_closed_loop = MagicMock()
+    parked_on_live_loop = MagicMock()
+    manager._parked_clients()[closed_loop] = (parked_on_closed_loop, None)
+    manager._parked_clients()[live_loop] = (parked_on_live_loop, None)
+
+    manager._discard_before_connecting()
+
+    assert manager._parked_clients() == {live_loop: (parked_on_live_loop, None)}
+    parked_on_live_loop.close.assert_not_called()
+
+
+def test_a_checkout_on_a_thread_with_a_parked_client_uses_it_without_connecting(
+    manager: RedisManager, live_loop: asyncio.AbstractEventLoop
+) -> None:
+    other_loops_main = MagicMock()
+    parked_here = MagicMock()
+    manager._redis = other_loops_main
+    manager._client_loop = live_loop
+    manager._parked_clients()[None] = (parked_here, None)
+
+    with manager.get_connection() as client:
+        assert client is parked_here
+
+    manager._redis = None
+    manager._client_loop = None
+    manager._parked_clients().clear()
