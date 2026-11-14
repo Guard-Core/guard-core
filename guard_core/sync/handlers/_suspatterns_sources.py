@@ -250,6 +250,15 @@ _SYSTEM_LOG_PATH_RE = (
     rf"{_PATH_ONLY_SEP_RE}?(?:\?\S*)?\s*\Z"
 )
 
+# The version-control dot-directory row (/.git/..., /.svn/..., /.hg/..., /.bzr/...).
+# D-75 item 5: no path of this row appears in the benign corpus, so it stays
+# unconditional as at v4.4.0 and never joins the route-gated rows.
+_VCS_DOT_DIRECTORY_ROW = _path_only_pattern(
+    r"\.(?:git|svn|hg|bzr)",
+    suffix=_NAMED_PATH_SUFFIX_RE,
+    first_characters=".",
+)
+
 
 def _nested_path_pattern(required: str) -> str:
     return (

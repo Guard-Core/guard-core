@@ -22,6 +22,20 @@ SENSITIVE_FILE_PATHS_FLAGGED = [
     pytest.param("/.bzr/README", id="bzr_dir"),
 ]
 
+# D-75 item 5: the credential-file row (.env and the named credential files) and
+# the .git/.svn/.hg/.bzr row are flagged unconditionally, exactly as at v4.4.0
+# (no path of either row appears in the benign corpus), so a declared route for
+# the same path does not clear them.
+UNCONDITIONAL_SENSITIVE_FILE_ROWS_DECLARED = [
+    pytest.param("/.env", id="dotenv_root_declared"),
+    pytest.param("/.env.production", id="dotenv_environment_suffix_declared"),
+    pytest.param("/api/.env", id="dotenv_nested_declared"),
+    pytest.param("/.git/config", id="git_config_declared"),
+    pytest.param("/.svn/entries", id="svn_entries_declared"),
+    pytest.param("/.hg/store", id="hg_store_declared"),
+    pytest.param("/.bzr/README", id="bzr_readme_declared"),
+]
+
 NESTED_SOURCE_PATHS_NOT_PROBES = [
     pytest.param("/static/bundle.js.map", id="sourcemap_nested"),
     pytest.param("/services/payments/handler.go", id="go_source_nested"),
@@ -65,6 +79,21 @@ async def test_sensitive_file_path_flagged(payload: str) -> None:
     result = await sus_patterns_handler.detect(
         content=payload, ip_address="203.0.113.9", context="request_body"
     )
+    assert result["is_threat"] is True
+    assert any(
+        threat.get("category") == "sensitive_file" for threat in result["threats"]
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("payload", UNCONDITIONAL_SENSITIVE_FILE_ROWS_DECLARED)
+async def test_unconditional_sensitive_file_rows_stay_flagged_when_declared(
+    payload: str,
+) -> None:
+    with route_knowledge(payload):
+        result = await sus_patterns_handler.detect(
+            content=payload, ip_address="203.0.113.9", context="url_path"
+        )
     assert result["is_threat"] is True
     assert any(
         threat.get("category") == "sensitive_file" for threat in result["threats"]
