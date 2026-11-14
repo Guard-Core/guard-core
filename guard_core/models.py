@@ -603,6 +603,8 @@ class SecurityConfig(_SecurityConfigFields[RequestT]):
                 "backoff_factor": self.agent_backoff_factor,
                 "sensitive_headers": self.agent_sensitive_headers,
                 "max_payload_size": self.agent_max_payload_size,
+                "stop_timeout": self.agent_stop_timeout,
+                "buffer_block_timeout": self.agent_buffer_block_timeout,
                 "project_encryption_key": self.agent_project_encryption_key,
                 "guard_version": self.agent_guard_version,
                 "guard_core_version": __version__,

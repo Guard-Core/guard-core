@@ -5,6 +5,7 @@ from typing import cast
 
 import pytest
 
+from guard_core.exceptions import PatternScanError
 from guard_core.sync.detection_engine.compiler import PatternCompiler
 
 
@@ -160,7 +161,7 @@ def test_create_safe_matcher_timeout_returns_none(
     assert result is None
 
 
-def test_create_safe_matcher_exception_returns_none(
+def test_create_safe_matcher_exception_raises_pattern_scan_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from guard_core.sync.detection_engine import compiler as compiler_module
@@ -176,8 +177,9 @@ def test_create_safe_matcher_exception_returns_none(
     monkeypatch.setattr(compiler_module, "shared_regex_executor", FakeExecutor)
     compiler = PatternCompiler()
     matcher = compiler.create_safe_matcher("x")
-    result = matcher("test")
-    assert result is None
+    with pytest.raises(PatternScanError) as raised:
+        matcher("test")
+    assert isinstance(raised.value.__cause__, RuntimeError)
 
 
 def test_create_safe_matcher_uses_default_timeout() -> None:

@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from guard_core._misconfiguration import report_declared_path_param_problems
+from guard_core._misconfiguration import report_route_declaration_problems
 from guard_core._misconfiguration_kinds import Problem
 from guard_core._utils.route_gate import detection_exclusion_path_param_problems
 from guard_core.core.checks.implementations.suspicious_activity import (
@@ -52,7 +52,7 @@ async def test_an_adapter_that_checked_first_leaves_the_check_silent(
         "app.item", "/items/{id}", ["ghost"]
     )
 
-    report_declared_path_param_problems(
+    report_route_declaration_problems(
         config, problems, logger=logging.getLogger(LOGGER), stacklevel=1
     )
     await _check(config).check(_bad_request())
@@ -70,7 +70,7 @@ async def test_with_the_flag_on_a_reported_problem_still_raises() -> None:
 
     for _ in range(2):
         with pytest.raises(MisconfigurationError):
-            report_declared_path_param_problems(
+            report_route_declaration_problems(
                 config, problems, logger=log, stacklevel=1
             )
 

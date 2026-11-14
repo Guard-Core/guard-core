@@ -146,6 +146,8 @@ class CloudManager:
     _corrupt_cache_warned_at: "OrderedDict[str, float]"
     _corrupt_cache_lock: threading.Lock
     _EMPTY_RANGES_WARNING_COOLDOWN = 300.0
+    _FIRST_FETCH_GRACE_SECONDS = 30.0
+    _first_needed_at: float | None = None
     _CORRUPT_CACHE_WARNING_WINDOW = 60
     _MAX_TRACKED_CORRUPT_CACHE_PROVIDERS = 64
     _CORRUPT_ENTRY_LOG_LIMIT = 64
@@ -176,6 +178,7 @@ class CloudManager:
         instance._refresh_in_flight = False
         instance._refresh_lock = threading.Lock()
         instance._empty_ranges_warned_at = {}
+        instance._first_needed_at = None
         instance._corrupt_cache_warned_at = OrderedDict()
         instance._corrupt_cache_lock = threading.Lock()
         instance._range_indexes = {}
@@ -456,6 +459,42 @@ class CloudManager:
             "completes.",
             provider,
             provider,
+        )
+
+    def providers_without_ranges(self, providers: Collection[str]) -> list[str]:
+        """The blocked providers that still have no ranges once the first fetch has
+        had ``_FIRST_FETCH_GRACE_SECONDS`` from the first request that needed them.
+        Inside the grace a request passes as before, so a boot-time fetch does not
+        refuse every request; after it, the caller follows ``fail_secure``."""
+        blocked, _carveouts = _parse_cloud_selectors(providers)
+        empty = sorted(name for name in blocked if not self.ip_ranges.get(name))
+        if not empty:
+            return []
+        now = time.monotonic()
+        if self._first_needed_at is None:
+            self._first_needed_at = now
+        if now - self._first_needed_at < self._FIRST_FETCH_GRACE_SECONDS:
+            return []
+        for name in empty:
+            self._warn_ranges_still_unknown(name)
+        return empty
+
+    def _warn_ranges_still_unknown(self, provider: str) -> None:
+        now = time.monotonic()
+        warned_at = self._empty_ranges_warned_at.get(provider)
+        if (
+            warned_at is not None
+            and now - warned_at < self._EMPTY_RANGES_WARNING_COOLDOWN
+        ):
+            return
+        self._empty_ranges_warned_at[provider] = now
+        self.logger.warning(
+            "Cloud IP ranges for %s are still not loaded %d s after the first "
+            "request that needed them: the host cannot reach the range URL or "
+            "cloud_ip_store is empty. Requests follow fail_secure until a fetch "
+            "succeeds (denied when it is on, passed with this warning when off).",
+            provider,
+            int(self._FIRST_FETCH_GRACE_SECONDS),
         )
 
     def is_cloud_ip(self, ip: str, providers: Collection[str] = _ALL_PROVIDERS) -> bool:

@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from guard_core._utils.access_control import check_ip_country
+from guard_core.exceptions import GeoDatabaseLoadError
 from guard_core.handlers.ipinfo_handler import IPInfoManager
 from guard_core.models import SecurityConfig
 from tests.geo_fixture import (
@@ -25,6 +26,13 @@ SHIPPED_BOUNDS = (
 )
 READ_BOUND = 0.4
 TOTAL_BOUND = 1.0
+
+
+async def _verdict(ip: str, config: SecurityConfig, manager: IPInfoManager) -> object:
+    try:
+        return await check_ip_country(ip, config, manager)
+    except GeoDatabaseLoadError:
+        return "database_load_failed"
 
 
 @pytest.fixture(autouse=True)
@@ -76,14 +84,14 @@ async def test_a_silent_server_ends_each_attempt_at_the_idle_bound_on_a_cold_req
     with silent_server() as server:
         manager = _manager_downloading_from(server, tmp_path)
         started = time.monotonic()
-        denied = await check_ip_country(CLIENT_IP, _allow_list(manager), manager)
+        denied = await _verdict(CLIENT_IP, _allow_list(manager), manager)
         elapsed = time.monotonic() - started
-        allowed = await check_ip_country(CLIENT_IP, _blocking(manager), manager)
+        allowed = await _verdict(CLIENT_IP, _blocking(manager), manager)
 
     assert server.attempts == 3
     assert 3 * READ_BOUND <= elapsed < 3 * READ_BOUND + 1.0
-    assert denied is True
-    assert allowed is False
+    assert denied == "database_load_failed"
+    assert allowed == "database_load_failed"
     assert manager.reader is None
 
 
@@ -95,13 +103,13 @@ async def test_a_silent_server_ends_each_attempt_at_the_idle_bound_at_startup(
         started = time.monotonic()
         await manager.initialize()
         elapsed = time.monotonic() - started
-        denied = await check_ip_country(CLIENT_IP, _allow_list(manager), manager)
-        allowed = await check_ip_country(CLIENT_IP, _blocking(manager), manager)
+        denied = await _verdict(CLIENT_IP, _allow_list(manager), manager)
+        allowed = await _verdict(CLIENT_IP, _blocking(manager), manager)
 
     assert server.attempts == 3
     assert 3 * READ_BOUND <= elapsed < 3 * READ_BOUND + 1.0
-    assert denied is True
-    assert allowed is False
+    assert denied == "database_load_failed"
+    assert allowed == "database_load_failed"
 
 
 async def test_a_download_with_gaps_under_the_idle_bound_completes_and_is_enforced(
@@ -137,12 +145,12 @@ async def test_chunks_with_short_gaps_that_never_finish_end_at_the_total_bound(
     with endless_server(gap=0.1) as server:
         manager = _manager_downloading_from(server, tmp_path)
         started = time.monotonic()
-        denied = await check_ip_country(CLIENT_IP, _allow_list(manager), manager)
+        denied = await _verdict(CLIENT_IP, _allow_list(manager), manager)
         elapsed = time.monotonic() - started
 
     assert server.attempts == 3
     assert 3 * TOTAL_BOUND <= elapsed < 3 * TOTAL_BOUND + 1.5
-    assert denied is True
+    assert denied == "database_load_failed"
     assert manager.reader is None
 
 
@@ -153,12 +161,12 @@ async def test_gaps_just_under_the_idle_bound_end_each_attempt_at_the_total_boun
     with endless_server(gap=0.4) as server:
         manager = _manager_downloading_from(server, tmp_path)
         started = time.monotonic()
-        denied = await check_ip_country(CLIENT_IP, _allow_list(manager), manager)
+        denied = await _verdict(CLIENT_IP, _allow_list(manager), manager)
         elapsed = time.monotonic() - started
 
     assert server.attempts == 3
     assert 3 * TOTAL_BOUND <= elapsed < 3 * TOTAL_BOUND + 0.3
-    assert denied is True
+    assert denied == "database_load_failed"
 
 
 async def test_a_retry_after_a_total_cut_starts_with_the_full_idle_bound(
@@ -182,12 +190,12 @@ async def test_a_listener_that_never_answers_the_tls_hello_ends_at_the_connect_b
         manager = _manager_downloading_from(server, tmp_path)
         manager._download_url = server.url.replace("http://", "https://")
         started = time.monotonic()
-        denied = await check_ip_country(CLIENT_IP, _allow_list(manager), manager)
+        denied = await _verdict(CLIENT_IP, _allow_list(manager), manager)
         elapsed = time.monotonic() - started
 
     assert server.attempts == 3
     assert 3 * READ_BOUND <= elapsed < 3 * READ_BOUND + 0.6
-    assert denied is True
+    assert denied == "database_load_failed"
 
 
 def test_the_shipped_download_bounds_are_30_30_and_300() -> None:
@@ -200,12 +208,12 @@ async def test_a_fast_endless_body_ends_each_attempt_at_the_total_bound(
     with endless_server(gap=0.0) as server:
         manager = _manager_downloading_from(server, tmp_path)
         started = time.monotonic()
-        denied = await check_ip_country(CLIENT_IP, _allow_list(manager), manager)
+        denied = await _verdict(CLIENT_IP, _allow_list(manager), manager)
         elapsed = time.monotonic() - started
 
     assert server.attempts == 3
     assert 3 * TOTAL_BOUND <= elapsed < 3 * TOTAL_BOUND + 0.3
-    assert denied is True
+    assert denied == "database_load_failed"
 
 
 async def test_a_trickled_header_ends_each_attempt_at_the_total_bound(
@@ -214,10 +222,10 @@ async def test_a_trickled_header_ends_each_attempt_at_the_total_bound(
     with stalling_server("header", keep_alive=True) as server:
         manager = _manager_downloading_from(server, tmp_path)
         started = time.monotonic()
-        denied = await check_ip_country(CLIENT_IP, _allow_list(manager), manager)
+        denied = await _verdict(CLIENT_IP, _allow_list(manager), manager)
         elapsed = time.monotonic() - started
 
     assert server.attempts == 3
     assert 3 * TOTAL_BOUND <= elapsed < 3 * TOTAL_BOUND + 0.6
-    assert denied is True
+    assert denied == "database_load_failed"
     assert manager.reader is None

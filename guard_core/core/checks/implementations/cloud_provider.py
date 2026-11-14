@@ -16,6 +16,7 @@ from guard_core.core.events.event_types import (
     EVENT_IP_BLOCKED,
 )
 from guard_core.decorators.base import RouteConfig
+from guard_core.exceptions import CloudRangesUnknownError
 from guard_core.models import SecurityConfig, cloud_blocking_enabled
 from guard_core.protocols.request_protocol import GuardRequest
 from guard_core.protocols.response_protocol import GuardResponse
@@ -127,7 +128,12 @@ class CloudProviderCheck(SecurityCheck):
         if resolver.should_bypass_check("clouds", route_config):
             return []
         providers = resolver.get_cloud_providers_to_check(route_config)
-        if providers and self.cloud_handler.is_cloud_ip(client_ip, set(providers)):
+        if not providers:
+            return []
+        unknown = self.cloud_handler.providers_without_ranges(set(providers))
+        if unknown:
+            raise CloudRangesUnknownError(unknown)
+        if self.cloud_handler.is_cloud_ip(client_ip, set(providers)):
             return list(providers)
         return []
 

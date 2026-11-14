@@ -22,7 +22,7 @@ ADAPTER_FACING: dict[str, ModuleType] = {
     "register_adapter": _config_capabilities,
     "register_per_app_record": _parked_records,
     "release_app_scope": app_scope,
-    "report_declared_path_param_problems": _misconfiguration,
+    "report_route_declaration_problems": _misconfiguration,
     "route_unknown_to_decorator_problem": route_gate,
 }
 

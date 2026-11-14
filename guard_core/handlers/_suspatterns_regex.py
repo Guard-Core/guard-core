@@ -49,6 +49,7 @@ from guard_core.detection_engine.compiler import (
     submit_to_regex_executor,
     wall_backstop,
 )
+from guard_core.exceptions import PatternScanError
 from guard_core.handlers._suspatterns_applicable import (
     _applicable_patterns,
     _tail_was_skipped,
@@ -369,7 +370,7 @@ class _SusPatternsRegexMixin(_SusPatternsRegistryMixin, _SusPatternsEnhancedMixi
                 f"Error in windowed regex search for pattern "
                 f"{_redact_pattern_source(pattern.pattern, self)[:50]}...: {e}"
             )
-            return None, False
+            raise PatternScanError from e
         if not matches and _inline_run_was_late(timeout, pattern_start):
             logger.warning(
                 "Pattern timeout: "
@@ -462,7 +463,7 @@ class _SusPatternsRegexMixin(_SusPatternsRegistryMixin, _SusPatternsEnhancedMixi
                 f"Error in regex search for pattern "
                 f"{_redact_pattern_source(pattern.pattern, self)[:50]}...: {e}"
             )
-            return None, False
+            raise PatternScanError from e
 
     _KNOWN_CONTEXTS = frozenset(
         {"query_param", "header", "url_path", "request_body", "unknown"}

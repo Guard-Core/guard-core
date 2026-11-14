@@ -12,6 +12,7 @@ from guard_core._misconfiguration_kinds import (
     K_IPINFO_DOWNLOAD_URL_IGNORED,
     kinds_log_extra,
 )
+from guard_core.exceptions import GeoDatabaseLoadError, GeoLookupFailedError
 from guard_core.sync.core.events.event_types import (
     EVENT_GEO_LOOKUP_FAILED,
 )
@@ -217,9 +218,9 @@ class IPInfoManager(
         if self.reader is not None:
             return
         self.logger.warning(
-            "No GeoIP database is loaded: whitelist_countries denies every "
-            "request and blocked_countries allows every request until it loads. "
-            "The load is retried every %d s.",
+            "No GeoIP database is loaded: a country rule cannot be evaluated, so "
+            "fail_secure answers every request it applies to (denied when it is "
+            "on, passed when it is off). The load is retried every %d s.",
             int(self._RETRY_BACKOFF_SECONDS),
         )
 
@@ -287,8 +288,9 @@ class IPInfoManager(
         if self._initialization_attempted:
             self.logger.warning(
                 "Geo-IP reader unavailable after a failed initialization "
-                "attempt; returning None for %s. Check the IPInfo token and "
-                "network reachability, then call refresh() to retry.",
+                "attempt; the country of %s cannot be determined and fail_secure "
+                "answers the request. Check the IPInfo token and network "
+                "reachability, then call refresh() to retry.",
                 "the requesting client",
             )
         else:
@@ -298,8 +300,15 @@ class IPInfoManager(
             )
 
     def get_country(self, ip: str) -> str | None:
+        """The country of ``ip``, with three outcomes told apart. An address the
+        database does not hold is ``None``. A reader that is not loaded yet is
+        ``None`` until the first load attempt ends, then ``GeoDatabaseLoadError``.
+        A lookup that raised is ``GeoLookupFailedError``. ``fail_secure`` answers the
+        two errors, on the global country rules and on a route's."""
         if not self.reader:
             self._warn_reader_unavailable(ip)
+            if self._initialization_attempted:
+                raise GeoDatabaseLoadError("no GeoIP database is loaded")
             return None
 
         if self._refresh_due:
@@ -307,24 +316,28 @@ class IPInfoManager(
 
         try:
             result = self.reader.get(ip)
-            if not isinstance(result, dict):
-                return None
-            if "country_code" in result:
-                country = result["country_code"]
-            elif "country" in result:
-                country = result["country"]
-            else:
-                return None
-            return str(country) if country is not None else None
         except Exception as e:
-            if self.agent_handler:
-                self._send_geo_event(
-                    event_type=EVENT_GEO_LOOKUP_FAILED,
-                    ip_address=ip,
-                    action_taken="lookup_failed",
-                    reason=f"Geographic lookup failed: {type(e).__name__}",
-                )
+            self._report_lookup_failed(ip, e)
+            raise GeoLookupFailedError(type(e).__name__) from e
+        if not isinstance(result, dict):
             return None
+        if "country_code" in result:
+            country = result["country_code"]
+        elif "country" in result:
+            country = result["country"]
+        else:
+            return None
+        return str(country) if country is not None else None
+
+    def _report_lookup_failed(self, ip: str, error: Exception) -> None:
+        if not self.agent_handler:
+            return
+        self._send_geo_event(
+            event_type=EVENT_GEO_LOOKUP_FAILED,
+            ip_address=ip,
+            action_taken="lookup_failed",
+            reason=f"Geographic lookup failed: {type(error).__name__}",
+        )
 
     def close(self) -> None:
         self._cancel_staleness_timer()

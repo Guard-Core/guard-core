@@ -9,6 +9,11 @@ from urllib.parse import urlparse
 from guard_core._tracking_caps import (
     _MAX_TRACKED_SUSPICIOUS_IPS as _MAX_TRACKED_SUSPICIOUS_IPS,
 )
+from guard_core.exceptions import (
+    GeoDatabaseLoadError,
+    GeoLookupFailedError,
+    GuardCoreError,
+)
 from guard_core.models import SyncSecurityConfig, ThreatBanConfig
 from guard_core.sync._utils.access_control import load_geo_database_for_route_rules
 from guard_core.sync._utils.nat64 import DEFAULT_NAT64_TABLE, Nat64Table
@@ -77,6 +82,7 @@ if TYPE_CHECKING:
         SyncGuardMiddlewareProtocol,
     )
 
+_geo_logger = logging.getLogger(__name__)
 SUSPICIOUS_COUNT_WINDOW_SECONDS = 3600
 _DETECTION_RESULT_STATE_ATTR = "_guard_detection_result_cache"
 _MAX_RETAINED_EVENTS_PER_CATEGORY = 10_000
@@ -319,6 +325,55 @@ def is_ip_in_whitelist(
     return _ip_in_list(ip_addr, client_ip, whitelist, nat64)
 
 
+def country_access_without_failure(
+    client_ip: str,
+    route_config: RouteConfig,
+    geo_ip_handler: "SyncGeoIPHandler | None",
+) -> bool | None:
+    """``check_country_access`` for a caller that only classifies or pre-matches:
+    a lookup failure is no verdict here, and the deciding check answers it."""
+    try:
+        return check_country_access(client_ip, route_config, geo_ip_handler)
+    except (GeoLookupFailedError, GeoDatabaseLoadError):
+        return None
+
+
+def _country_verdict_of_a_lookup_failure(
+    middleware: "SyncGuardMiddlewareProtocol | GeoRuleMiddleware",
+    failure: GuardCoreError,
+) -> bool | None:
+    fail_secure = getattr(getattr(middleware, "config", None), "fail_secure", True)
+    _geo_logger.warning(
+        "Route country rule could not be evaluated (%s): the request is %s "
+        "(fail_secure)",
+        type(failure).__name__,
+        "denied" if fail_secure else "let through",
+    )
+    return False if fail_secure else None
+
+
+def _country_verdict_or_failure(
+    client_ip: str,
+    route_config: RouteConfig,
+    middleware: "SyncGuardMiddlewareProtocol | GeoRuleMiddleware",
+) -> bool | None:
+    try:
+        return check_country_access(client_ip, route_config, middleware.geo_ip_handler)
+    except (GeoLookupFailedError, GeoDatabaseLoadError) as failure:
+        return _country_verdict_of_a_lookup_failure(middleware, failure)
+
+
+def country_without_failure(
+    geo_ip_handler: "SyncGeoIPHandler", client_ip: str
+) -> str | None:
+    """The country of a client for a caller that only classifies: a lookup failure
+    is no country here, and the deciding check answers it."""
+    try:
+        return geo_ip_handler.get_country(client_ip)
+    except (GeoLookupFailedError, GeoDatabaseLoadError):
+        return None
+
+
 def check_country_access(
     client_ip: str,
     route_config: RouteConfig,
@@ -391,8 +446,8 @@ def check_route_ip_access(
         ):
             ip_result = False
 
-        country_result = check_country_access(
-            client_ip, route_config, middleware.geo_ip_handler
+        country_result = _country_verdict_or_failure(
+            client_ip, route_config, middleware
         )
 
         verdicts = (ip_result, country_result)

@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from guard_core.exceptions import GeoLookupFailedError
 from guard_core.sync.handlers.ipinfo_handler import IPInfoManager
 
 
@@ -181,8 +182,8 @@ def test_get_country_exception_with_agent(
     mock_reader.get.side_effect = Exception("Database corrupted")
     manager.reader = mock_reader
 
-    result = manager.get_country("192.168.1.100")
-    assert result is None
+    with pytest.raises(GeoLookupFailedError):
+        manager.get_country("192.168.1.100")
 
     time.sleep(0.1)
 
@@ -206,8 +207,8 @@ def test_get_country_exception_no_agent(
     mock_reader.get.side_effect = Exception("Database error")
     manager.reader = mock_reader
 
-    result = manager.get_country("192.168.1.100")
-    assert result is None
+    with pytest.raises(GeoLookupFailedError):
+        manager.get_country("192.168.1.100")
 
 
 def test_check_country_access_no_country(

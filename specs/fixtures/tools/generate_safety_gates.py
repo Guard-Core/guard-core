@@ -24,6 +24,7 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 from fixture_types import SafetyCase
+from spec_version import SPEC_VERSION
 
 from guard_core import __version__ as engine_version
 from guard_core.detection_engine._redos_cost_arbiter import (
@@ -150,7 +151,7 @@ STRING_TIMEOUT_MARGIN = 2.0
 STRING_TIMEOUT_COUNTED_MARGIN = 2.0
 OVER_BUDGET_MARGIN = 100.0
 STRING_TIMEOUT_PATTERN = r"\d+/"
-STRING_TIMEOUT_TEST_STRING = "1" * 12000
+STRING_TIMEOUT_TEST_STRING = "1" * 16000
 
 FIXED_CASES: list[dict] = [
     {
@@ -584,7 +585,7 @@ def build_suite() -> tuple[dict, dict[str, int], dict[str, int]]:
     suite = {
         "suite": "safety_gates",
         "kind": "pattern_safety",
-        "spec_version": "4.1.0",
+        "spec_version": SPEC_VERSION,
         "engine_version": engine_version,
         "cases": cases,
     }

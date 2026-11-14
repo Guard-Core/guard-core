@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from run_fixtures import STAGED_FIELDS, canonical_threats, normalize
+from spec_version import SPEC_VERSION
 
 from guard_core import __version__ as engine_version
 from guard_core.handlers.suspatterns_handler import (
@@ -29,7 +30,6 @@ from guard_core.models import SecurityConfig
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
 CASES_DIR = REPO_ROOT / "specs" / "fixtures" / "cases"
-SPEC_VERSION = "4.1.0"
 FIXED_IP = "203.0.113.7"
 
 MULTIPLIER = 30

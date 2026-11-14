@@ -6,7 +6,7 @@ Go, PHP, JVM (Kotlin). Every port MUST produce the same observable behavior
 (verdicts, status codes, headers, Redis effects, event surfaces) while remaining
 idiomatic internally.
 
-- **Spec version**: `4.1.0` (tracks the guard-core release it was extracted from)
+- **Spec version**: `5.0.0` (moves only when the specified behavior or the corpus contract changes, never on a patch release; every case file also carries the `engine_version` it was generated from)
 - **Status**: the parity matrix below is tracked as the audited baseline; the
   rest of specs/ remains local and untracked. Ports consume generated fixture
   corpora and rendered copies, not this directory directly.
@@ -46,7 +46,7 @@ idiomatic internally.
 ## Parity matrix
 
 Coverage declarations per port, last audited 2026-10-11 against engine 4.3.2
-with the spec 4.1.0 corpus (375 cases across 21 suites; see
+with the spec 4.1.0 corpus (the case and suite counts are in
 fixtures/cases/index.json). `full` =
 all sections implemented and conformance-green. `partial` = the section is not
 yet at parity (missing stages or surfaces). `partial-with-deviations` = the

@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, Mock, call, patch
 import maxminddb
 import pytest
 
+from guard_core.exceptions import GeoDatabaseLoadError, GeoLookupFailedError
 from guard_core.sync.handlers.ipinfo_handler import (
     IPInfoManager,
     _describe_download_error,
@@ -206,7 +207,8 @@ def test_get_country_exception_handling(tmp_path: Path) -> None:
     db.reader = Mock()
     db.reader.get.side_effect = Exception("DB error")
 
-    assert db.get_country("1.1.1.1") is None
+    with pytest.raises(GeoLookupFailedError):
+        db.get_country("1.1.1.1")
 
 
 def test_db_age_check_missing_db(tmp_path: Path) -> None:
@@ -826,7 +828,8 @@ def test_get_country_exception_with_agent_handles_create_task_failure(
     mgr.agent_handler.send_event = MagicMock()
 
     with patch("asyncio.create_task", side_effect=RuntimeError("no loop")):
-        assert mgr.get_country("5.5.5.5") is None
+        with pytest.raises(GeoLookupFailedError):
+            mgr.get_country("5.5.5.5")
     IPInfoManager._instance = None
 
 
@@ -1141,9 +1144,9 @@ def test_get_country_warns_permanent_failure_after_failed_init_attempt(
     assert db.reader is None
 
     with caplog.at_level("WARNING", logger="guard_core.sync.handlers.ipinfo"):
-        result = db.get_country("1.1.1.1")
+        with pytest.raises(GeoDatabaseLoadError):
+            db.get_country("1.1.1.1")
 
-    assert result is None
     assert "failed initialization attempt" in caplog.text
     assert "1.1.1.1" not in caplog.text
     IPInfoManager._instance = None

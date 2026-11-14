@@ -64,6 +64,46 @@ class GeoDatabaseLoadError(GuardCoreError):
         super().__init__(self.detail)
 
 
+class GeoLookupFailedError(GuardCoreError):
+    """Reading one address from the loaded GeoIP database raised.
+
+    This is a real lookup failure, not an address the database does not hold (that
+    is ``None``). ``fail_secure`` answers it as it answers a custom handler that
+    raises.
+    """
+
+    def __init__(self, failure: str) -> None:
+        self.detail = f"GeoIP lookup failed: {failure}"
+        super().__init__(self.detail)
+
+
+class CloudRangesUnknownError(GuardCoreError):
+    """A blocked cloud provider has no ranges, so its rule cannot be evaluated.
+
+    Raised for a provider whose fetch ended without ranges, and for one with no
+    fetch ended after the first-fetch grace, so ``fail_secure`` answers it as any
+    check error instead of the request passing with the provider unchecked.
+    """
+
+    def __init__(self, providers: "list[str]") -> None:
+        self.providers = sorted(providers)
+        self.detail = "cloud provider ranges are not loaded for: " + ", ".join(
+            self.providers
+        )
+        super().__init__(self.detail)
+
+
+class PatternScanError(GuardCoreError):
+    """A pattern scan raised an unexpected error that is not a timeout.
+
+    The request was not fully scanned, so ``fail_secure`` answers it as any check
+    error. The message names no pattern and no content.
+    """
+
+    def __init__(self) -> None:
+        super().__init__("a pattern scan raised an unexpected error")
+
+
 class BodyReadStalledError(GuardCoreError):
     """The client stopped sending the request body for longer than the idle timeout.
 

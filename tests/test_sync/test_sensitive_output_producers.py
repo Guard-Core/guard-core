@@ -481,7 +481,7 @@ NON_REQUEST_PRODUCERS: dict[str, str] = {
         "line 46: warns once about pydantic-plugin instrumentation at import "
         "time; no request in scope"
     ),
-    "_staged_defaults.py:signal_changed_defaults": (
+    "_staged_defaults.py:_log_changed_defaults": (
         "SecurityConfig construction and startup line listing the 5.0.0 "
         "defaults the configuration leaves unset, built from field names and "
         "fixed text, evaluated before any request, carries no request data"
@@ -608,6 +608,10 @@ NON_REQUEST_PRODUCERS: dict[str, str] = {
     "core/checks/_shared_strikes.py:forget_shared_detection_strikes": (
         "logs the banned client_ip (outside the secret matrix) and the Redis "
         "exception text; never header, query or body content"
+    ),
+    "core/checks/helpers.py:_country_verdict_of_a_lookup_failure": (
+        "route country rule lookup failure line, built from the exception class "
+        "name and fixed text, never the client address or request data"
     ),
     "core/checks/helpers.py:_emit_ban_escalation_failed": (
         "line 335: reason is f'Escalation ban failed for {client_ip}: "
@@ -1206,6 +1210,10 @@ NON_REQUEST_PRODUCERS: dict[str, str] = {
         "line 418: event carries only client_ip/provider/network; "
         "client_ip is outside the secret matrix; logger.error fallback "
         "is send-failure text"
+    ),
+    "handlers/cloud_handler.py:CloudManager._warn_ranges_still_unknown": (
+        "startup-state warning naming a provider and the grace in seconds, "
+        "built from provider names and fixed text, no request data"
     ),
     "handlers/cloud_handler.py:CloudManager._warn_empty_ranges": (
         "line 317: warns that a provider's IP-range set is empty, no request in scope"

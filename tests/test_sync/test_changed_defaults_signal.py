@@ -189,8 +189,9 @@ def logging_off() -> Generator[None, None, None]:
         logging.disable(logging.NOTSET)
 
 
+@pytest.mark.usefixtures("logging_off")
 def test_a_config_built_while_no_warning_can_be_logged_touches_no_notice_state(
-    monkeypatch: pytest.MonkeyPatch, logging_off: None
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     looked_up: list[object] = []
     real = _staged_defaults._changed_defaults_logged.for_app

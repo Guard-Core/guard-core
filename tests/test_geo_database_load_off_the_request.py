@@ -6,8 +6,16 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from guard_core._utils.access_control import check_ip_country
+from guard_core.exceptions import GeoDatabaseLoadError
 from guard_core.handlers.ipinfo_handler import IPInfoManager
 from guard_core.models import SecurityConfig
+
+
+async def _verdict(ip: str, config: SecurityConfig, manager: IPInfoManager) -> object:
+    try:
+        return await check_ip_country(ip, config, manager)
+    except GeoDatabaseLoadError:
+        return "database_load_failed"
 
 
 @pytest.fixture(autouse=True)
@@ -37,7 +45,7 @@ async def test_a_missing_database_is_downloaded_once_per_backoff_window(
 
     with patch.object(manager, "_download_database", download):
         for _ in range(5):
-            await check_ip_country("203.0.113.5", _config(), manager)
+            await _verdict("203.0.113.5", _config(), manager)
             await _finish_background_load(manager)
 
     assert download.await_count == 1
@@ -53,11 +61,11 @@ async def test_a_first_request_waits_for_the_download(tmp_path: Path) -> None:
         raise RuntimeError("network down")
 
     with patch.object(manager, "_download_database", slow_download):
-        blocked = await check_ip_country("203.0.113.5", _config(), manager)
+        blocked = await _verdict("203.0.113.5", _config(), manager)
         finished_before_the_answer = bool(finished)
         await _finish_background_load(manager)
 
-    assert blocked is True
+    assert blocked == "database_load_failed"
     assert finished_before_the_answer is True
     assert finished == [True]
 
@@ -71,7 +79,7 @@ async def test_the_download_is_retried_after_the_backoff_window(
 
     with patch.object(manager, "_download_database", download):
         for _ in range(3):
-            await check_ip_country("203.0.113.5", _config(), manager)
+            await _verdict("203.0.113.5", _config(), manager)
             await _finish_background_load(manager)
 
     assert download.await_count == 3

@@ -25,6 +25,7 @@ from pipeline_cases import PIPELINE_SUITES
 from pipeline_harness import run_case
 from redis_interop_cases import REDIS_SUITES, run_redis_case
 from run_fixtures import STAGED_FIELDS, canonical_threats, normalize
+from spec_version import SPEC_VERSION
 
 from guard_core import __version__ as engine_version
 from guard_core.handlers.suspatterns_handler import (
@@ -36,7 +37,6 @@ from guard_core.models import SecurityConfig
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 CASES_DIR = REPO_ROOT / "specs" / "fixtures" / "cases"
-SPEC_VERSION = "4.1.0"
 DETECTION_KNOBS = [
     "detection_compiler_timeout",
     "detection_max_tracked_patterns",

@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 from ipaddress import IPv4Address, IPv6Address, ip_address
 from typing import TYPE_CHECKING, Protocol
 
+from guard_core.exceptions import CloudRangesUnknownError
 from guard_core.sync._utils.detection_scan import _user_agent_matches_blocked_pattern
 from guard_core.sync._utils.ip_extraction import (
     MALFORMED_FORWARDED_FOR_PREFIX,
@@ -286,6 +287,9 @@ def _check_cloud_providers_detail(
     if not config.block_cloud_providers:
         return None
     cloud_handler = cloud_handler_for(config)
+    unknown = cloud_handler.providers_without_ranges(config.block_cloud_providers)
+    if unknown:
+        raise CloudRangesUnknownError(unknown)
     if not cloud_handler.is_cloud_ip(ip, config.block_cloud_providers):
         return None
 

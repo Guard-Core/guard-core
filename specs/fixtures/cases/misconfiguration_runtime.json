@@ -1,7 +1,7 @@
 {
   "suite": "misconfiguration_runtime",
   "kind": "misconfiguration",
-  "spec_version": "4.1.0",
+  "spec_version": "5.0.0",
   "engine_version": "5.0.0",
   "doc": "Misconfiguration suite. Each case drives the reference engine twice on the same input: once with fail_on_misconfiguration=False (expected.reported) and once with fail_on_misconfiguration=True (expected.raises, expected.fatal). A pair is [kind, subject]; subject is null when the kind has none. The kinds block lists every kind the file can hold with its severity (error or warn), scope, what the subject is and what the kind means. Only kind and subject are normative. Tier 2: each case names a seam (ban_thresholds, nat64, redis_handler, country_decorators, ipv6_prefix_length, endpoint_key_routes, exclude_paths_routes, declared_path_params, lazy_init_without_redis, ipinfo_download_url_ignored, purge_on_start_left_set, security_headers_config, cors_response_wildcard, redis_prefix_split, unenforced_ban, route_unknown_to_decorator, redis_url_none, cors_override, cors_header_value, dynamic_rules_agent, forwarded_header, body_reader_fallback, throttle_without_middleware) and gives that seam's stubs; a port wires the same stubs around its own reporter. The reference reports a default redis_prefix once per process; a runner resets that memory per case.",
   "kinds": {

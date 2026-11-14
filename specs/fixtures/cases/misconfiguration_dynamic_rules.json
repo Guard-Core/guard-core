@@ -1,7 +1,7 @@
 {
   "suite": "misconfiguration_dynamic_rules",
   "kind": "misconfiguration",
-  "spec_version": "4.1.0",
+  "spec_version": "5.0.0",
   "engine_version": "5.0.0",
   "doc": "Misconfiguration suite. Each case drives the reference engine twice on the same input: once with fail_on_misconfiguration=False (expected.reported) and once with fail_on_misconfiguration=True (expected.raises, expected.fatal). A pair is [kind, subject]; subject is null when the kind has none. The kinds block lists every kind the file can hold with its severity (error or warn), scope, what the subject is and what the kind means. Only kind and subject are normative. Input: dynamic_rules, the DynamicRulesProtocol fields the validator reads; a field the case leaves out is empty or null. Every problem rejects the whole rule set, so fatal repeats reported and the flag changes nothing.",
   "kinds": {
