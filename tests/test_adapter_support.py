@@ -4,6 +4,7 @@ import pytest
 
 import guard_core.adapter_support as adapter_support
 from guard_core import (
+    _agent_init,
     _config_capabilities,
     _misconfiguration,
     _misconfiguration_kinds,
@@ -18,6 +19,7 @@ ADAPTER_FACING: dict[str, ModuleType] = {
     "config_logger": _misconfiguration,
     "detection_exclusion_path_param_problems": route_gate,
     "hold_app_scope": app_scope,
+    "initialize_agent_handler": _agent_init,
     "observe_sampled_key": sampling,
     "register_adapter": _config_capabilities,
     "register_per_app_record": _parked_records,
