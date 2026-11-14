@@ -323,6 +323,15 @@ _FILE_INCLUSION_JSON_VALUE_RE = (
     r"phar|jsp|aspx?|cgi|pl|py|sh|txt|inc)(?![a-zA-Z0-9])[\"']"
 )
 
+_SSRF_QUERY_OR_FRAGMENT_TAIL_RE = re.compile(r"(?:\?|#|%3f|%23)\Z", re.IGNORECASE)
+
+
+def internal_host_boundary_is_a_url_host(match: re.Match[str]) -> bool:
+    if _SSRF_QUERY_OR_FRAGMENT_TAIL_RE.search(match.group()) is None:
+        return True
+    return match.string[: match.start() + 1].endswith("://")
+
+
 _SSRF_BARE_METADATA_ALIAS_RE = (
     r"://(?:metadata|instance-data)(?::\d+)?(?:/|\s|$|\?|#|%3f|%23)"
 )
@@ -467,7 +476,7 @@ _DIR_TRAVERSAL_SINGLE_STEP_SENSITIVE_RE = (
     r"|\.pgpass|id_(?:rsa|dsa|ecdsa|ed25519))"
     r"|[\w.-]{1,64}\.(?:pem|key|p12|pfx|jks|keystore))"
     r"(?:\.(?:ya?ml|json|txt|ini|conf|cfg|toml|xml|properties|bak|env))?"
-    r"(?![\w.-])"
+    r"(?![\w.\\/-])"
 )
 _DIR_TRAVERSAL_WINDOWS_INI_RE = (
     _SINGLE_LINE_PREFIX_RE

@@ -455,3 +455,45 @@ async def test_single_step_traversal_toward_an_ordinary_file_stays_clean(
         content=value, ip_address="203.0.113.9", context=context
     )
     assert result["is_threat"] is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("context", SSRF_CONTEXTS)
+@pytest.mark.parametrize(
+    "value",
+    [
+        "see the localhost? docs",
+        "http://example.com/localhost?x",
+        "a 127.0.0.1# note",
+        "visit 169.254.169.254%23 now",
+        "../secrets/README.md",
+        "../credentials/index.html",
+        "../config/password/notes.txt",
+    ],
+)
+async def test_host_text_and_directory_mentions_keep_the_old_clean_verdict(
+    value: str, context: str
+) -> None:
+    result = await sus_patterns_handler.detect(
+        content=value, ip_address="203.0.113.9", context=context
+    )
+    assert result["is_threat"] is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("context", SSRF_CONTEXTS)
+@pytest.mark.parametrize(
+    "value",
+    [
+        "http://localhost?x=1",
+        "http://user@169.254.169.254#frag",
+        "https://metadata.google.internal:80?",
+    ],
+)
+async def test_url_host_followed_by_query_or_fragment_stays_flagged(
+    value: str, context: str
+) -> None:
+    result = await sus_patterns_handler.detect(
+        content=value, ip_address="203.0.113.9", context=context
+    )
+    assert result["is_threat"] is True

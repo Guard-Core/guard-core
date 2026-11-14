@@ -320,7 +320,7 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "\\.\\.[/\\\\](?:[\\w.-]{1,64}[/\\\\]){0,4}(?:(?:secrets?|credentials?|passwords?|shadow|\\.env|\\.htpasswd|\\.netrc|\\.pgpass|id_(?:rsa|dsa|ecdsa|ed25519))|[\\w.-]{1,64}\\.(?:pem|key|p12|pfx|jks|keystore))(?:\\.(?:ya?ml|json|txt|ini|conf|cfg|toml|xml|properties|bak|env))?(?![\\w.-])",
+            "pattern": "\\.\\.[/\\\\](?:[\\w.-]{1,64}[/\\\\]){0,4}(?:(?:secrets?|credentials?|passwords?|shadow|\\.env|\\.htpasswd|\\.netrc|\\.pgpass|id_(?:rsa|dsa|ecdsa|ed25519))|[\\w.-]{1,64}\\.(?:pem|key|p12|pfx|jks|keystore))(?:\\.(?:ya?ml|json|txt|ini|conf|cfg|toml|xml|properties|bak|env))?(?![\\w.\\\\/-])",
             "match": "../config/secrets.yml",
             "position": 0,
             "category": "dir_traversal",
