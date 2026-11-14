@@ -62,6 +62,7 @@ _CTX_SQLI_NARROW = frozenset({"query_param", "request_body", "unknown"})
 _CTX_DIR_TRAVERSAL = frozenset(
     {"url_path", "query_param", "header", "request_body", "unknown"}
 )
+_CTX_DIR_TRAVERSAL_VALUE = frozenset({"query_param", "request_body", "unknown"})
 _CTX_CMD_INJECTION = frozenset({"query_param", "header", "request_body", "unknown"})
 _CTX_FILE_INCLUSION = frozenset(
     {"url_path", "query_param", "header", "request_body", "unknown"}
@@ -322,7 +323,9 @@ _FILE_INCLUSION_JSON_VALUE_RE = (
     r"phar|jsp|aspx?|cgi|pl|py|sh|txt|inc)(?![a-zA-Z0-9])[\"']"
 )
 
-_SSRF_BARE_METADATA_ALIAS_RE = r"://(?:metadata|instance-data)(?::\d+)?(?:/|\s|$)"
+_SSRF_BARE_METADATA_ALIAS_RE = (
+    r"://(?:metadata|instance-data)(?::\d+)?(?:/|\s|$|\?|#|%3f|%23)"
+)
 
 _CMD_INJECTION_NODE_CHILD_PROCESS_RE = (
     r"(?:require\(\s*[\"']child_process[\"']\s*\)|child_process)\s*\.\s*"
@@ -457,6 +460,14 @@ _DIR_TRAVERSAL_ETC_SENSITIVE_RE = (
     _SINGLE_LINE_PREFIX_RE
     + r"etc/(?:passwd|shadow|group|hosts|motd|issue|mysql/my\.cnf|ssh/ssh_config)"
     + _SINGLE_LINE_SUFFIX_RE
+)
+_DIR_TRAVERSAL_SINGLE_STEP_SENSITIVE_RE = (
+    r"\.\.[/\\](?:[\w.-]{1,64}[/\\]){0,4}"
+    r"(?:(?:secrets?|credentials?|passwords?|shadow|\.env|\.htpasswd|\.netrc"
+    r"|\.pgpass|id_(?:rsa|dsa|ecdsa|ed25519))"
+    r"|[\w.-]{1,64}\.(?:pem|key|p12|pfx|jks|keystore))"
+    r"(?:\.(?:ya?ml|json|txt|ini|conf|cfg|toml|xml|properties|bak|env))?"
+    r"(?![\w.-])"
 )
 _DIR_TRAVERSAL_WINDOWS_INI_RE = (
     _SINGLE_LINE_PREFIX_RE

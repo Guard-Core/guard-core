@@ -307,6 +307,45 @@
         "processed_length": 171,
         "detection_method": "enhanced"
       }
+    },
+    {
+      "id": "trav_single_step_secret",
+      "input": {
+        "content": "../config/secrets.yml",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "\\.\\.[/\\\\](?:[\\w.-]{1,64}[/\\\\]){0,4}(?:(?:secrets?|credentials?|passwords?|shadow|\\.env|\\.htpasswd|\\.netrc|\\.pgpass|id_(?:rsa|dsa|ecdsa|ed25519))|[\\w.-]{1,64}\\.(?:pem|key|p12|pfx|jks|keystore))(?:\\.(?:ya?ml|json|txt|ini|conf|cfg|toml|xml|properties|bak|env))?(?![\\w.-])",
+            "match": "../config/secrets.yml",
+            "position": 0,
+            "category": "dir_traversal",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 21,
+        "processed_length": 21,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "trav_single_step_ordinary_file",
+      "input": {
+        "content": "../styles.css",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": false,
+        "threat_score": 0.0,
+        "threats": [],
+        "original_length": 13,
+        "processed_length": 13,
+        "detection_method": "enhanced"
+      }
     }
   ]
 }
