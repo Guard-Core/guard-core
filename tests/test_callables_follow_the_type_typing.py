@@ -19,7 +19,12 @@ def _mypy(fixture: str) -> tuple[str, str, int]:
 
 
 @pytest.mark.parametrize(
-    "fixture", ["sync_callables_in_config.py", "generic_config_trees.py"]
+    "fixture",
+    [
+        "sync_callables_in_config.py",
+        "generic_config_trees.py",
+        "cloud_ip_store_in_config.py",
+    ],
 )
 def test_each_tree_type_checks_its_own_config_without_a_cast(fixture: str) -> None:
     stdout, stderr, status = _mypy(fixture)

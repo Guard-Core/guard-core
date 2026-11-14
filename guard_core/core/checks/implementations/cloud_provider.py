@@ -1,6 +1,7 @@
 from collections.abc import Collection
 from typing import TYPE_CHECKING, ClassVar
 
+from guard_core._cloud_moves import CLOUD_MOVES
 from guard_core._utils.agent_events import agent_receives_events
 from guard_core._utils.rule_attribution import cloud_provider_attribution
 from guard_core._utils.rule_attribution_shared import Stamp
@@ -42,9 +43,14 @@ class CloudProviderCheck(SecurityCheck):
 
     def __init__(self, middleware: "GuardMiddlewareProtocol") -> None:
         super().__init__(middleware)
+        self._follow_the_cloud_manager()
+
+    def _follow_the_cloud_manager(self) -> None:
+        # An assigned cloud_ip_store can move the app onto another manager.
         from guard_core.handlers.cloud_handler import cloud_handler_for
 
-        self.cloud_handler = cloud_handler_for(middleware.config)
+        self._cloud_moves = CLOUD_MOVES.count
+        self.cloud_handler = cloud_handler_for(self.config)
 
     @property
     def check_name(self) -> str:
@@ -61,6 +67,8 @@ class CloudProviderCheck(SecurityCheck):
         )
 
     async def check(self, request: GuardRequest) -> GuardResponse | None:
+        if self._cloud_moves != CLOUD_MOVES.count:
+            self._follow_the_cloud_manager()
         if (
             getattr(request.state, "is_whitelisted", False)
             or getattr(request.state, "is_exempt", False) is True

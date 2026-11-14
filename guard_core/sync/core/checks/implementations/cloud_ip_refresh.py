@@ -2,6 +2,7 @@ import time
 from collections.abc import Collection
 from typing import TYPE_CHECKING, ClassVar
 
+from guard_core._cloud_moves import CLOUD_MOVES
 from guard_core.models import SyncSecurityConfig, cloud_blocking_enabled
 from guard_core.protocols.response_protocol import GuardResponse
 from guard_core.sync.core.checks.base import SecurityCheck
@@ -21,9 +22,14 @@ class CloudIpRefreshCheck(SecurityCheck):
 
     def __init__(self, middleware: "SyncGuardMiddlewareProtocol") -> None:
         super().__init__(middleware)
+        self._follow_the_cloud_manager()
+
+    def _follow_the_cloud_manager(self) -> None:
+        # An assigned cloud_ip_store can move the app onto another manager.
         from guard_core.sync.handlers.cloud_handler import cloud_handler_for
 
-        self.cloud_handler = cloud_handler_for(middleware.config)
+        self._cloud_moves = CLOUD_MOVES.count
+        self.cloud_handler = cloud_handler_for(self.config)
 
     @property
     def check_name(self) -> str:
@@ -40,6 +46,8 @@ class CloudIpRefreshCheck(SecurityCheck):
         )
 
     def check(self, request: SyncGuardRequest) -> GuardResponse | None:
+        if self._cloud_moves != CLOUD_MOVES.count:
+            self._follow_the_cloud_manager()
         route_config = getattr(request.state, "route_config", None)
         cloud_providers_to_check = (
             self.middleware.route_resolver.get_cloud_providers_to_check(route_config)

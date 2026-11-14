@@ -315,9 +315,11 @@ class AppManagers(Generic[_M]):
         kind: str,
         warns_on_split_connection: bool = False,
         shares_default_between_apps: bool = True,
+        distinguishing_field: str | None = None,
     ) -> None:
         self.kind = kind
         self._shares_default = shares_default_between_apps
+        self._distinguishing_field = distinguishing_field
         self._shared_default: weakref.ref[object] | None = None
         self._warns = warns_on_split_connection
         self._served_key: PoolKey | None = None
@@ -332,9 +334,22 @@ class AppManagers(Generic[_M]):
 
     def _default_serves(self) -> _PrefixedRedisConfig | None:
         served = self._served() if self._served is not None else None
+        if served is None and self._served is not None:
+            # The serving app was collected without release: an app still on the
+            # default takes over, as when release hands it on.
+            remaining = self._apps_sharing_the_default(self.served_default())
+            if remaining:
+                self._served = weakref.ref(remaining[0])
+                return remaining[0]
         if served is None or self._default_apps.lookup(served, self.kind) is None:
             return None
         return served
+
+    def _configured_alike(self, served: object, config: object) -> bool:
+        """The configured value, never what it resolves to: a factory or two
+        equal-looking stores built per app are different values."""
+        field = self._distinguishing_field
+        return field is None or getattr(served, field) is getattr(config, field)
 
     def own(self, config: object) -> _M | None:
         found: _M | None = self._own.lookup(config, self.kind)
@@ -383,19 +398,63 @@ class AppManagers(Generic[_M]):
         if self.uses_default(config):
             self._default_apps.register(config, default, self.kind)
             return default
-        if share_redis_prefix(served, config):
-            key = _connection_key_of(config)
-            if self._shares_default and key == self._served_key:
-                self._default_apps.register(config, default, self.kind)
-                mark_shared_by_apps(default, served, config)
-                self._shared_default = weakref.ref(default)
-                return default
-            if self._warns and key != self._served_key:
-                _warn_split_connection(served, config, self._served_key, key)
+        if self._joins_default(served, config):
+            self._default_apps.register(config, default, self.kind)
+            mark_shared_by_apps(default, served, config)
+            self._shared_default = weakref.ref(default)
+            return default
         manager = fresh()
         self._own.register(config, manager, self.kind)
         hold_for_app(config, self.kind, manager)
         return manager
+
+    def _joins_default(
+        self, served: "_PrefixedRedisConfig", config: "SecurityConfig[RequestT]"
+    ) -> bool:
+        if not share_redis_prefix(served, config):
+            return False
+        key = _connection_key_of(config)
+        if self._shares_default and key == self._served_key:
+            return self._configured_alike(served, config)
+        if self._warns and key != self._served_key:
+            _warn_split_connection(served, config, self._served_key, key)
+        return False
+
+    def _stays_where_it_is(self, config: "SecurityConfig[RequestT]") -> bool:
+        if self.uses_default(config):
+            return not self.other_apps_on_the_default(config)
+        served = self._default_serves()
+        return (
+            self.own(config) is not None
+            and served is not None
+            and not self._joins_default(served, config)
+        )
+
+    def rebind(
+        self, config: "SecurityConfig[RequestT]", default: _M, fresh: Callable[[], _M]
+    ) -> _M:
+        """Bind again after the config's distinguishing field changed: the app moves
+        onto a manager of its own, or back to the default, by the rules of ``bind``.
+        An app that is alone on the default stays on it."""
+        with self._lock:
+            if self._stays_where_it_is(config):
+                return self.find(config, default)
+            self._leave_locked(config)
+            held = held_record_of(config)
+            if held is not None:
+                held.pop(self.kind, None)
+            return self._bind_locked(config, default, fresh)
+
+    def _leave_locked(self, config: object) -> None:
+        self._own.drop(config, self.kind)
+        self._default_apps.drop(config, self.kind)
+        default = self.served_default()
+        if default is not None and SHARED_BY_APPS in default.__dict__:
+            default.__dict__[SHARED_BY_APPS].pop(id(config), None)
+        if self._served is not None and self._served() is config:
+            remaining = self._apps_sharing_the_default(default)
+            if remaining:
+                self._served = weakref.ref(remaining[0])
 
     def _forget_the_gone_apps_state_before_a_new_first_bind(self) -> None:
         """A first bind records what the default holds, so a gone app's leftovers
@@ -432,16 +491,9 @@ class AppManagers(Generic[_M]):
             self._release_locked(config)
 
     def _release_locked(self, config: object) -> None:
-        self._own.drop(config, self.kind)
-        self._default_apps.drop(config, self.kind)
-        default = self._served_default() if self._served_default is not None else None
-        if default is not None and SHARED_BY_APPS in default.__dict__:
-            default.__dict__[SHARED_BY_APPS].pop(id(config), None)
+        default = self.served_default()
+        self._leave_locked(config)
         if self._served is None or self._served() is not config:
-            return
-        remaining = self._apps_sharing_the_default(default)
-        if remaining:
-            self._served = weakref.ref(remaining[0])
             return
         if default is not None:
             forget_handlers_of_the_gone_app(default)

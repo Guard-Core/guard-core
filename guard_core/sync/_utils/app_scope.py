@@ -36,6 +36,7 @@ class AppScope:
         "agent_handler",
         "redis_handler",
         "rule_exempt_networks",
+        "cloud_store_applied",
     )
 
     def __init__(self, config: "SyncSecurityConfig") -> None:
@@ -43,6 +44,7 @@ class AppScope:
         self.agent_handler: SyncAgentHandlerProtocol | None = None
         self.redis_handler: SyncRedisHandlerProtocol | None = None
         self.rule_exempt_networks: tuple[_Network, ...] = ()
+        self.cloud_store_applied = False
 
     @property
     def config(self) -> "SyncSecurityConfig | None":

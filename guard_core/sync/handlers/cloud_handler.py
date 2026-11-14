@@ -7,6 +7,7 @@ from collections.abc import Callable, Collection
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
+from guard_core._cloud_moves import CLOUD_MOVES
 from guard_core.exceptions import DownloaderNotInstalledError
 from guard_core.sync._utils.app_managers import AppManagers
 from guard_core.sync._utils.app_scope import ScopedAgentHandler, ScopedRedisHandler
@@ -97,6 +98,7 @@ __all__ = [
     "fetch_gcp_ip_ranges",
     "fetch_linode_ip_ranges",
     "fetch_vultr_ip_ranges",
+    "rebind_cloud_handler",
 ]
 
 logger = logging.getLogger("guard_core.sync.handlers.cloud")
@@ -275,12 +277,15 @@ class CloudManager:
         self._store = store
         self._redis_store_is_the_engines = False
 
-    def switch_store_of_the_serving_app(self, store: SyncCloudIpStoreProtocol) -> None:
+    def switch_store_of_the_serving_app(
+        self, store: SyncCloudIpStoreProtocol, is_the_engines_redis_store: bool = False
+    ) -> None:
         """Serve from a store assigned after the app started. A fetch that failed
         against the old store must not hold requests on fail_secure for its retry
         delay: the retry is due now and the next request that needs ranges reads
         the new store."""
         self.set_store(store)
+        self._redis_store_is_the_engines = is_the_engines_redis_store
         self._range_failures = max(self._range_failures, 1)
         self._range_retry_at = time.monotonic()
 
@@ -722,7 +727,9 @@ class CloudManager:
 
 cloud_handler = CloudManager()
 
-_APP_CLOUD_MANAGERS: AppManagers[CloudManager] = AppManagers("cloud")
+_APP_CLOUD_MANAGERS: AppManagers[CloudManager] = AppManagers(
+    "cloud", distinguishing_field="cloud_ip_store"
+)
 
 
 def cloud_handler_for(config: "SyncSecurityConfig", bind: bool = False) -> CloudManager:
@@ -738,3 +745,19 @@ def cloud_handler_for(config: "SyncSecurityConfig", bind: bool = False) -> Cloud
             config, cloud_handler, lambda: CloudManager._for_app(cloud_handler)
         )
     return _APP_CLOUD_MANAGERS.find(config, cloud_handler)
+
+
+def rebind_cloud_handler(
+    config: "SyncSecurityConfig",
+    store: SyncCloudIpStoreProtocol | None = None,
+    is_the_engines_redis_store: bool = False,
+) -> CloudManager:
+    """Move the app of this config to the manager its ``cloud_ip_store`` now calls
+    for, and serve ``store`` from it when one is given."""
+    manager = _APP_CLOUD_MANAGERS.rebind(
+        config, cloud_handler, lambda: CloudManager._for_app(cloud_handler)
+    )
+    CLOUD_MOVES.count += 1
+    if store is not None:
+        manager.switch_store_of_the_serving_app(store, is_the_engines_redis_store)
+    return manager

@@ -1,6 +1,7 @@
 from collections.abc import Collection
 from typing import TYPE_CHECKING, ClassVar
 
+from guard_core._cloud_moves import CLOUD_MOVES
 from guard_core.exceptions import CloudRangesUnknownError
 from guard_core.models import SyncSecurityConfig, cloud_blocking_enabled
 from guard_core.protocols.response_protocol import GuardResponse
@@ -44,9 +45,14 @@ class CloudProviderCheck(SecurityCheck):
 
     def __init__(self, middleware: "SyncGuardMiddlewareProtocol") -> None:
         super().__init__(middleware)
+        self._follow_the_cloud_manager()
+
+    def _follow_the_cloud_manager(self) -> None:
+        # An assigned cloud_ip_store can move the app onto another manager.
         from guard_core.sync.handlers.cloud_handler import cloud_handler_for
 
-        self.cloud_handler = cloud_handler_for(middleware.config)
+        self._cloud_moves = CLOUD_MOVES.count
+        self.cloud_handler = cloud_handler_for(self.config)
 
     @property
     def check_name(self) -> str:
@@ -63,6 +69,8 @@ class CloudProviderCheck(SecurityCheck):
         )
 
     def check(self, request: SyncGuardRequest) -> GuardResponse | None:
+        if self._cloud_moves != CLOUD_MOVES.count:
+            self._follow_the_cloud_manager()
         if (
             getattr(request.state, "is_whitelisted", False)
             or getattr(request.state, "is_exempt", False) is True

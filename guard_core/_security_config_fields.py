@@ -51,6 +51,10 @@ from guard_core.protocols.cloud_ip_store_protocol import (
 from guard_core.protocols.geo_ip_protocol import GeoIPHandler
 from guard_core.protocols.request_protocol import GuardRequest
 from guard_core.protocols.response_protocol import GuardResponse
+from guard_core.sync.protocols.cloud_ip_store_protocol import (
+    SyncCloudIpStoreFactory,
+    SyncCloudIpStoreProtocol,
+)
 from guard_core.sync.protocols.geo_ip_protocol import SyncGeoIPHandler
 
 RequestT = TypeVar("RequestT", default=GuardRequest)
@@ -857,8 +861,12 @@ class _SecurityConfigFields(BaseModel, Generic[RequestT]):
     )
 
     cloud_ip_store: NamedInJson[
-        Annotated[CloudIpStoreProtocol, PlainValidator(_validate_cloud_ip_store_value)]
+        Annotated[
+            CloudIpStoreProtocol | SyncCloudIpStoreProtocol,
+            PlainValidator(_validate_cloud_ip_store_value),
+        ]
         | CloudIpStoreFactory
+        | SyncCloudIpStoreFactory
         | None
     ] = Field(
         default=None,

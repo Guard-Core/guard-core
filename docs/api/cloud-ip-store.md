@@ -152,3 +152,7 @@ See also
 
 - [SecurityConfig - IP Lifecycle Controls](../configuration/security-config.md#ip-lifecycle-controls)
 - [Internals - Cloud Providers](../internals/cloud-providers.md)
+
+### Several apps in one process, and assigning the field on a running app
+
+Apps on one Redis prefix and connection share one cloud manager as long as they configure the same `cloud_ip_store`: the same instance, the same factory object, or none. An app whose configured value differs (another instance, another factory, two stores built per app) gets a manager of its own, at initialization and when the field is assigned, so one app's store never serves another. Assigning the field on a running app switches the store it serves: a factory is called with the Redis handler of that app before the field changes, so a factory that raises leaves the field and the serving store as they were, and `None` switches to the auto-constructed store. The next request that needs ranges reads the new store's snapshot.

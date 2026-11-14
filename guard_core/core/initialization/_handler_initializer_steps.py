@@ -239,6 +239,7 @@ class _HandlerInitializerStepsMixin(
     async def initialize_redis_handlers(self) -> None:
         scope = app_scope_of(self.config)
         scope.redis_handler = None
+        scope.cloud_store_applied = False
         self._disarm_redis_cold_start_recovery()
         with in_app_scope(scope):
             self.report_route_misconfigurations()
