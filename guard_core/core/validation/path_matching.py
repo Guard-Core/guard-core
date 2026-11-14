@@ -95,6 +95,8 @@ def _has_routing_anomaly_in_any_decoding(url_path: str) -> bool:
     for _ in range(_MAX_DECODE_ROUNDS + 1):
         if decoded is None or has_routing_anomaly(decoded):
             return True
+        if "%" not in decoded:
+            return False
         next_decoded = _decode_percent_once(decoded)
         if next_decoded == decoded:
             return False

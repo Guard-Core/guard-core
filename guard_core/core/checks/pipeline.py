@@ -44,6 +44,10 @@ def _owner_of(error: Exception, check: SecurityCheck) -> SecurityCheck:
 
 
 class SecurityCheckPipeline:
+    _identity_checks: tuple[list[SecurityCheck], tuple[SecurityCheck, ...]] | None = (
+        None
+    )
+
     def __init__(
         self,
         checks: list[SecurityCheck],
@@ -381,7 +385,21 @@ class SecurityCheckPipeline:
 
     @property
     def needs_route_identity(self) -> bool:
-        return any(check.needs_route_identity for check in self.checks)
+        checks = self.checks
+        held = self._identity_checks
+        if held is None or held[0] is not checks:
+            # Only a check that overrides the property can answer True.
+            overriding = tuple(
+                check
+                for check in checks
+                if type(check).needs_route_identity
+                is not SecurityCheck.needs_route_identity
+            )
+            held = self._identity_checks = (checks, overriding)
+        for check in held[1]:
+            if check.needs_route_identity:
+                return True
+        return False
 
     def _edit_checks(
         self, edit: Callable[[list[SecurityCheck]], list[SecurityCheck]]

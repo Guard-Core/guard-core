@@ -55,6 +55,8 @@ def normalized_last_segment(path: str) -> str:
 
 
 def floor_extension_token(path: str) -> str | None:
+    if "." not in path:
+        return None
     last = normalized_last_segment(path)
     if "." not in last:
         return None
@@ -63,6 +65,8 @@ def floor_extension_token(path: str) -> str | None:
 
 
 def might_be_a_static_file(path: str) -> bool:
+    if "." not in path:
+        return False
     last = normalized_last_segment(path)
     return "." in last and last.rsplit(".", 1)[1] in STATIC_FILE_EXTENSIONS
 
@@ -79,7 +83,7 @@ def might_be_a_gated_probe(path: str) -> bool:
     if floor_extension_token(path) is not None:
         return True
     lowered = path.split("?", 1)[0].lower()
-    return any(token in lowered for token in _NAMED_PROBE_TOKENS)
+    return any(map(lowered.__contains__, _NAMED_PROBE_TOKENS))
 
 
 def route_state_template(state: object) -> str | None:

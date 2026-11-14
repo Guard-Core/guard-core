@@ -18,6 +18,7 @@ from guard_core.sync._utils.response_prefetch import (
 from guard_core.sync.core.callable_slot import CallableSlot
 from guard_core.sync.core.responses.context import ResponseContext
 from guard_core.sync.decorators.base import RouteConfig
+from guard_core.sync.handlers._security_headers_plan import HeaderPlan
 from guard_core.sync.handlers.behavior_handler import BehaviorRule, config_to_rule
 from guard_core.sync.protocols.request_protocol import SyncGuardRequest
 from guard_core.sync.utils import extract_client_ip
@@ -82,6 +83,23 @@ def _merge_planned_into_foreign_headers(
 ) -> None:
     keys = getattr(headers, "keys", None)
     present = {key.lower() for key in keys()} if keys is not None else None
+    if (
+        present is not None
+        and isinstance(plan, HeaderPlan)
+        and present.isdisjoint(plan.lowered)
+    ):
+        for name in plan.names:
+            headers[name] = security_headers[name]
+        return
+    _merge_planned_by_presence(headers, security_headers, plan, present)
+
+
+def _merge_planned_by_presence(
+    headers: GuardResponseHeaders,
+    security_headers: dict[str, str],
+    plan: tuple[tuple[str, str, bool], ...],
+    present: set[str] | None,
+) -> None:
     for name, lowered, is_forced in plan:
         if is_forced or (
             name not in headers if present is None else lowered not in present
