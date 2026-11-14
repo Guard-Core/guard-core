@@ -5,6 +5,13 @@ from guard_core.sync.handlers._cloud_prefix_parse import (
     log_rejected_prefixes,
     parse_prefix_or_note,
 )
+from guard_core.sync.handlers._cloud_range_urls import (
+    AWS_RANGES_URL,
+    DIGITALOCEAN_RANGES_URL,
+    GCP_RANGES_URL,
+    LINODE_RANGES_URL,
+    VULTR_RANGES_URL,
+)
 
 logger = logging.getLogger("guard_core.sync.handlers.cloud")
 
@@ -17,7 +24,7 @@ def fetch_aws_ip_ranges() -> tuple[
     try:
         with requests.Session() as session:
             response = session.get(
-                "https://ip-ranges.amazonaws.com/ip-ranges.json",
+                AWS_RANGES_URL,
                 timeout=10,
             )
             response.raise_for_status()
@@ -52,7 +59,7 @@ def fetch_gcp_ip_ranges() -> tuple[
     try:
         with requests.Session() as session:
             response = session.get(
-                "https://www.gstatic.com/ipranges/cloud.json",
+                GCP_RANGES_URL,
                 timeout=10,
             )
             response.raise_for_status()
@@ -110,7 +117,7 @@ def fetch_digitalocean_ip_ranges() -> set[
     ipaddress.IPv4Network | ipaddress.IPv6Network
 ]:
     try:
-        return _fetch_csv_prefix_networks("https://www.digitalocean.com/geo/google.csv")
+        return _fetch_csv_prefix_networks(DIGITALOCEAN_RANGES_URL)
     except Exception as e:
         logger.error(f"Failed to fetch DigitalOcean IP ranges: {str(e)}")
         return set()
@@ -118,7 +125,7 @@ def fetch_digitalocean_ip_ranges() -> set[
 
 def fetch_linode_ip_ranges() -> set[ipaddress.IPv4Network | ipaddress.IPv6Network]:
     try:
-        return _fetch_csv_prefix_networks("https://geoip.linode.com/")
+        return _fetch_csv_prefix_networks(LINODE_RANGES_URL)
     except Exception as e:
         logger.error(f"Failed to fetch Linode IP ranges: {str(e)}")
         return set()
@@ -130,7 +137,7 @@ def fetch_vultr_ip_ranges() -> set[ipaddress.IPv4Network | ipaddress.IPv6Network
     try:
         with requests.Session() as session:
             response = session.get(
-                "https://geofeed.constant.com/?json",
+                VULTR_RANGES_URL,
                 timeout=10,
             )
             response.raise_for_status()
