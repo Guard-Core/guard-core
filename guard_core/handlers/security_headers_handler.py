@@ -15,6 +15,7 @@ from guard_core.handlers._security_headers_events import SecurityHeadersEventsMi
 from guard_core.handlers._security_headers_override_state import (
     SecurityHeadersOverrideMixin,
 )
+from guard_core.handlers._security_headers_plan import HeaderPlan
 from guard_core.models import SecurityConfig
 from guard_core.protocols.agent_protocol import AgentHandlerProtocol
 from guard_core.protocols.redis_protocol import SecurityHeadersRedisHandler
@@ -27,7 +28,7 @@ class ResolvedHeaders(dict[str, str]):
     def plan_merge(self) -> None:
         lowered = [name.lower() for name in self]
         if len(set(lowered)) == len(lowered):
-            self.plan = tuple(
+            self.plan = HeaderPlan(
                 (name, low, low in self.forced)
                 for name, low in zip(self, lowered, strict=True)
             )
