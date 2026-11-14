@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Callable
 from unittest.mock import MagicMock, Mock
 
 import pytest
@@ -55,24 +56,37 @@ def test_each_app_reports_the_untrusted_forwarded_for_of_a_peer() -> None:
     assert _xff_events(app_b) == 1
 
 
-def _disabled_detection_events(config: SyncSecurityConfig) -> int:
+def _disabled_detection_reporter(
+    config: SyncSecurityConfig,
+) -> Callable[[], int]:
+    # One pipeline per app: a second pipeline on the same module-level function gets
+    # another route id, and the sampled key includes the route id.
     pipeline, middleware, route_id = build_route_pipeline(
         config, lambda decorator: decorator.suspicious_detection(False)
     )
-    send_request(pipeline, route_id, ip="203.0.113.110")
-    calls = middleware.event_bus.send_middleware_event.call_args_list
-    return sum(
-        call.kwargs.get("action_taken") == "detection_disabled" for call in calls
-    )
+
+    def events_after_one_more_request() -> int:
+        middleware.event_bus.send_middleware_event.reset_mock()
+        send_request(pipeline, route_id, ip="203.0.113.110")
+        calls = middleware.event_bus.send_middleware_event.call_args_list
+        return sum(
+            call.kwargs.get("action_taken") == "detection_disabled" for call in calls
+        )
+
+    return events_after_one_more_request
 
 
 def test_each_app_reports_a_client_whose_detection_is_disabled() -> None:
-    app_a = _config(enable_penetration_detection=True, enable_ip_banning=False)
-    app_b = _config(enable_penetration_detection=True, enable_ip_banning=False)
+    events_a = _disabled_detection_reporter(
+        _config(enable_penetration_detection=True, enable_ip_banning=False)
+    )
+    events_b = _disabled_detection_reporter(
+        _config(enable_penetration_detection=True, enable_ip_banning=False)
+    )
 
-    assert _disabled_detection_events(app_a) == 1
-    assert _disabled_detection_events(app_a) == 0
-    assert _disabled_detection_events(app_b) == 1
+    assert events_a() == 1
+    assert events_a() == 0
+    assert events_b() == 1
 
 
 def _emergency_events(config: SyncSecurityConfig) -> int:
