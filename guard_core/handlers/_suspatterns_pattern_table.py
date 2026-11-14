@@ -156,6 +156,7 @@ from guard_core.handlers._suspatterns_sources import (
     _SYSTEM_LOG_PATH_RE,
     _TERMINAL_PATH_SUFFIX_RE,
     _TOP_LEVEL_PATH_PREFIX_RE,
+    _VCS_DOT_DIRECTORY_ROW,
     _VERSION_ROOT_PATH_RE,
     _WHERE_CLAUSE_RE,
     _XML_XXE_PUBLIC_EXTERNAL_DTD_RE,
@@ -741,11 +742,7 @@ _PATTERN_DEFINITIONS: list[tuple[str, frozenset[str], str]] = [
         "recon",
     ),
     (
-        _path_only_pattern(
-            r"\.(?:git|svn|hg|bzr)",
-            suffix=_NAMED_PATH_SUFFIX_RE,
-            first_characters=".",
-        ),
+        _VCS_DOT_DIRECTORY_ROW,
         _CTX_SENSITIVE_FILE,
         "sensitive_file",
     ),
@@ -1068,6 +1065,10 @@ for _floor, _markers in _NARROW_ROW_MARKERS.items():
         and any(marker in _source for marker in _markers)
     )
 
+# D-75 item 5: the credential-file row (/.env and the named credential files) and
+# the version-control dot-directory row (/.git/..., /.svn/..., /.hg/...,
+# /.bzr/...) stay unconditional, as at v4.4.0: no path of either row appears in
+# the benign corpus, so a route gate there could only lose recall.
 ROUTE_GATED_PATH_SOURCES: frozenset[str] = frozenset(
     source
     for source, _contexts, category in _PATTERN_DEFINITIONS
@@ -1076,11 +1077,13 @@ ROUTE_GATED_PATH_SOURCES: frozenset[str] = frozenset(
     and source
     not in {
         PROBE_CHAIN_ROW,
+        CREDENTIAL_FILES_WITH_DIRECTORY_ROW,
         _SENSITIVE_SOURCE_EXTENSION_PATH_RE,
         _RECON_EXTENSION_PATH_RE,
         _MAP_FILE_PATH_RE,
         _VERSION_ROOT_PATH_RE,
         _SYSTEM_LOG_PATH_RE,
+        _VCS_DOT_DIRECTORY_ROW,
         *NAMED_FLOOR_TOKEN_SOURCES,
     }
 )
