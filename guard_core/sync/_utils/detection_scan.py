@@ -28,6 +28,10 @@ from guard_core.sync._utils.scan_config_scope import (
     _scan_config_scope,
 )
 from guard_core.sync._utils.scan_surface import note_scan_surface
+from guard_core.sync._utils.threat_message import (
+    _build_threat_message as _build_threat_message,
+)
+from guard_core.sync._utils.threat_message import _build_threats_message
 from guard_core.sync._utils.user_agent_compiler import user_agent_compiler
 
 if TYPE_CHECKING:
@@ -467,33 +471,6 @@ def _warn_json_depth_cap_reached_once(client_ip: str) -> None:
         _json_depth_cap.get(),
         client_ip,
     )
-
-
-def _build_threat_message(threat: dict[str, "JsonValue"]) -> str:
-    if threat["type"] == "regex":
-        return (
-            f"Value matched pattern '{_redact_pattern_source(str(threat['pattern']))}'"
-        )
-    elif threat["type"] == "semantic":
-        attack_type = threat.get("attack_type", "suspicious")
-        score = threat.get("probability", threat.get("threat_score", 0))
-        return f"Semantic attack: {attack_type} (score: {score:.2f})"
-    elif threat["type"] == "pattern_timeout":
-        return (
-            f"Pattern exceeded scan time budget: "
-            f"'{_redact_pattern_source(str(threat['pattern']))}'"
-        )
-    return "Threat detected"
-
-
-def _build_threats_message(threats: list[dict[str, "JsonValue"]]) -> str:
-    message = _build_threat_message(threats[0])
-    if threats[0]["type"] == "pattern_timeout":
-        return message
-    timeout = next((t for t in threats[1:] if t["type"] == "pattern_timeout"), None)
-    if timeout is None:
-        return message
-    return f"{message}; {_build_threat_message(timeout)}"
 
 
 _MAX_USER_AGENT_MATCH_LENGTH = 512
