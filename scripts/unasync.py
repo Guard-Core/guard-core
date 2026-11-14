@@ -54,6 +54,7 @@ SKIP_SRC = {
     "_detection_constants.py",
     "_builtin_import_table.py",
     "_parked_records.py",
+    "_agent_init.py",
 }
 
 SKIP_TESTS = {
@@ -97,6 +98,7 @@ SKIP_TESTS = {
     "test_ecosystem_gate_cap_proof.py",
     "test_ecosystem_gate_judge.py",
     "test_redis_fast_pool.py",
+    "test_agent_init.py",
     "test_close_sync_client_pool.py",
     "redis_py_internals.py",
     "test_redis_fast_pool_stand_in_internals.py",

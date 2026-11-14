@@ -1,3 +1,4 @@
+from guard_core._agent_init import initialize_agent_handler
 from guard_core._config_capabilities import register_adapter
 from guard_core._misconfiguration import (
     config_logger,
@@ -25,6 +26,7 @@ __all__ = [
     "config_logger",
     "detection_exclusion_path_param_problems",
     "hold_app_scope",
+    "initialize_agent_handler",
     "observe_sampled_key",
     "register_adapter",
     "register_per_app_record",
