@@ -1,6 +1,6 @@
 import ipaddress
 import time
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -8,11 +8,10 @@ from guard_core._utils.app_scope import app_scope_of
 from guard_core.core.initialization.handler_initializer import HandlerInitializer
 from guard_core.handlers import cloud_handler as cloud_module
 from guard_core.handlers.cloud_handler import _encode_cached, cloud_handler_for
-from guard_core.handlers.cloud_ip_stores import InMemoryCloudIpStore
+from guard_core.handlers.cloud_ip_stores import InMemoryCloudIpStore, RedisCloudIpStore
 from guard_core.models import SecurityConfig
 
 _AWS = {ipaddress.ip_network("198.51.100.0/24")}
-_STORE_FIELD = "cloud_ip_store"
 _SHARED_PREFIX = {
     "enable_redis": True,
     "lazy_init": False,
@@ -46,18 +45,20 @@ async def _store_holding_aws() -> _OwnStore:
     return store
 
 
-def _assign_store(config: SecurityConfig, store: object) -> None:
-    """The field is typed for the async tree, so a sync store needs setattr."""
-    setattr(config, _STORE_FIELD, store)
-
-
 def _config(**fields: object) -> SecurityConfig:
     defaults: dict[str, object] = {
         "enable_redis": False,
         "enable_agent": False,
+        "lazy_init": True,
         "block_cloud_providers": {"AWS"},
     }
     return SecurityConfig.model_validate({**defaults, **fields})
+
+
+async def _initialized(config: SecurityConfig) -> HandlerInitializer:
+    initializer = HandlerInitializer(config=config)
+    await initializer.initialize_redis_handlers()
+    return initializer
 
 
 @pytest.fixture(autouse=True)
@@ -75,11 +76,11 @@ def _after_a_failed_fetch(config: SecurityConfig) -> cloud_module.CloudManager:
 
 async def test_assigned_store_serves_the_next_refresh_without_redis() -> None:
     config = _config(cloud_ip_store=InMemoryCloudIpStore())
-    HandlerInitializer(config=config)
+    await _initialized(config)
     manager = _after_a_failed_fetch(config)
     assert not manager.ranges_retry_due({"AWS"})
 
-    _assign_store(config, await _store_holding_aws())
+    config.cloud_ip_store = await _store_holding_aws()
 
     assert manager.ranges_retry_due({"AWS"})
     await manager.refresh({"AWS"})
@@ -89,11 +90,11 @@ async def test_assigned_store_serves_the_next_refresh_without_redis() -> None:
 
 async def test_assigned_store_serves_the_next_refresh_with_redis() -> None:
     config = _config(cloud_ip_store=InMemoryCloudIpStore())
-    HandlerInitializer(config=config)
+    await _initialized(config)
     manager = _after_a_failed_fetch(config)
     manager.redis_handler = MagicMock()
 
-    _assign_store(config, await _store_holding_aws())
+    config.cloud_ip_store = await _store_holding_aws()
 
     assert manager.ranges_retry_due({"AWS"})
     await manager.refresh_async({"AWS"})
@@ -102,7 +103,7 @@ async def test_assigned_store_serves_the_next_refresh_with_redis() -> None:
 
 async def test_assigned_factory_gets_the_serving_apps_redis_handler() -> None:
     config = _config()
-    HandlerInitializer(config=config)
+    await _initialized(config)
     handler = MagicMock()
     app_scope_of(config).redis_handler = handler
     seen: list[object] = []
@@ -112,7 +113,7 @@ async def test_assigned_factory_gets_the_serving_apps_redis_handler() -> None:
         seen.append(redis_handler)
         return store
 
-    _assign_store(config, factory)
+    config.cloud_ip_store = factory
 
     assert seen == [handler]
     assert cloud_handler_for(config)._store is store
@@ -125,40 +126,101 @@ async def test_assignment_before_an_app_serves_the_config_touches_no_manager() -
     before = default._store
     unserved = _config()
 
-    _assign_store(unserved, await _store_holding_aws())
+    unserved.cloud_ip_store = await _store_holding_aws()
 
     assert default._store is before
     assert cloud_module._APP_CLOUD_MANAGERS.resolve(unserved) is None
 
 
-async def test_assignment_to_none_leaves_the_serving_store() -> None:
+async def test_assignment_to_none_switches_to_the_in_memory_store_without_redis() -> (
+    None
+):
+    config = _config(cloud_ip_store=await _store_holding_aws())
+    await _initialized(config)
+    assert not isinstance(cloud_handler_for(config)._store, InMemoryCloudIpStore)
+
+    config.cloud_ip_store = None
+
+    manager = cloud_handler_for(config)
+    assert isinstance(manager._store, InMemoryCloudIpStore)
+    assert manager._redis_store_is_the_engines is False
+
+
+async def test_assignment_to_none_switches_to_the_redis_store_with_redis() -> None:
+    config = _config(cloud_ip_store=await _store_holding_aws())
+    await _initialized(config)
+    handler = MagicMock()
+    app_scope_of(config).redis_handler = handler
+
+    config.cloud_ip_store = None
+
+    manager = cloud_handler_for(config)
+    assert isinstance(manager._store, RedisCloudIpStore)
+    assert manager._store._redis is handler
+    assert manager._redis_store_is_the_engines is True
+
+
+async def test_a_raising_factory_leaves_the_field_and_the_serving_store() -> None:
+    kept = await _store_holding_aws()
+    config = _config(cloud_ip_store=kept)
+    await _initialized(config)
+
+    def factory(redis_handler: object) -> InMemoryCloudIpStore:
+        raise ConnectionError("store unreachable")
+
+    with pytest.raises(ConnectionError, match="store unreachable"):
+        config.cloud_ip_store = factory
+
+    assert config.cloud_ip_store is kept
+    assert cloud_handler_for(config)._store is kept
+
+
+async def test_a_factory_assigned_before_init_waits_for_init_and_never_sees_none() -> (
+    None
+):
+    config = _config()
+    initializer = HandlerInitializer(config=config)
+    seen: list[object] = []
     store = InMemoryCloudIpStore()
-    config = _config(cloud_ip_store=store)
-    HandlerInitializer(config=config)
-    cloud_handler_for(config).set_store(store)
 
-    _assign_store(config, None)
+    def factory(redis_handler: object) -> InMemoryCloudIpStore:
+        seen.append(redis_handler)
+        return store
 
+    config.cloud_ip_store = factory
+
+    assert seen == []
+    assert config.cloud_ip_store is factory
+    await initializer.initialize_redis_handlers()
+    assert seen == [None]
     assert cloud_handler_for(config)._store is store
 
 
-async def test_assignment_and_init_agree_for_two_apps_on_the_shared_default() -> None:
-    first_store = InMemoryCloudIpStore()
-    second_store = InMemoryCloudIpStore()
-    first = _config(cloud_ip_store=first_store, **_SHARED_PREFIX)
-    initializer = HandlerInitializer(config=first)
-    await initializer.initialize_redis_handlers()
-    second = _config(cloud_ip_store=second_store, **_SHARED_PREFIX)
-    await HandlerInitializer(config=second).initialize_redis_handlers()
-    by_init = cloud_handler_for(first)._store
-    assert cloud_handler_for(second) is cloud_handler_for(first)
+async def test_the_next_request_reads_the_new_store_once_and_fetches_nothing() -> None:
+    config = _config()
+    await _initialized(config)
+    manager = cloud_handler_for(config)
+    reads: list[str] = []
+    fetches: list[str] = []
 
-    third_store = InMemoryCloudIpStore()
-    _assign_store(first, third_store)
+    class _Counting(_OwnStore):
+        async def get(self, provider: str) -> set[str] | None:
+            reads.append(provider)
+            return await super().get(provider)
 
-    assert by_init is second_store
-    assert cloud_handler_for(first)._store is third_store
-    assert cloud_handler_for(second)._store is third_store
+    async def no_fetch(provider: str) -> tuple[set[object], dict[str, str]]:
+        fetches.append(provider)
+        return set(), {}
+
+    store = _Counting()
+    await store.set("AWS", _encode_cached(_AWS, {}), ttl=300)
+    config.cloud_ip_store = store
+    with patch.object(cloud_module, "_fetch_provider_ranges", no_fetch):
+        await manager.refresh({"AWS"})
+
+    assert reads == ["AWS"]
+    assert fetches == []
+    assert manager.is_cloud_ip("198.51.100.7", {"AWS"})
 
 
 async def test_lazy_init_without_redis_still_applies_the_configured_store() -> None:

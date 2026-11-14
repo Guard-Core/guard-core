@@ -3,6 +3,7 @@ from typing import TypeGuard
 from pydantic_core import PydanticCustomError
 
 from guard_core.protocols.cloud_ip_store_protocol import CloudIpStoreProtocol
+from guard_core.sync.protocols.cloud_ip_store_protocol import SyncCloudIpStoreProtocol
 
 _CLOUD_IP_STORE_MEMBERS = tuple(
     name for name in vars(CloudIpStoreProtocol) if not name.startswith("_")
@@ -19,7 +20,9 @@ def _has_every_cloud_ip_store_member(value: object) -> TypeGuard[CloudIpStorePro
     )
 
 
-def _validate_cloud_ip_store_value(value: object) -> CloudIpStoreProtocol:
+def _validate_cloud_ip_store_value(
+    value: object,
+) -> CloudIpStoreProtocol | SyncCloudIpStoreProtocol:
     if not _has_every_cloud_ip_store_member(value):
         raise PydanticCustomError(
             "is_instance_of", "Input should be an instance of CloudIpStoreProtocol"

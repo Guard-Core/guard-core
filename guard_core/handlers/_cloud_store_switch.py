@@ -36,18 +36,57 @@ def resolve_cloud_ip_store(
     raise TypeError("cloud_ip_store is neither a store nor a store factory")
 
 
-def switch_to_assigned_cloud_ip_store(config: "SecurityConfig", store: object) -> None:
-    """Hand a cloud_ip_store assigned after initialization to the manager serving
-    this config. An app that is not initialized yet has none: its initialization
-    applies the store. The module default is never touched for another app."""
+def prepare_switch_to_assigned_cloud_ip_store(
+    config: "SecurityConfig", store: object
+) -> Callable[[], None] | None:
+    """What to do once ``store`` is assigned to the field, or ``None`` when no
+    manager serves this config. The store is resolved here, before the field
+    changes, so a factory that raises leaves the field and the serving store as
+    they were. An app that is not initialized yet has no Redis handler: it only
+    moves to the manager its value calls for, and its initialization resolves the
+    store. ``None`` is the auto-constructed store, Redis-backed with Redis.
+    The module default is never touched for another app."""
     cloud_handler = sys.modules.get(f"{__package__}.cloud_handler")
-    if cloud_handler is None or store is None:
-        return
-    manager = cloud_handler._APP_CLOUD_MANAGERS.resolve(config)
-    if manager is None:
-        return
+    if (
+        cloud_handler is None
+        or cloud_handler._APP_CLOUD_MANAGERS.resolve(config) is None
+    ):
+        return None
     scope = existing_app_scope_of(config)
-    redis_handler = None if scope is None else scope.redis_handler
-    manager.switch_store_of_the_serving_app(
-        resolve_cloud_ip_store(store, redis_handler)
+    if scope is None or not scope.cloud_store_applied:
+        return lambda: cloud_handler.rebind_cloud_handler(config)
+    redis_handler = scope.redis_handler
+    resolved = (
+        _auto_constructed_cloud_ip_store(redis_handler)
+        if store is None
+        else resolve_cloud_ip_store(store, redis_handler)
     )
+    engines = store is None and redis_handler is not None
+    return lambda: cloud_handler.rebind_cloud_handler(config, resolved, engines)
+
+
+def switch_to_assigned_cloud_ip_store(
+    config: "SecurityConfig",
+    store: object,
+    prepared: Callable[[], None] | None = None,
+) -> None:
+    """Hand a cloud_ip_store assigned to the manager serving this config.
+    ``prepared`` is what ``prepare_switch_to_assigned_cloud_ip_store`` returned
+    for the same assignment; without it the store is resolved here."""
+    if prepared is None:
+        prepared = prepare_switch_to_assigned_cloud_ip_store(config, store)
+    if prepared is not None:
+        prepared()
+
+
+def _auto_constructed_cloud_ip_store(
+    redis_handler: RedisHandlerProtocol | None,
+) -> CloudIpStoreProtocol:
+    from guard_core.handlers.cloud_ip_stores import (
+        InMemoryCloudIpStore,
+        RedisCloudIpStore,
+    )
+
+    if redis_handler is None:
+        return InMemoryCloudIpStore()
+    return RedisCloudIpStore(redis_handler)

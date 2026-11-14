@@ -184,9 +184,14 @@ class SecurityConfig(_SecurityConfigFields[RequestT]):
 
         should_warn = _country_shadow_should_warn(self, name, value)
 
-        self._assign_held_to_construction_rules(name, value)
         if name == "cloud_ip_store":
-            _switch_serving_apps_to_store(self, self.cloud_ip_store)
+            _switch_serving_apps_to_store(
+                self,
+                value,
+                lambda: self._assign_held_to_construction_rules(name, value),
+            )
+        else:
+            self._assign_held_to_construction_rules(name, value)
         if name != "_revision":
             object.__setattr__(self, "_revision", self._current_revision() + 1)
         if should_warn:

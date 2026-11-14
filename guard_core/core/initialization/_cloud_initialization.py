@@ -1,6 +1,7 @@
 import asyncio
 from typing import TYPE_CHECKING
 
+from guard_core._utils.app_scope import app_scope_of
 from guard_core._utils.geo_member_call import settle_geo_member_call
 from guard_core.handlers._background_stop import stop_before_redis_closes
 from guard_core.handlers._cloud_store_switch import resolve_cloud_ip_store
@@ -39,6 +40,7 @@ class CloudInitializationMixin:
 
         if self.config.cloud_ip_store is not None:
             cloud_handler_for(self.config).set_store(self._resolve_cloud_ip_store())
+        app_scope_of(self.config).cloud_store_applied = True
 
     async def _load_cloud_and_geo_without_redis(self) -> None:
         from guard_core.handlers.cloud_handler import cloud_handler_for
