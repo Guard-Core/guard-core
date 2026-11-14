@@ -500,6 +500,30 @@ NON_REQUEST_PRODUCERS: dict[str, str] = {
         "query/body content; client_ip is outside the secret matrix (see "
         "module docstring policy)"
     ),
+    "core/events/composite_handler.py:CompositeAgentHandler._log_send_failure": (
+        "lines 51 and 61: the event or metric label ('event' or 'metric') and the "
+        "agent's own send exception (traceback on the ERROR, the buffer-full "
+        "message on the WARNING); guard_core interpolates no request value, and "
+        "what the agent's exception quotes is the agent's, tracked as its own row"
+    ),
+    "handlers/cloud_handler.py:CloudManager._refresh_from_store_or_providers": (
+        "line 468: a range refresh failure at startup or in the refresh loop: a "
+        "provider name from the fixed provider table and the downloader's or the "
+        "store's own exception text; no request is in scope"
+    ),
+    "_agent_init.py:initialize_agent_handler": (
+        "line 53: one fixed-text INFO, 'Guard Agent initialized successfully', at "
+        "adapter start; no value is interpolated and no request is in scope"
+    ),
+    "_agent_init.py:_report_agent_init_failure": (
+        "lines 67 and 68: an agent init failure at adapter start, before any "
+        "request. The ERROR carries the exception through _without_inputs: a "
+        "pydantic ValidationError (which quotes each rejected input, so the API "
+        "key or an endpoint URL with credentials) is reduced to field names and "
+        "messages without inputs, the install hint and the strict-mode errors "
+        "are fixed text, and any other exception is the operator's own loader "
+        "or handler failure. The WARNING is fixed text"
+    ),
     "_utils/agent_events.py:invoke_error_hook": (
         "line 24: logs only the stage name and the on_error hook's own "
         "raised exception text; the hook is caller-authored, not "
@@ -707,10 +731,6 @@ NON_REQUEST_PRODUCERS: dict[str, str] = {
         "line 44: forwards an already-built SecurityEvent object to each "
         "sub-handler (that event's own content is assessed at its origin "
         "producer); line 46's logger.exception on a sub-handler failure is "
-        "exception text only"
-    ),
-    "core/events/composite_handler.py:CompositeAgentHandler.send_metric": (
-        "line 58: logger.exception on a sub-handler send_metric failure - "
         "exception text only"
     ),
     "core/events/composite_handler.py:CompositeAgentHandler.start": (
@@ -1230,9 +1250,6 @@ NON_REQUEST_PRODUCERS: dict[str, str] = {
     "handlers/cloud_handler.py:CloudManager.is_cloud_ip": (
         "line 345: logs an invalid-IP ValueError for the ip argument - "
         "client_ip is outside the secret matrix"
-    ),
-    "handlers/cloud_handler.py:CloudManager.refresh_async": (
-        "line 270: provider IP-range refresh failure, infra only"
     ),
     "handlers/cloud_handler.py:CloudManager.schedule_refresh._run_refresh": (
         "line 172: background refresh-task failure, infra only"

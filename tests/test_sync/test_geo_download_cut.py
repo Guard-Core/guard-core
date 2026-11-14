@@ -10,6 +10,7 @@ import requests
 from urllib3.connectionpool import HTTPConnectionPool
 from urllib3.contrib import socks
 
+from guard_core.exceptions import GeoDatabaseLoadError
 from guard_core.models import SecurityConfig
 from guard_core.sync._utils.access_control import check_ip_country
 from guard_core.sync.handlers.ipinfo_handler import IPInfoManager
@@ -128,12 +129,13 @@ def test_a_silent_body_ends_each_attempt_at_the_idle_bound(
             whitelist_countries=["CN"],
         )
         started = time.monotonic()
-        denied = check_ip_country(CLIENT_IP, config, manager)
+        # fail_secure answers this error, one layer up; the lookup raises it
+        with pytest.raises(GeoDatabaseLoadError):
+            check_ip_country(CLIENT_IP, config, manager)
         elapsed = time.monotonic() - started
 
     assert server.attempts == 3
     assert 3 * READ_BOUND <= elapsed < 3 * READ_BOUND + MARGIN
-    assert denied is True
 
 
 def test_an_http_proxy_for_an_http_url_ends_at_the_total_bound_on_one_connection(

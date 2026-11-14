@@ -61,6 +61,7 @@ from guard_core.protocols.request_protocol import RequestState
 from guard_core.sync.core.checks import _strike_forget as _sync_strike_forget_module
 from guard_core.sync.handlers import ipban_handler as _sync_ipban_module
 from guard_core.sync.handlers import suspatterns_handler as _sync_suspatterns_module
+from guard_core.sync.protocols.request_protocol import SyncGuardRequest
 from tests import network_guard, thread_guard
 from tests.engine_redis_commands import unwatch_all_engine_commands
 
@@ -129,8 +130,10 @@ def _guard_core_logger_names() -> list[str]:
 def _engine_default_redis_url_follows_redis_url() -> None:
     # A SecurityConfig built without redis_url falls back to localhost:6379, the
     # host Redis, which the network guard refuses.
-    SecurityConfig.model_fields["redis_url"].default = REDIS_URL
-    SecurityConfig.model_rebuild(force=True)
+    # The WSGI form is a class of its own with its own copy of each field.
+    for config_class in (SecurityConfig, SecurityConfig[SyncGuardRequest]):
+        config_class.model_fields["redis_url"].default = REDIS_URL
+        config_class.model_rebuild(force=True)
 
 
 @pytest.fixture(autouse=True)

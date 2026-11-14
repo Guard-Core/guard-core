@@ -114,3 +114,35 @@ def test_strict_raises_and_still_fires_the_hook() -> None:
     with pytest.raises(RuntimeError, match="boom"):
         initialize_agent_handler(config, logger, _raises(RuntimeError("boom")), INSTALL)
     assert stages == ["agent_init"]
+
+
+def test_a_rejected_endpoint_is_logged_without_its_credentials(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    config = SecurityConfig(
+        enable_agent=True,
+        agent_api_key="k" * 24,
+        agent_project_id="p",
+        agent_endpoint="ftp://deploy:s3cretpw@agent.example.test/x",
+    )
+    logger = logging.getLogger(LOGGER_NAME)
+    with caplog.at_level(logging.WARNING, logger=LOGGER_NAME):
+        result = initialize_agent_handler(config, logger, _loads(_Handler), INSTALL)
+    assert result == (None, True)
+    assert "s3cretpw" not in caplog.text
+    assert "deploy" not in caplog.text
+    assert "endpoint: Value error, Endpoint URL must use http or https" in caplog.text
+
+
+def test_a_rejected_api_key_is_logged_without_its_value(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    config = SecurityConfig.model_construct(
+        enable_agent=True, agent_api_key="shortkey", agent_project_id="p"
+    )
+    logger = logging.getLogger(LOGGER_NAME)
+    with caplog.at_level(logging.WARNING, logger=LOGGER_NAME):
+        result = initialize_agent_handler(config, logger, _loads(_Handler), INSTALL)
+    assert result == (None, True)
+    assert "shortkey" not in caplog.text
+    assert "api_key: String should have at least 10 characters" in caplog.text

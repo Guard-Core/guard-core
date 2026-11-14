@@ -10,7 +10,7 @@ from guard_core.models import SecurityConfig
 AGENT: dict[str, Any] = {
     "enable_redis": False,
     "enable_agent": True,
-    "agent_api_key": "key",
+    "agent_api_key": "k" * 24,
 }
 
 
