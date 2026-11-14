@@ -76,9 +76,9 @@ SUITE_DOCS = {
         "security_headers_config, cors_response_wildcard, redis_prefix_split, "
         "unenforced_ban, route_unknown_to_decorator, redis_url_none, cors_override, "
         "cors_header_value, dynamic_rules_agent, forwarded_header, "
-        "body_reader_fallback, throttle_without_middleware) and gives that "
-        "seam's stubs; a port wires the same stubs around its own reporter. The "
-        "reference "
+        "body_reader_fallback, throttle_without_middleware, unwired_adapter) and "
+        "gives that seam's stubs; a port wires the same stubs around its own "
+        "reporter. The reference "
         "reports a default redis_prefix once per process; a runner resets that "
         "memory per case."
     ),

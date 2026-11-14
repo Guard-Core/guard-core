@@ -824,6 +824,12 @@ _BAN_CONFIG: JsonObject = {
 }
 
 
+_UNWIRED_MESSAGE = (
+    "The application settings have no SecurityMiddleware under "
+    '"security_middleware", so this guarded handler would serve unguarded.'
+)
+
+
 def runtime_cases() -> list[MisconfigurationCaseInput]:
     return [
         _runtime_case(
@@ -1461,6 +1467,20 @@ def _wiring_cases() -> list[MisconfigurationCaseInput]:
             ["behavior_rules.throttle_needs_middleware"],
             "throttle_without_middleware",
             repeat=2,
+        ),
+        _runtime_case(
+            "unwired_adapter_is_reported_or_refused_by_the_flag",
+            ["adapter.middleware_unwired"],
+            "unwired_adapter",
+            config=dict(QUIET),
+            message=_UNWIRED_MESSAGE,
+        ),
+        _runtime_case(
+            "unwired_adapter_without_any_config_is_refused",
+            [],
+            "unwired_adapter",
+            config=None,
+            message=_UNWIRED_MESSAGE,
         ),
     ]
 
