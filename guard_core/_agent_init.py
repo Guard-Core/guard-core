@@ -2,6 +2,7 @@ import logging
 from collections.abc import Callable
 from typing import TYPE_CHECKING, TypeVar
 
+from guard_core._security_config_field_validators import _without_inputs
 from guard_core._security_config_fields import RequestT
 from guard_core._utils.agent_events import invoke_error_hook
 from guard_core.exceptions import AgentPackageNotInstalledError
@@ -47,7 +48,10 @@ def initialize_agent_handler(
         )
     except Exception as exc:
         _report_agent_init_failure(
-            config, logger, exc, f"Failed to initialize Guard Agent: {exc}"
+            config,
+            logger,
+            exc,
+            f"Failed to initialize Guard Agent: {_without_inputs(exc)}",
         )
     else:
         logger.info("Guard Agent initialized successfully")
