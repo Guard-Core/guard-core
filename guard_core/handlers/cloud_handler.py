@@ -158,6 +158,8 @@ class CloudManager:
     logger: logging.Logger
     last_updated: dict[str, datetime | None]
     _store: CloudIpStoreProtocol | None
+    _redis_store_is_the_engines: bool = False
+    _store_before_first_app: "tuple[CloudIpStoreProtocol | None, bool] | None" = None
     _refresh_task: asyncio.Task[None] | None
     _refresh_in_flight: bool
     _refresh_lock: asyncio.Lock
@@ -196,6 +198,8 @@ class CloudManager:
         instance.agent_handler = None
         instance.logger = logging.getLogger("guard_core.handlers.cloud")
         instance._store = InMemoryCloudIpStore()
+        instance._redis_store_is_the_engines = False
+        instance._store_before_first_app = None
         instance._refresh_task = None
         instance._refresh_in_flight = False
         instance._refresh_lock = asyncio.Lock()
@@ -268,6 +272,33 @@ class CloudManager:
 
     def set_store(self, store: CloudIpStoreProtocol) -> None:
         self._store = store
+        self._redis_store_is_the_engines = False
+
+    def remember_state_before_the_first_app(self) -> None:
+        self._store_before_first_app = (
+            self._store,
+            self._redis_store_is_the_engines,
+        )
+
+    def forget_state_of_the_gone_app(self) -> None:
+        """The store a gone app left on a default manager: the engine's Redis store
+        holds that app's Redis handler, and a custom store was that app's choice."""
+        before = self._store_before_first_app
+        if before is not None:
+            self._store, self._redis_store_is_the_engines = before
+
+    def _store_of_the_app_in_force(
+        self, store: CloudIpStoreProtocol
+    ) -> CloudIpStoreProtocol:
+        """The engine's Redis store is rebuilt over the handler of the app in force,
+        so an app sharing this manager never reads or writes through the handler of
+        another app, which may be closed."""
+        handler = self.redis_handler
+        if self._redis_store_is_the_engines and handler is not None:
+            from guard_core.handlers.cloud_ip_stores import RedisCloudIpStore
+
+            return RedisCloudIpStore(handler)
+        return store
 
     async def schedule_refresh(
         self,
@@ -365,6 +396,7 @@ class CloudManager:
             from guard_core.handlers.cloud_ip_stores import RedisCloudIpStore
 
             self._store = RedisCloudIpStore(redis_handler)
+            self._redis_store_is_the_engines = True
         await self.refresh_async(providers, ttl=ttl)
 
     async def initialize_agent(self, agent_handler: AgentHandlerProtocol) -> None:
@@ -439,21 +471,20 @@ class CloudManager:
             await self._refresh_providers_via_redis_handler(providers, ttl=ttl)
             return
 
+        store = self._store_of_the_app_in_force(self._store)
         for provider in _bare_provider_names(providers):
             try:
-                if self._adopt_cached_ranges(provider, await self._store.get(provider)):
+                if self._adopt_cached_ranges(provider, await store.get(provider)):
                     continue
 
                 downloaded = self._ranges_downloaded_within(provider, ttl)
                 if downloaded is not None:
-                    await self._store.set(
-                        provider, _encode_cached(*downloaded), ttl=ttl
-                    )
+                    await store.set(provider, _encode_cached(*downloaded), ttl=ttl)
                     continue
 
                 ranges, regions = await _fetch_provider_ranges(provider)
                 if ranges:
-                    await self._store.set(
+                    await store.set(
                         provider,
                         _encode_cached(ranges, regions),
                         ttl=ttl,
