@@ -160,6 +160,7 @@ async def test_a_store_that_never_answers_holds_no_request_past_the_bound(
     assert store.gets == 1
     assert manager.store_switched is True
     store.release.set()
+    await asyncio.sleep(0.05)
     assert await _status(pipeline) == 403
 
 
@@ -195,3 +196,71 @@ async def test_a_store_without_a_snapshot_keeps_the_old_ranges_serving() -> None
 
         assert await _status(pipeline) == 403
         assert await _status(pipeline) == 403
+
+
+class FailsForTheFirstProviderStore(OfflineCloudIpStore):
+    def __init__(self) -> None:
+        super().__init__(BLOCKING)
+        self.read: list[str] = []
+
+    async def get(self, provider: str) -> set[str] | None:
+        self.read.append(provider)
+        if len(self.read) == 1:
+            raise ConnectionError("first key unreachable")
+        return await super().get(provider)
+
+
+async def test_a_switch_to_a_healthy_store_is_adopted_while_a_hung_read_hangs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = _config()
+    pipeline = await _running_app(config)
+    assert await _status(pipeline) is None
+    monkeypatch.setattr(_manager(config), "_SWITCH_READ_BOUND_SECONDS", 0.3)
+    hung = NeverAnswersStore()
+    config.cloud_ip_store = hung
+    assert await _status(pipeline) is None
+
+    config.cloud_ip_store = OfflineCloudIpStore(BLOCKING)
+
+    started = asyncio.get_running_loop().time()
+    assert await _status(pipeline) == 403
+    assert asyncio.get_running_loop().time() - started < 0.25
+    hung.release.set()
+
+
+async def test_requests_after_the_bound_of_a_hung_read_do_not_wait_or_start_reads(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = _config()
+    pipeline = await _running_app(config)
+    assert await _status(pipeline) is None
+    monkeypatch.setattr(_manager(config), "_SWITCH_READ_BOUND_SECONDS", 0.2)
+    store = NeverAnswersStore()
+    config.cloud_ip_store = store
+    assert await _status(pipeline) is None
+    await asyncio.sleep(0.1)
+
+    slowest = 0.0
+    for _ in range(20):
+        started = asyncio.get_running_loop().time()
+        assert await _status(pipeline) is None
+        slowest = max(slowest, asyncio.get_running_loop().time() - started)
+
+    assert slowest < 0.1
+    assert store.gets == 1
+    store.release.set()
+
+
+async def test_a_provider_that_fails_first_never_starves_the_one_after_it() -> None:
+    manager = CloudManager._fresh()
+    store = FailsForTheFirstProviderStore()
+    manager._store = store
+
+    with pytest.raises(ConnectionError):
+        await manager._refresh_from_store_or_providers(
+            ["AWS", "GCP"], 0, read_only=True
+        )
+
+    assert sorted(store.read) == ["AWS", "GCP"]
+    assert manager.ip_ranges[store.read[1]]

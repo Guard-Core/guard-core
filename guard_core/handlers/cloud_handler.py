@@ -173,10 +173,11 @@ class CloudManager:
     _EMPTY_RANGES_WARNING_COOLDOWN = 300.0
     _FIRST_FETCH_GRACE_SECONDS = 30.0
     store_switched: bool = False
-    _switch_read: "asyncio.Task[None] | None" = None
-    # One snapshot read is one get per blocked provider (six at most), so a
-    # healthy store answers well inside this; a store that never answers must not
-    # hold a request longer than a slow upstream would, so it is bounded here.
+    _switch_read: "tuple[asyncio.Task[None], object, float] | None" = None
+    # How long, counted from the start of the read of a switched store, requests
+    # wait for it. One read is one get per blocked provider (six at most), so a
+    # healthy store answers well inside this; once a read is older than this,
+    # requests no longer wait and are judged on the ranges the app serves.
     _SWITCH_READ_BOUND_SECONDS = 5.0
     _range_failures: int = 0
     _range_retry_at: float | None = None
@@ -320,16 +321,20 @@ class CloudManager:
         read = self._switch_read
         if (
             read is None
-            or read.done()
-            or read.get_loop() is not asyncio.get_running_loop()
+            or read[0].done()
+            or read[0].get_loop() is not asyncio.get_running_loop()
+            or read[1] is not self._store
         ):
-            read = self._switch_read = asyncio.create_task(
-                self._read_the_switched_store(providers)
+            read = self._switch_read = (
+                asyncio.create_task(self._read_the_switched_store(providers)),
+                self._store,
+                time.monotonic(),
             )
+        left = self._SWITCH_READ_BOUND_SECONDS - (time.monotonic() - read[2])
+        if left <= 0:
+            return
         try:
-            await asyncio.wait_for(
-                asyncio.shield(read), timeout=self._SWITCH_READ_BOUND_SECONDS
-            )
+            await asyncio.wait_for(asyncio.shield(read[0]), timeout=left)
         except asyncio.TimeoutError:
             return
 
@@ -542,12 +547,14 @@ class CloudManager:
             await self._refresh_providers_via_redis_handler(providers, ttl=ttl)
             return
 
+        if read_only:
+            await self._read_the_snapshot(self._store, providers)
+            return
+
         store = self._store_of_the_app_in_force(self._store)
         for provider in _bare_provider_names(providers):
             try:
                 if self._adopt_cached_ranges(provider, await store.get(provider)):
-                    continue
-                if read_only:
                     continue
 
                 downloaded = self._ranges_downloaded_within(provider, ttl)
@@ -572,8 +579,29 @@ class CloudManager:
                 self.logger.error(f"Failed to refresh {provider} IP ranges: {str(e)}")
                 if provider not in self.ip_ranges:
                     self.ip_ranges[provider] = set()
-                if read_only:
-                    raise
+
+    async def _read_the_snapshot(
+        self, read_of: CloudIpStoreProtocol, providers: Collection[str]
+    ) -> None:
+        """Adopt what the store holds for every provider, whatever one of them
+        does, then raise the first failure; the result of a read of a store that
+        has been replaced meanwhile is dropped."""
+        store = self._store_of_the_app_in_force(read_of)
+        failure: Exception | None = None
+        for provider in _bare_provider_names(providers):
+            try:
+                cached = await store.get(provider)
+                if self._store is not read_of:
+                    return
+                self._adopt_cached_ranges(provider, cached)
+            except Exception as e:
+                self._reraise_missing_downloader(e)
+                self.logger.error(f"Failed to refresh {provider} IP ranges: {str(e)}")
+                if provider not in self.ip_ranges:
+                    self.ip_ranges[provider] = set()
+                failure = failure or e
+        if failure is not None:
+            raise failure
 
     async def _refresh_providers_via_redis_handler(
         self, providers: Collection[str], ttl: int = 3600
