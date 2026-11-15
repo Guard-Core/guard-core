@@ -511,10 +511,13 @@ NON_REQUEST_PRODUCERS: dict[str, str] = {
         "provider name from the fixed provider table and the downloader's or the "
         "store's own exception text; no request is in scope"
     ),
-    "handlers/cloud_handler.py:CloudManager._read_the_snapshot": (
-        "line 599: the read of a switched store failed for one provider: a "
-        "provider name from the fixed provider table and the store's own "
-        "exception text; no request is in scope"
+    "handlers/cloud_handler.py:CloudManager._note_switched_read_failure": (
+        "line 373: the read of a switched store failed, once per outage: the "
+        "store's own exception text; no request is in scope"
+    ),
+    "handlers/cloud_handler.py:CloudManager._note_switched_read_recovered": (
+        "line 382: one fixed INFO with the number of failed attempts; no value "
+        "from a request is interpolated"
     ),
     "_agent_init.py:initialize_agent_handler": (
         "line 53: one fixed-text INFO, 'Guard Agent initialized successfully', at "

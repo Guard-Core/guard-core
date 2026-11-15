@@ -173,7 +173,12 @@ class CloudManager:
     _EMPTY_RANGES_WARNING_COOLDOWN = 300.0
     _FIRST_FETCH_GRACE_SECONDS = 30.0
     store_switched: bool = False
-    _switch_read: "tuple[asyncio.Task[None], object, float] | None" = None
+    _switch_reads: dict[
+        asyncio.AbstractEventLoop, tuple[asyncio.Task[None], object, float]
+    ]
+    _switch_failures: int = 0
+    _switch_retry_at: float = 0.0
+    _switch_retry_store: object = None
     # How long, counted from the start of the read of a switched store, requests
     # wait for it. One read is one get per blocked provider (six at most), so a
     # healthy store answers well inside this; once a read is older than this,
@@ -220,6 +225,7 @@ class CloudManager:
         instance._range_indexes = {}
         instance._range_donor = None
         instance.store_switched = False
+        instance._switch_reads = {}
         return instance
 
     @classmethod
@@ -318,14 +324,14 @@ class CloudManager:
         app already serves, or on fail_secure when it has none, and the next
         request retries. The fetch, when the snapshot is missing, stays with the
         regular refresh."""
-        read = self._switch_read
-        if (
-            read is None
-            or read[0].done()
-            or read[0].get_loop() is not asyncio.get_running_loop()
-            or read[1] is not self._store
-        ):
-            read = self._switch_read = (
+        if self._switched_store_read_is_backing_off():
+            return
+        loop = asyncio.get_running_loop()
+        for closed in [known for known in self._switch_reads if known.is_closed()]:
+            del self._switch_reads[closed]
+        read = self._switch_reads.get(loop)
+        if read is None or read[0].done() or read[1] is not self._store:
+            read = self._switch_reads[loop] = (
                 asyncio.create_task(self._read_the_switched_store(providers)),
                 self._store,
                 time.monotonic(),
@@ -338,6 +344,12 @@ class CloudManager:
         except asyncio.TimeoutError:
             return
 
+    def _switched_store_read_is_backing_off(self) -> bool:
+        return (
+            self._switch_retry_store is self._store
+            and time.monotonic() < self._switch_retry_at
+        )
+
     async def _read_the_switched_store(self, providers: Collection[str]) -> None:
         store = self._store
         try:
@@ -345,10 +357,34 @@ class CloudManager:
                 await self._refresh_from_store_or_providers(
                     providers, 0, read_only=True
                 )
-        except Exception:
+        except Exception as e:
+            self._note_switched_read_failure(store, e)
             return
         if self._store is store:
             self.store_switched = False
+            self._note_switched_read_recovered()
+
+    def _note_switched_read_failure(self, store: object, error: Exception) -> None:
+        """A failed read of a switched store is retried on the cadence of a failed
+        range fetch; the outage is logged once, and the recovery once."""
+        if self._switch_retry_store is not store:
+            self._switch_failures = 0
+        if not self._switch_failures:
+            self.logger.error(f"Failed to read the switched cloud IP store: {error}")
+        self._switch_failures += 1
+        self._switch_retry_store = store
+        self._switch_retry_at = time.monotonic() + retry_delay_seconds(
+            self._switch_failures
+        )
+
+    def _note_switched_read_recovered(self) -> None:
+        if self._switch_failures:
+            self.logger.info(
+                "The switched cloud IP store was read again after "
+                f"{self._switch_failures} failed attempts"
+            )
+        self._switch_failures = 0
+        self._switch_retry_at = 0.0
 
     def remember_state_before_the_first_app(self) -> None:
         self._store_before_first_app = (
@@ -596,7 +632,6 @@ class CloudManager:
                 self._adopt_cached_ranges(provider, cached)
             except Exception as e:
                 self._reraise_missing_downloader(e)
-                self.logger.error(f"Failed to refresh {provider} IP ranges: {str(e)}")
                 if provider not in self.ip_ranges:
                     self.ip_ranges[provider] = set()
                 failure = failure or e

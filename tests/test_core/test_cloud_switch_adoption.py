@@ -1,4 +1,6 @@
 import asyncio
+import logging
+import time
 from collections.abc import Iterator
 
 import pytest
@@ -135,6 +137,9 @@ async def test_a_read_that_raises_leaves_the_flag_set_and_the_next_request_block
 
     assert await _status(pipeline) is None
     assert _manager(config).store_switched is True
+    assert await _status(pipeline) is None
+    assert store.gets == 1
+    _manager(config)._switch_retry_at = time.monotonic() - 1
     assert await _status(pipeline) == 403
     assert store.gets == 2
     assert _manager(config).store_switched is False
@@ -264,3 +269,80 @@ async def test_a_provider_that_fails_first_never_starves_the_one_after_it() -> N
 
     assert sorted(store.read) == ["AWS", "GCP"]
     assert manager.ip_ranges[store.read[1]]
+
+
+class RaisesUntilToldStore(OfflineCloudIpStore):
+    def __init__(self) -> None:
+        super().__init__(BLOCKING)
+        self.gets = 0
+        self.healthy = False
+
+    async def get(self, provider: str) -> set[str] | None:
+        self.gets += 1
+        if not self.healthy:
+            raise ConnectionError("store unreachable")
+        return await super().get(provider)
+
+
+class HangsForeverStore(OfflineCloudIpStore):
+    def __init__(self) -> None:
+        super().__init__(BLOCKING)
+        self.gets = 0
+
+    async def get(self, provider: str) -> set[str] | None:
+        self.gets += 1
+        await asyncio.sleep(3600)
+        return None
+
+
+async def test_a_switched_store_that_keeps_failing_is_read_once_per_retry_window(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    config = _config()
+    pipeline = await _running_app(config)
+    assert await _status(pipeline) is None
+    manager = _manager(config)
+    store = RaisesUntilToldStore()
+    config.cloud_ip_store = store
+
+    with caplog.at_level(logging.INFO, logger=manager.logger.name):
+        for _ in range(100):
+            assert await _status(pipeline) is None
+        assert store.gets == 1
+        errors = [r for r in caplog.records if r.levelno == logging.ERROR]
+        assert len(errors) == 1
+
+        manager._switch_retry_at = time.monotonic() - 1
+        assert await _status(pipeline) is None
+        assert store.gets == 2
+        assert len([r for r in caplog.records if r.levelno == logging.ERROR]) == 1
+
+        store.healthy = True
+        manager._switch_retry_at = time.monotonic() - 1
+        assert await _status(pipeline) == 403
+        assert manager.store_switched is False
+        recovered = [r for r in caplog.records if r.levelno == logging.INFO]
+        assert [r for r in recovered if "read again" in r.getMessage()] != []
+        assert len([r for r in recovered if "read again" in r.getMessage()]) == 1
+
+
+def test_two_event_loops_sharing_a_manager_start_one_read_each() -> None:
+    manager = CloudManager._fresh()
+    store = HangsForeverStore()
+    manager._store = store
+    manager.store_switched = True
+    manager._SWITCH_READ_BOUND_SECONDS = 0.05
+    loops = [asyncio.new_event_loop(), asyncio.new_event_loop()]
+    try:
+        for _ in range(3):
+            for loop in loops:
+                loop.run_until_complete(manager.adopt_the_switched_store(["AWS"]))
+        assert store.gets == 2
+        assert len(manager._switch_reads) == 2
+    finally:
+        for loop in loops:
+            pending = asyncio.all_tasks(loop)
+            for task in pending:
+                task.cancel()
+            loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
+            loop.close()

@@ -1,3 +1,4 @@
+import logging
 import threading
 import time
 from collections.abc import Iterator
@@ -137,6 +138,9 @@ def test_a_read_that_raises_leaves_the_flag_set_and_the_next_request_blocks() ->
 
     assert _status(pipeline) is None
     assert _manager(config).store_switched is True
+    assert _status(pipeline) is None
+    assert store.gets == 1
+    _manager(config)._switch_retry_at = time.monotonic() - 1
     assert _status(pipeline) == 403
     assert store.gets == 2
     assert _manager(config).store_switched is False
@@ -248,3 +252,47 @@ def test_a_provider_that_fails_first_never_starves_the_one_after_it() -> None:
 
     assert sorted(store.read) == ["AWS", "GCP"]
     assert manager.ip_ranges[store.read[1]]
+
+
+class RaisesUntilToldStore(OfflineCloudIpStore):
+    def __init__(self) -> None:
+        super().__init__(BLOCKING)
+        self.gets = 0
+        self.healthy = False
+
+    def get(self, provider: str) -> set[str] | None:
+        self.gets += 1
+        if not self.healthy:
+            raise ConnectionError("store unreachable")
+        return super().get(provider)
+
+
+def test_a_switched_store_that_keeps_failing_is_read_once_per_retry_window(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    config = _config()
+    pipeline = _running_app(config)
+    assert _status(pipeline) is None
+    manager = _manager(config)
+    store = RaisesUntilToldStore()
+    config.cloud_ip_store = store
+
+    with caplog.at_level(logging.INFO, logger=manager.logger.name):
+        for _ in range(100):
+            assert _status(pipeline) is None
+        assert store.gets == 1
+        errors = [r for r in caplog.records if r.levelno == logging.ERROR]
+        assert len(errors) == 1
+
+        manager._switch_retry_at = time.monotonic() - 1
+        assert _status(pipeline) is None
+        assert store.gets == 2
+        assert len([r for r in caplog.records if r.levelno == logging.ERROR]) == 1
+
+        store.healthy = True
+        manager._switch_retry_at = time.monotonic() - 1
+        assert _status(pipeline) == 403
+        assert manager.store_switched is False
+        recovered = [r for r in caplog.records if r.levelno == logging.INFO]
+        assert [r for r in recovered if "read again" in r.getMessage()] != []
+        assert len([r for r in recovered if "read again" in r.getMessage()]) == 1

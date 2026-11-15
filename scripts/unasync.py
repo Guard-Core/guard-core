@@ -527,14 +527,16 @@ _ASYNC_SWITCH_ADOPT_SRC = (
     "        request retries. The fetch, when the snapshot is "
     "missing, stays with the\n"
     '        regular refresh."""\n'
-    "        read = self._switch_read\n"
-    "        if (\n"
-    "            read is None\n"
-    "            or read[0].done()\n"
-    "            or read[0].get_loop() is not asyncio.get_running_loop()\n"
-    "            or read[1] is not self._store\n"
-    "        ):\n"
-    "            read = self._switch_read = (\n"
+    "        if self._switched_store_read_is_backing_off():\n"
+    "            return\n"
+    "        loop = asyncio.get_running_loop()\n"
+    "        for closed in [known for known in "
+    "self._switch_reads if known.is_closed()]:\n"
+    "            del self._switch_reads[closed]\n"
+    "        read = self._switch_reads.get(loop)\n"
+    "        if read is None or read[0].done() or read[1] is not "
+    "self._store:\n"
+    "            read = self._switch_reads[loop] = (\n"
     "                "
     "asyncio.create_task(self._read_the_switched_store(providers)),\n"
     "                self._store,\n"
@@ -550,6 +552,12 @@ _ASYNC_SWITCH_ADOPT_SRC = (
     "        except asyncio.TimeoutError:\n"
     "            return\n"
     "\n"
+    "    def _switched_store_read_is_backing_off(self) -> bool:\n"
+    "        return (\n"
+    "            self._switch_retry_store is self._store\n"
+    "            and time.monotonic() < self._switch_retry_at\n"
+    "        )\n"
+    "\n"
     "    async def _read_the_switched_store(self, providers: "
     "Collection[str]) -> None:\n"
     "        store = self._store\n"
@@ -558,10 +566,39 @@ _ASYNC_SWITCH_ADOPT_SRC = (
     "                await self._refresh_from_store_or_providers(\n"
     "                    providers, 0, read_only=True\n"
     "                )\n"
-    "        except Exception:\n"
+    "        except Exception as e:\n"
+    "            self._note_switched_read_failure(store, e)\n"
     "            return\n"
     "        if self._store is store:\n"
     "            self.store_switched = False\n"
+    "            self._note_switched_read_recovered()\n"
+    "\n"
+    "    def _note_switched_read_failure(self, store: object, "
+    "error: Exception) -> None:\n"
+    '        """A failed read of a switched store is retried on '
+    "the cadence of a failed\n"
+    "        range fetch; the outage is logged once, and the "
+    'recovery once."""\n'
+    "        if self._switch_retry_store is not store:\n"
+    "            self._switch_failures = 0\n"
+    "        if not self._switch_failures:\n"
+    '            self.logger.error(f"Failed to read the switched '
+    'cloud IP store: {error}")\n'
+    "        self._switch_failures += 1\n"
+    "        self._switch_retry_store = store\n"
+    "        self._switch_retry_at = time.monotonic() + "
+    "retry_delay_seconds(\n"
+    "            self._switch_failures\n"
+    "        )\n"
+    "\n"
+    "    def _note_switched_read_recovered(self) -> None:\n"
+    "        if self._switch_failures:\n"
+    "            self.logger.info(\n"
+    '                "The switched cloud IP store was read again after "\n'
+    '                f"{self._switch_failures} failed attempts"\n'
+    "            )\n"
+    "        self._switch_failures = 0\n"
+    "        self._switch_retry_at = 0.0\n"
     "\n"
 )
 
@@ -574,8 +611,9 @@ _SYNC_SWITCH_ADOPT_REPLACEMENT = (
     "had loaded. One read\n"
     "        runs in its own thread that every concurrent "
     "request waits on through an\n"
-    "        Event, so none of them is judged on the old ranges while it is in\n"
-    "        flight. The flag is cleared only by a\n"
+    "        Event, so none of them is judged on the old ranges "
+    "while it is in flight.\n"
+    "        The flag is cleared only by a\n"
     "        read that succeeded. Past the bound a request is "
     "judged on the ranges the\n"
     "        app already serves, or on fail_secure when it has "
@@ -584,6 +622,8 @@ _SYNC_SWITCH_ADOPT_REPLACEMENT = (
     "missing, stays with the\n"
     '        regular refresh."""\n'
     "\n"
+    "        if self._switched_store_read_is_backing_off():\n"
+    "            return\n"
     "        with self._switch_lock:\n"
     "            read = self._switch_read\n"
     "            if read is None or read[0].is_set() or read[1] "
@@ -601,6 +641,12 @@ _SYNC_SWITCH_ADOPT_REPLACEMENT = (
     "        if left > 0:\n"
     "            read[0].wait(timeout=left)\n"
     "\n"
+    "    def _switched_store_read_is_backing_off(self) -> bool:\n"
+    "        return (\n"
+    "            self._switch_retry_store is self._store\n"
+    "            and time.monotonic() < self._switch_retry_at\n"
+    "        )\n"
+    "\n"
     "    def _read_the_switched_store(\n"
     "        self, providers: Collection[str], finished: threading.Event\n"
     "    ) -> None:\n"
@@ -611,16 +657,49 @@ _SYNC_SWITCH_ADOPT_REPLACEMENT = (
     "self._refresh_from_store_or_providers(providers, 0, read_only=True)\n"
     "            if self._store is store:\n"
     "                self.store_switched = False\n"
-    "        except Exception:\n"
-    "            return\n"
+    "                self._note_switched_read_recovered()\n"
+    "        except Exception as e:\n"
+    "            self._note_switched_read_failure(store, e)\n"
     "        finally:\n"
     "            finished.set()\n"
+    "\n"
+    "    def _note_switched_read_failure(self, store: object, "
+    "error: Exception) -> None:\n"
+    '        """A failed read of a switched store is retried on '
+    "the cadence of a failed\n"
+    "        range fetch; the outage is logged once, and the "
+    'recovery once."""\n'
+    "        if self._switch_retry_store is not store:\n"
+    "            self._switch_failures = 0\n"
+    "        if not self._switch_failures:\n"
+    '            self.logger.error(f"Failed to read the switched '
+    'cloud IP store: {error}")\n'
+    "        self._switch_failures += 1\n"
+    "        self._switch_retry_store = store\n"
+    "        self._switch_retry_at = time.monotonic() + "
+    "retry_delay_seconds(\n"
+    "            self._switch_failures\n"
+    "        )\n"
+    "\n"
+    "    def _note_switched_read_recovered(self) -> None:\n"
+    "        if self._switch_failures:\n"
+    "            self.logger.info(\n"
+    '                "The switched cloud IP store was read again after "\n'
+    '                f"{self._switch_failures} failed attempts"\n'
+    "            )\n"
+    "        self._switch_failures = 0\n"
+    "        self._switch_retry_at = 0.0\n"
     "\n"
 )
 
 _ASYNC_SWITCH_ATTR_SRC = (
-    '    _switch_read: "tuple[asyncio.Task[None], object, float] '
-    '| None" = None\n'
+    "    _switch_reads: dict[\n"
+    "        asyncio.AbstractEventLoop, "
+    "tuple[asyncio.Task[None], object, float]\n"
+    "    ]\n"
+    "    _switch_failures: int = 0\n"
+    "    _switch_retry_at: float = 0.0\n"
+    "    _switch_retry_store: object = None\n"
     "    # How long, counted from the start of the read of a "
     "switched store, requests\n"
     "    # wait for it. One read is one get per blocked provider "
@@ -634,6 +713,10 @@ _ASYNC_SWITCH_ATTR_SRC = (
 
 _SYNC_SWITCH_ATTR_REPLACEMENT = (
     "    _switch_read: tuple[threading.Event, object, float] | None = None\n"
+    "    _switch_lock = threading.Lock()\n"
+    "    _switch_failures: int = 0\n"
+    "    _switch_retry_at: float = 0.0\n"
+    "    _switch_retry_store: object = None\n"
     "    # How long, counted from the start of the read of a "
     "switched store, requests\n"
     "    # wait for it. One read is one get per blocked provider "
@@ -643,8 +726,13 @@ _SYNC_SWITCH_ATTR_REPLACEMENT = (
     "    # requests no longer wait and are judged on the ranges "
     "the app serves.\n"
     "    _SWITCH_READ_BOUND_SECONDS = 5.0\n"
-    "    _switch_lock = threading.Lock()\n"
 )
+
+_ASYNC_SWITCH_FRESH_SRC = (
+    "        instance.store_switched = False\n        instance._switch_reads = {}\n"
+)
+
+_SYNC_SWITCH_FRESH_REPLACEMENT = "        instance.store_switched = False\n"
 
 _ASYNC_PAUSE_SRC = "async def _pause() -> None:\n    await asyncio.sleep(0.01)\n"
 
@@ -876,6 +964,7 @@ SUBS: list[tuple[str, str]] = [
     (re.escape(_ASYNC_PAUSE_SRC), _SYNC_PAUSE_REPLACEMENT),
     (re.escape(_ASYNC_SWITCH_ADOPT_SRC), _SYNC_SWITCH_ADOPT_REPLACEMENT),
     (re.escape(_ASYNC_SWITCH_ATTR_SRC), _SYNC_SWITCH_ATTR_REPLACEMENT),
+    (re.escape(_ASYNC_SWITCH_FRESH_SRC), _SYNC_SWITCH_FRESH_REPLACEMENT),
     (re.escape(_ASYNC_TWO_REQUESTS_SRC), _SYNC_TWO_REQUESTS_REPLACEMENT),
     (r"await asyncio\.shield\((.+)\)$", r"\1.join()"),
     (re.escape(_ASYNC_YIELD_SRC), _SYNC_YIELD_REPLACEMENT),

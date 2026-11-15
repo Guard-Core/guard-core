@@ -175,12 +175,15 @@ class CloudManager:
     _FIRST_FETCH_GRACE_SECONDS = 30.0
     store_switched: bool = False
     _switch_read: tuple[threading.Event, object, float] | None = None
+    _switch_lock = threading.Lock()
+    _switch_failures: int = 0
+    _switch_retry_at: float = 0.0
+    _switch_retry_store: object = None
     # How long, counted from the start of the read of a switched store, requests
     # wait for it. One read is one get per blocked provider (six at most), so a
     # healthy store answers well inside this; once a read is older than this,
     # requests no longer wait and are judged on the ranges the app serves.
     _SWITCH_READ_BOUND_SECONDS = 5.0
-    _switch_lock = threading.Lock()
     _range_failures: int = 0
     _range_retry_at: float | None = None
     _CORRUPT_CACHE_WARNING_WINDOW = 60
@@ -314,13 +317,15 @@ class CloudManager:
         """Read the snapshot of a store assigned while the app runs, for the
         requests that need ranges, whatever the old store had loaded. One read
         runs in its own thread that every concurrent request waits on through an
-        Event, so none of them is judged on the old ranges while it is in
-        flight. The flag is cleared only by a
+        Event, so none of them is judged on the old ranges while it is in flight.
+        The flag is cleared only by a
         read that succeeded. Past the bound a request is judged on the ranges the
         app already serves, or on fail_secure when it has none, and the next
         request retries. The fetch, when the snapshot is missing, stays with the
         regular refresh."""
 
+        if self._switched_store_read_is_backing_off():
+            return
         with self._switch_lock:
             read = self._switch_read
             if read is None or read[0].is_set() or read[1] is not self._store:
@@ -335,6 +340,12 @@ class CloudManager:
         if left > 0:
             read[0].wait(timeout=left)
 
+    def _switched_store_read_is_backing_off(self) -> bool:
+        return (
+            self._switch_retry_store is self._store
+            and time.monotonic() < self._switch_retry_at
+        )
+
     def _read_the_switched_store(
         self, providers: Collection[str], finished: threading.Event
     ) -> None:
@@ -344,10 +355,33 @@ class CloudManager:
                 self._refresh_from_store_or_providers(providers, 0, read_only=True)
             if self._store is store:
                 self.store_switched = False
-        except Exception:
-            return
+                self._note_switched_read_recovered()
+        except Exception as e:
+            self._note_switched_read_failure(store, e)
         finally:
             finished.set()
+
+    def _note_switched_read_failure(self, store: object, error: Exception) -> None:
+        """A failed read of a switched store is retried on the cadence of a failed
+        range fetch; the outage is logged once, and the recovery once."""
+        if self._switch_retry_store is not store:
+            self._switch_failures = 0
+        if not self._switch_failures:
+            self.logger.error(f"Failed to read the switched cloud IP store: {error}")
+        self._switch_failures += 1
+        self._switch_retry_store = store
+        self._switch_retry_at = time.monotonic() + retry_delay_seconds(
+            self._switch_failures
+        )
+
+    def _note_switched_read_recovered(self) -> None:
+        if self._switch_failures:
+            self.logger.info(
+                "The switched cloud IP store was read again after "
+                f"{self._switch_failures} failed attempts"
+            )
+        self._switch_failures = 0
+        self._switch_retry_at = 0.0
 
     def remember_state_before_the_first_app(self) -> None:
         self._store_before_first_app = (
@@ -595,7 +629,6 @@ class CloudManager:
                 self._adopt_cached_ranges(provider, cached)
             except Exception as e:
                 self._reraise_missing_downloader(e)
-                self.logger.error(f"Failed to refresh {provider} IP ranges: {str(e)}")
                 if provider not in self.ip_ranges:
                     self.ip_ranges[provider] = set()
                 failure = failure or e
