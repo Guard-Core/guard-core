@@ -23,6 +23,7 @@ class RedisReconnectGate:
         self._failures = 0
         self._began = 0.0
         self._reported = False
+        self._report_lock = threading.Lock()
 
     def enter(self) -> bool:
         now = monotonic()
@@ -39,7 +40,8 @@ class RedisReconnectGate:
         recovered = connected and self._failures > 0
         if connected:
             if recovered:
-                self._reported = False
+                with self._report_lock:
+                    self._reported = False
             self._failures = 0
             self._not_before = 0.0
         else:
@@ -57,19 +59,23 @@ class RedisReconnectGate:
         stays held for good. The child gets a free claim and an open window, never a
         release of the parent's lock."""
         self._claim = threading.Lock()
+        self._report_lock = threading.Lock()
         self._not_before = 0.0
 
     def report_due(self) -> bool:
         """True once per outage: the first failure after a success. The caller
-        reports it (log line, event) only when it is."""
-        if self._reported:
-            return False
-        self._reported = True
-        return True
+        reports it (log line, event) only when it is. Runs on the failure path only,
+        under a lock of its own (never the claim), so threads report once."""
+        with self._report_lock:
+            if self._reported:
+                return False
+            self._reported = True
+            return True
 
     def report_ended(self) -> bool:
         """True for the first success after a reported failure, once: the caller
-        logs the recovery, and the next outage reports again."""
-        ended = self._reported
-        self._reported = False
-        return ended
+        logs the recovery, and the next outage reports again. Runs on connect only."""
+        with self._report_lock:
+            ended = self._reported
+            self._reported = False
+            return ended

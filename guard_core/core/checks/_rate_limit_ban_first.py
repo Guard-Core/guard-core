@@ -181,18 +181,6 @@ async def ban_first_rate_limit(
         return False, None
     if _rate_limit_outage.outages:
         _redis_rate_limiting_answered(redis_handler.config, _logger)
-    return await _settle_reply(pending, pairs, seen, now, reply, strike)
-
-
-async def _settle_reply(
-    pending: PendingBan,
-    pairs: list[tuple[str, str]],
-    seen: str | None,
-    now: float,
-    reply: Sequence[ReplyValue],
-    strike: FusedStrike | None,
-) -> tuple[bool, RateLimitVerdict | None]:
-    manager = pending.check.ip_ban_manager
     read = len(pairs) + 1
     first = reply[0]
     if first is None:
@@ -206,17 +194,22 @@ async def _settle_reply(
         return banned, None
     offset = 1 if status == 1 else 1 + read
     verdict = _verdict_from_script_result(reply_counts(reply[offset : offset + 3]))
-    counts = reply[offset + 3 :]
-    if strike is not None and counts:
-        numbers = reply_counts(counts)
-        strike.record(
-            (
-                numbers[0],
-                numbers[1],
-                dict(zip(strike.categories, numbers[2:], strict=True)),
-            )
-        )
+    if strike is not None:
+        _record_fused_strike(strike, reply[offset + 3 :])
     return banned, verdict
+
+
+def _record_fused_strike(strike: FusedStrike, counts: Sequence[ReplyValue]) -> None:
+    if not counts:
+        return
+    numbers = reply_counts(counts)
+    strike.record(
+        (
+            numbers[0],
+            numbers[1],
+            dict(zip(strike.categories, numbers[2:], strict=True)),
+        )
+    )
 
 
 async def finish_tiers(

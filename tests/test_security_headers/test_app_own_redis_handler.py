@@ -33,6 +33,10 @@ def _handler(config: SecurityConfig) -> MagicMock:
     return handler
 
 
+def _served(manager: SecurityHeadersManager) -> object:
+    return manager.redis_handler
+
+
 class _Apps:
     def __init__(self) -> None:
         self.first_config = _config("headers-first:")
@@ -123,3 +127,17 @@ async def test_an_isolated_manager_keeps_the_handler_set_on_it(apps: _Apps) -> N
     with apps.in_first():
         assert isolated.redis_handler is own
     assert SecurityHeadersManager.isolated().redis_handler is None
+
+
+async def test_a_scope_without_a_handler_reads_none_like_bans_patterns_and_cloud(
+    apps: _Apps,
+) -> None:
+    # Decided: the same descriptor serves bans, suspicious patterns and cloud, so an
+    # app scope that holds no handler reads none, whatever was set by hand.
+    manager = security_headers_manager
+    manager.redis_handler = apps.first
+    bare = _config("headers-bare:")
+
+    with in_app_scope(app_scope_of(bare)):
+        assert _served(manager) is None
+    assert manager.kept_redis_handler() is apps.first
