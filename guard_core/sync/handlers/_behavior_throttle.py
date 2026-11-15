@@ -17,6 +17,7 @@ from guard_core.sync._utils.ip_extraction import _client_identity
 from guard_core.sync._utils.lru_store import _lru_pop_or_create
 from guard_core.sync._utils.nat64 import nat64_table_of
 from guard_core.sync.handlers._behavior_evictions import BehaviorEvictionMixin
+from guard_core.sync.handlers._redis_outage_watch import OutageWatch
 from guard_core.sync.protocols.redis_protocol import SyncRedisHandlerProtocol
 
 if TYPE_CHECKING:
@@ -31,19 +32,22 @@ MAX_TRACKED_BUCKETS = _tracking_caps.MAX_TRACKED_BUCKETS
 MAX_TRACKED_CLIENTS_PER_BUCKET = _tracking_caps.MAX_TRACKED_CLIENTS_PER_BUCKET
 
 _logger = logging.getLogger("guard_core.sync.handlers.behavior")
-_redis_fail_open_warned = False
+_throttle_outage = OutageWatch("behavior_throttle")
 
 
-def _warn_throttle_fail_open() -> None:
-    global _redis_fail_open_warned
-    if _redis_fail_open_warned:
+def _warn_throttle_fail_open(config: object) -> None:
+    if not _throttle_outage.opened(config):
         return
-    _redis_fail_open_warned = True
     _logger.warning(
         "Redis unavailable for behavior throttle rules; using the in-memory "
         "window (redis_fail_open=True); with several workers the effective "
         "limit is workers x threshold"
     )
+
+
+def _log_throttle_recovery(config: object) -> None:
+    if _throttle_outage.ended(config):
+        _logger.info("Redis behavior throttling recovered; the shared window is back")
 
 
 def behavior_client_identity(config: SyncSecurityConfig, client_ip: str) -> str:
@@ -266,11 +270,13 @@ class BehaviorThrottleMixin(BehaviorEvictionMixin):
             raw = self._eval_throttle_script(redis_handler, keys, args)
         except Exception as error:
             if self.config.redis_fail_open:
-                _warn_throttle_fail_open()
+                _warn_throttle_fail_open(self.config)
                 return None
             raise GuardRedisError(
                 503, "Redis behavior throttling unavailable"
             ) from error
+        if _throttle_outage.outages:
+            _log_throttle_recovery(self.config)
         # The script appends one extra element when the rule-hit index refused a key.
         raw_length = len(raw)
         index_refused = raw_length % 4

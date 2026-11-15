@@ -1468,6 +1468,12 @@ NON_REQUEST_PRODUCERS: dict[str, str] = {
         "caller-supplied label and error is the Redis client's own "
         "exception, never request content"
     ),
+    "handlers/_behavior_throttle.py:_log_throttle_recovery": (
+        "line 50: static recovery line after a Redis outage, no interpolation"
+    ),
+    "handlers/ratelimit_handler.py:_redis_rate_limiting_answered": (
+        "line 87: static recovery line after a Redis outage, no interpolation"
+    ),
     "handlers/_behavior_throttle.py:_warn_throttle_fail_open": (
         "line 36: static warning about the in-memory throttle fallback, "
         "no interpolation"

@@ -415,7 +415,6 @@ def test_redis_failure_fails_open_to_memory_with_one_warning(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     clock = _Clock(monkeypatch)
-    monkeypatch.setattr(_behavior_throttle, "_redis_fail_open_warned", False)
     config = _config(enable_redis=True, redis_fail_open=True)
     processor, _, _ = _processor(config, _broken_redis_tracker(config))
     with caplog.at_level(logging.WARNING):
@@ -423,6 +422,26 @@ def test_redis_failure_fails_open_to_memory_with_one_warning(
     assert [r if r is None else r[0] for r in results] == [None, 429, 429]
     warnings = [r for r in caplog.records if "behavior throttle rules" in r.message]
     assert len(warnings) == 1
+
+
+def test_two_throttle_outages_warn_twice_and_log_one_recovery(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    clock = _Clock(monkeypatch)
+    config = _config(enable_redis=True, redis_fail_open=True)
+    tracker = _broken_redis_tracker(config)
+    processor, _, _ = _processor(config, tracker)
+    route = _route(_throttle_rule(1000))
+    healthy = MagicMock(return_value=[])
+    broken = MagicMock(side_effect=ConnectionError("redis down"))
+    with caplog.at_level(logging.INFO):
+        for script in (broken, healthy, broken):
+            monkeypatch.setattr(tracker, "_eval_throttle_script", script)
+            _statuses(processor, clock, route, 20)
+    messages = [r.getMessage() for r in caplog.records]
+    warned = [m for m in messages if "behavior throttle rules" in m]
+    recovered = [m for m in messages if "Redis behavior throttling recovered" in m]
+    assert (len(warned), len(recovered)) == (2, 1)
 
 
 def test_redis_failure_fails_secure_like_the_pipeline(

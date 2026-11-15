@@ -48,6 +48,7 @@ from guard_core.sync.handlers._ratelimit_script import _Reply
 from guard_core.sync.handlers._ratelimit_script import (
     _script_arguments as _script_arguments,
 )
+from guard_core.sync.handlers._redis_outage_watch import OutageWatch
 from guard_core.sync.handlers.redis_handler import scan_unlink_through_new_client
 from guard_core.sync.protocols.agent_protocol import (
     SyncAgentHandlerProtocol as _Agent,
@@ -71,15 +72,12 @@ _by_ip_logger = logging.getLogger("guard_core.sync.handlers.ratelimit")
 _RATE_LIMIT_HANDLER_NAME = "rate_limit"
 
 _MAX_TRACKED_RATE_LIMIT_KEYS = 10_000
-_redis_fail_open_warned = False
+_rate_limit_outage = OutageWatch("rate_limit")
 
 
-def _warn_redis_fail_open_in_memory_fallback() -> None:
-    global _redis_fail_open_warned
-    with _by_ip_lock:
-        if _redis_fail_open_warned:
-            return
-        _redis_fail_open_warned = True
+def _warn_redis_fail_open_in_memory_fallback(config: object) -> None:
+    if not _rate_limit_outage.opened(config):
+        return
     _by_ip_logger.warning(
         "Redis unavailable for rate limiting; using the in-memory window "
         "(redis_fail_open=True); with several workers the effective limit "
@@ -92,12 +90,18 @@ def _resolve_redis_rate_limit_failure(
     redis_fail_open: bool,
     logger: logging.Logger,
     context: str,
+    config: object,
 ) -> None:
     if redis_fail_open:
-        _warn_redis_fail_open_in_memory_fallback()
+        _warn_redis_fail_open_in_memory_fallback(config)
         return
     logger.error(f"{context}: {error}")
     raise GuardRedisError(503, "Redis rate limiting unavailable") from error
+
+
+def _redis_rate_limiting_answered(config: object, logger: logging.Logger) -> None:
+    if _rate_limit_outage.ended(config):
+        logger.info("Redis rate limiting recovered; the shared window is in use again")
 
 
 # the optional keyword the block report adds to the event call when it has one
@@ -175,16 +179,28 @@ def _redis_tier_verdict(
                 result, rate_limit_script_sha = _evalsha_tiers(
                     conn, logger, rate_limit_script_sha, keys, tiers, on_script_reloaded
                 )
-                return _verdict_from_script_result(result), rate_limit_script_sha
-            return _pipeline_tiers_verdict(conn, keys, tiers), None
+                verdict = _verdict_from_script_result(result)
+            else:
+                verdict = _pipeline_tiers_verdict(conn, keys, tiers)
+        if _rate_limit_outage.outages:
+            _redis_rate_limiting_answered(redis_handler.config, logger)
+        return verdict, rate_limit_script_sha
 
     except RedisError as e:
         _resolve_redis_rate_limit_failure(
-            e, redis_fail_open, logger, "Redis rate limiting error"
+            e,
+            redis_fail_open,
+            logger,
+            "Redis rate limiting error",
+            redis_handler.config,
         )
     except Exception as e:
         _resolve_redis_rate_limit_failure(
-            e, redis_fail_open, logger, "Unexpected error in rate limiting"
+            e,
+            redis_fail_open,
+            logger,
+            "Unexpected error in rate limiting",
+            redis_handler.config,
         )
 
     return None, rate_limit_script_sha

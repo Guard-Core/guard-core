@@ -122,11 +122,11 @@ def test_a_new_manager_holds_no_handlers_and_no_script() -> None:
 def test_the_fail_open_warning_names_the_effective_limit(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    monkeypatch.setattr(ratelimit_handler, "_redis_fail_open_warned", False)
+    config = SyncSecurityConfig()
 
     with caplog.at_level(logging.WARNING, logger=HANDLER_LOGGER):
-        _warn_redis_fail_open_in_memory_fallback()
-        _warn_redis_fail_open_in_memory_fallback()
+        _warn_redis_fail_open_in_memory_fallback(config)
+        _warn_redis_fail_open_in_memory_fallback(config)
 
     (record,) = caplog.records
     assert record.getMessage() == (
@@ -141,7 +141,9 @@ def test_a_closed_failure_logs_the_cause_and_raises_a_503() -> None:
     cause = RedisError("boom")
 
     with pytest.raises(GuardRedisError) as raised:
-        _resolve_redis_rate_limit_failure(cause, False, logger, "the context")
+        _resolve_redis_rate_limit_failure(
+            cause, False, logger, "the context", SyncSecurityConfig()
+        )
 
     assert raised.value.status_code == 503
     assert raised.value.detail == "Redis rate limiting unavailable"
@@ -257,17 +259,14 @@ def test_the_shared_counter_needs_redis_enabled_and_a_handler(
     assert caplog.records == []
 
 
-def test_the_fail_open_warning_flag_starts_unset() -> None:
-    import importlib.util
+def test_the_fail_open_warning_starts_unspent_for_every_app(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.WARNING, logger=HANDLER_LOGGER):
+        _warn_redis_fail_open_in_memory_fallback(SyncSecurityConfig())
+        _warn_redis_fail_open_in_memory_fallback(SyncSecurityConfig())
 
-    spec = importlib.util.spec_from_file_location(
-        "fresh_ratelimit_handler", ratelimit_handler.__file__
-    )
-    assert spec is not None and spec.loader is not None
-    fresh = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(fresh)
-
-    assert fresh._redis_fail_open_warned is False
+    assert len(caplog.records) == 2
 
 
 def test_an_unavailable_shared_counter_is_logged_by_the_primitive(

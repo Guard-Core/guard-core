@@ -21,12 +21,10 @@ async def attach_security_headers_manager_to_redis(
     # Only a connected, real handler: the manager reads and writes through it, and
     # an unconnected one would only retry its own connection on every operation. A
     # handler the manager kept from an app that closed it is replaced.
+    kept = security_headers_manager.kept_redis_handler()
     if (
         redis_handler is not None
-        and (
-            security_headers_manager.redis_handler is None
-            or _no_longer_usable(security_headers_manager.redis_handler)
-        )
+        and (kept is None or _no_longer_usable(kept))
         and is_connected_redis_manager(redis_handler)
     ):
         await security_headers_manager.initialize_redis(redis_handler, config)
@@ -48,9 +46,8 @@ def release_security_headers_redis_of(config: object, other_apps: list[object]) 
 
     manager = security_headers_handler.security_headers_manager
     gone = (REDIS_HANDLERS.lookup(config), _redis_handler_of_the_app(config))
-    if manager.redis_handler is None or not any(
-        manager.redis_handler is handler for handler in gone
-    ):
+    kept = manager.kept_redis_handler()
+    if kept is None or not any(kept is handler for handler in gone):
         return
     manager.redis_handler = None
     for other in other_apps:

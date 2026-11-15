@@ -1,10 +1,12 @@
 import logging
 import threading
+from typing import TYPE_CHECKING, cast, overload
 
 from cachetools import TTLCache
 
 from guard_core._redis_enablement import redis_is_configured
 from guard_core._security_headers_override import OverrideRecord
+from guard_core._utils.app_scope import ScopedRedisHandler
 from guard_core.handlers._security_headers_cache import (
     HotHeadersCache,
     SecurityHeadersCacheMixin,
@@ -18,7 +20,34 @@ from guard_core.handlers._security_headers_override_state import (
 from guard_core.handlers._security_headers_plan import HeaderPlan
 from guard_core.models import SecurityConfig
 from guard_core.protocols.agent_protocol import AgentHandlerProtocol
+from guard_core.protocols.redis_protocol import RedisHandlerProtocol as _AppRedis
 from guard_core.protocols.redis_protocol import SecurityHeadersRedisHandler
+
+
+class _SharedManagerRedisHandler(ScopedRedisHandler):
+    """The Redis handler of the app whose request is in flight, as bans and the
+    suspicious patterns serve theirs, for the process-wide manager only: an isolated
+    manager keeps the handler set on it."""
+
+    @overload
+    def __get__(
+        self, instance: None, owner: type | None = None
+    ) -> "_SharedManagerRedisHandler": ...
+
+    @overload
+    def __get__(
+        self, instance: object, owner: type | None = None
+    ) -> "_AppRedis | None": ...
+
+    def __get__(
+        self, instance: object | None, owner: type | None = None
+    ) -> "_SharedManagerRedisHandler | _AppRedis | None":
+        if instance is None:
+            return self
+        if getattr(type(instance), "_instance", None) is not instance:
+            held: _AppRedis | None = instance.__dict__.get(self._name)
+            return held
+        return cast("_AppRedis | None", super().__get__(instance, owner))
 
 
 class ResolvedHeaders(dict[str, str]):
@@ -44,7 +73,11 @@ class SecurityHeadersManager(
     _instance: "SecurityHeadersManager | None" = None
     _lock = threading.Lock()
     headers_cache: TTLCache
-    redis_handler: SecurityHeadersRedisHandler | None = None
+    redis_handler: SecurityHeadersRedisHandler | None
+    # At runtime the shared manager serves the handler of the app in force from its
+    # scope; the type checker sees the plain slot the descriptor returns.
+    if not TYPE_CHECKING:
+        redis_handler = _SharedManagerRedisHandler()
     agent_handler: AgentHandlerProtocol | None = None
     logger: logging.Logger
     enabled: bool
@@ -64,6 +97,12 @@ class SecurityHeadersManager(
         "Cross-Origin-Opener-Policy": "same-origin",
         "Cross-Origin-Resource-Policy": "same-site",
     }
+
+    def kept_redis_handler(self) -> _AppRedis | None:
+        """The handler set on this manager, whatever app is in force: what serves a
+        call that runs under no app's scope."""
+        kept: _AppRedis | None = self.__dict__.get("redis_handler")
+        return kept
 
     def __new__(cls: type["SecurityHeadersManager"]) -> "SecurityHeadersManager":
         if cls._instance is None:

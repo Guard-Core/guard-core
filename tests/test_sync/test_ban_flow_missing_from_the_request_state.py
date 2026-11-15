@@ -216,3 +216,37 @@ def test_reporting_a_block_without_a_rate_limit_handler_is_refused() -> None:
 
         with pytest.raises(AttributeError, match=NO_RATE_LIMIT_HANDLER):
             pending.rate.check._report_block(request, CLIENT, plan, block)
+
+
+def test_the_fused_script_warns_once_per_outage_and_logs_one_recovery(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    real = _rate_limit_ban_first._evalsha
+    down = MagicMock(side_effect=ConnectionError("down"))
+
+    def requests(count: int) -> None:
+        for _ in range(count):
+            _, pending = _pending_ban_and_rate(rig, CLIENT)
+            assert pending.rate is not None
+            ban_first_rate_limit(
+                pending,
+                rig.redis,
+                CLIENT,
+                [plan.tier for plan in pending.rate.plans],
+                rig.config,
+                None,
+            )
+
+    with _rig(redis_fail_open=True, rate_limit=10_000) as rig:
+        with caplog.at_level(logging.INFO):
+            monkeypatch.setattr(_rate_limit_ban_first, "_evalsha", down)
+            requests(20)
+            monkeypatch.setattr(_rate_limit_ban_first, "_evalsha", real)
+            requests(20)
+            monkeypatch.setattr(_rate_limit_ban_first, "_evalsha", down)
+            requests(20)
+
+    messages = [record.getMessage() for record in caplog.records]
+    warned = [m for m in messages if "Redis unavailable for rate limiting" in m]
+    recovered = [m for m in messages if "Redis rate limiting recovered" in m]
+    assert (len(warned), len(recovered)) == (2, 1)

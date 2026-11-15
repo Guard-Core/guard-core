@@ -22,7 +22,7 @@ class RedisReconnectGate:
         self._not_before = 0.0
         self._failures = 0
         self._began = 0.0
-        self._reported_at: float | None = None
+        self._reported = False
 
     def enter(self) -> bool:
         now = monotonic()
@@ -39,7 +39,7 @@ class RedisReconnectGate:
         recovered = connected and self._failures > 0
         if connected:
             if recovered:
-                self._reported_at = None
+                self._reported = False
             self._failures = 0
             self._not_before = 0.0
         else:
@@ -60,13 +60,16 @@ class RedisReconnectGate:
         self._not_before = 0.0
 
     def report_due(self) -> bool:
-        """True at most once per REDIS_RECONNECT_WINDOW_SECONDS: the caller reports
-        a failure (log line, event) only when it is."""
-        now = monotonic()
-        if (
-            self._reported_at is not None
-            and now - self._reported_at < REDIS_RECONNECT_WINDOW_SECONDS
-        ):
+        """True once per outage: the first failure after a success. The caller
+        reports it (log line, event) only when it is."""
+        if self._reported:
             return False
-        self._reported_at = now
+        self._reported = True
         return True
+
+    def report_ended(self) -> bool:
+        """True for the first success after a reported failure, once: the caller
+        logs the recovery, and the next outage reports again."""
+        ended = self._reported
+        self._reported = False
+        return ended
