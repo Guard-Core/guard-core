@@ -508,7 +508,7 @@ _SYNC_TASK_LIVE_REPLACEMENT = (
 )
 
 _ASYNC_SWITCH_ADOPT_SRC = (
-    "    async def adopt_the_switched_store(self, providers: "
+    "    async def adopt_switched_store_read(self, providers: "
     "Collection[str]) -> None:\n"
     '        """Read the snapshot of a store assigned while the '
     "app runs, for the\n"
@@ -603,7 +603,7 @@ _ASYNC_SWITCH_ADOPT_SRC = (
 )
 
 _SYNC_SWITCH_ADOPT_REPLACEMENT = (
-    "    def adopt_the_switched_store(self, providers: "
+    "    def adopt_switched_store_read(self, providers: "
     "Collection[str]) -> None:\n"
     '        """Read the snapshot of a store assigned while the '
     "app runs, for the\n"
