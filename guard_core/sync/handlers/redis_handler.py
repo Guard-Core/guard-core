@@ -381,6 +381,8 @@ class RedisManager(RedisOutageMixin, RedisBanStrikeMixin):
                 self._connect_generation += 1
                 self._mark_most_recently_initialized()
                 self.logger.info("Redis connection established")
+                if self._reconnect_gate().report_ended():
+                    self.logger.info("Redis connection recovered after an outage")
 
                 self._send_redis_event(
                     event_type=EVENT_REDIS_CONNECTION,

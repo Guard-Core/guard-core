@@ -1,0 +1,55 @@
+import threading
+
+from guard_core.handlers._redis_outage_watch import OutageWatch
+from guard_core.models import SecurityConfig
+
+
+def test_an_outage_opens_once_and_ends_once_for_one_app() -> None:
+    watch = OutageWatch("pin")
+    config = SecurityConfig()
+
+    assert watch.ended(config) is False
+    assert [watch.opened(config) for _ in range(5)] == [
+        True,
+        False,
+        False,
+        False,
+        False,
+    ]
+    assert [watch.ended(config) for _ in range(3)] == [True, False, False]
+    assert watch.opened(config) is True
+
+
+def test_one_apps_outage_is_not_another_apps() -> None:
+    watch = OutageWatch("pin-apps")
+    first, second = SecurityConfig(), SecurityConfig()
+
+    assert watch.opened(first) is True
+    assert watch.opened(second) is True
+    assert watch.ended(first) is True
+    assert watch.ended(second) is True
+
+
+def test_concurrent_failures_open_one_outage_and_concurrent_successes_end_it() -> None:
+    watch = OutageWatch("pin-threads")
+    config = SecurityConfig()
+    start = threading.Barrier(16)
+    opened: list[bool] = []
+    ended: list[bool] = []
+
+    def fail() -> None:
+        start.wait()
+        opened.append(watch.opened(config))
+
+    def succeed() -> None:
+        start.wait()
+        ended.append(watch.ended(config))
+
+    for target, seen in ((fail, opened), (succeed, ended)):
+        threads = [threading.Thread(target=target) for _ in range(16)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        assert seen.count(True) == 1
+        start.reset()

@@ -703,7 +703,7 @@ def test_removing_a_check_that_is_not_there_changes_nothing(
     assert app.pipeline.remove_check("nothing") is False
 
 
-def test_a_black_hole_that_hangs_for_seconds_is_tried_once_per_5_s(
+def test_a_black_hole_that_hangs_for_seconds_is_tried_once_per_5_s_reports_once(
     silent: SilentServer, prefix: str, clock: Clock
 ) -> None:
     manager = RedisManager(config_for(silent.url, prefix))
@@ -734,13 +734,13 @@ def test_a_black_hole_that_hangs_for_seconds_is_tried_once_per_5_s(
         assert len(attempts) == 1
         clock.now += 1.0
         call()
-        assert (len(attempts), events.count("connection_failed")) == (2, 2)
+        assert (len(attempts), events.count("connection_failed")) == (2, 1)
         clock.now += 1.0
         call()
-        assert (len(attempts), events.count("connection_failed")) == (2, 2)
+        assert (len(attempts), events.count("connection_failed")) == (2, 1)
         clock.now += 9.0
         call()
-        assert (len(attempts), events.count("connection_failed")) == (3, 3)
+        assert (len(attempts), events.count("connection_failed")) == (3, 1)
 
 
 def test_fail_closed_gets_its_503_fast_during_an_outage(
@@ -839,14 +839,17 @@ def test_the_window_doubles_from_a_quarter_second_up_to_5_s(
     gate.leave(connected=True)
 
 
-def test_a_failure_is_reported_once_per_5_s(clock: Clock) -> None:
+def test_a_failure_is_reported_once_per_outage(clock: Clock) -> None:
     from guard_core.sync.handlers._redis_reconnect_gate import RedisReconnectGate
 
     gate = RedisReconnectGate()
     assert gate.report_due() is True
     clock.now += 4.9
     assert gate.report_due() is False
-    clock.now += 0.2
+    clock.now += 3600
+    assert gate.report_due() is False
+    assert gate.report_ended() is True
+    assert gate.report_ended() is False
     assert gate.report_due() is True
 
 
@@ -869,7 +872,7 @@ def test_a_long_attempt_waits_twice_as_long_up_to_5_s(clock: Clock) -> None:
     assert gate.enter() is True
 
 
-def test_a_refused_outage_held_30_s_is_tried_at_most_12_times_and_reported_7(
+def test_a_refused_outage_held_30_s_is_tried_at_most_12_times_and_reported_once(
     forwarder: RedisForwarder, prefix: str, clock: Clock
 ) -> None:
     manager = RedisManager(config_for(forwarder.url, prefix))
@@ -884,7 +887,7 @@ def test_a_refused_outage_held_30_s_is_tried_at_most_12_times_and_reported_7(
             settle(manager)
             clock.now += 0.1
     assert 8 <= attempts.call_count <= 12
-    assert 1 <= events.count("connection_failed") <= 7
+    assert events.count("connection_failed") == 1
 
 
 def test_a_fail_closed_blip_serves_on_the_first_attempt_after_the_first_window(
@@ -1368,3 +1371,47 @@ def test_a_truthy_client_answer_from_is_connected_is_bound_without_initialize(
     assert ClientAnsweringHandler.initialize_calls == 2
     settle_gates(initializer._recovery_own_gate)
     handler.close()
+
+
+def test_two_outages_log_two_failures_and_one_recovery_over_many_requests(
+    forwarder: RedisForwarder,
+    prefix: str,
+    clock: Clock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    manager = RedisManager(config_for(forwarder.url, prefix))
+    events = Events()
+    manager.agent_handler = events
+
+    def request() -> None:
+        try:
+            with manager.get_connection():
+                pass
+        except GuardRedisError:
+            pass
+        settle(manager)
+        clock.now += 0.1
+
+    with caplog.at_level(logging.INFO, logger=manager.logger.name):
+        for _ in range(100):
+            request()
+        forwarder.on()
+        for _ in range(100):
+            request()
+        forwarder.off()
+        manager._discard_client()
+        for _ in range(100):
+            request()
+
+    messages = [record.getMessage() for record in caplog.records]
+    failed = [m for m in messages if m.startswith("Redis connection failed")]
+    recovered = [m for m in messages if "recovered after an outage" in m]
+    assert (len(failed), len(recovered)) == (2, 1)
+    assert (
+        events.count("connection_failed"),
+        events.count("connection_recovered"),
+    ) == (
+        2,
+        1,
+    )
+    manager.close()

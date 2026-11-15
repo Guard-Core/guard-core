@@ -4,18 +4,12 @@ import pytest
 from redis.exceptions import NoScriptError, RedisError
 
 from guard_core.exceptions import GuardRedisError
-from guard_core.handlers import ratelimit_handler
 from guard_core.handlers.ratelimit_handler import (
     RateLimitManager,
     RateLimitTier,
     RateLimitVerdict,
 )
 from guard_core.models import SecurityConfig
-
-
-@pytest.fixture(autouse=True)
-def _reset_redis_fail_open_warning() -> None:
-    ratelimit_handler._redis_fail_open_warned = False
 
 
 @pytest.fixture

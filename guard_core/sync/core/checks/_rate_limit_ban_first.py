@@ -21,6 +21,8 @@ from guard_core.sync.handlers._redis_lean import ReplyValue, lean_evalsha, reply
 from guard_core.sync.handlers.ratelimit_handler import (
     RateLimitTier,
     RateLimitVerdict,
+    _rate_limit_outage,
+    _redis_rate_limiting_answered,
     _resolve_redis_rate_limit_failure,
     _script_arguments,
     _tier_key,
@@ -169,10 +171,16 @@ def ban_first_rate_limit(
             )
     except Exception as error:
         _resolve_redis_rate_limit_failure(
-            error, config.redis_fail_open, _logger, "Redis rate limiting error"
+            error,
+            config.redis_fail_open,
+            _logger,
+            "Redis rate limiting error",
+            redis_handler.config,
         )
         pending.check.warn_ban_lookup_skipped(pending.client_ip)
         return False, None
+    if _rate_limit_outage.outages:
+        _redis_rate_limiting_answered(redis_handler.config, _logger)
     read = len(pairs) + 1
     first = reply[0]
     if first is None:
@@ -186,17 +194,22 @@ def ban_first_rate_limit(
         return banned, None
     offset = 1 if status == 1 else 1 + read
     verdict = _verdict_from_script_result(reply_counts(reply[offset : offset + 3]))
-    counts = reply[offset + 3 :]
-    if strike is not None and counts:
-        numbers = reply_counts(counts)
-        strike.record(
-            (
-                numbers[0],
-                numbers[1],
-                dict(zip(strike.categories, numbers[2:], strict=True)),
-            )
-        )
+    if strike is not None:
+        _record_fused_strike(strike, reply[offset + 3 :])
     return banned, verdict
+
+
+def _record_fused_strike(strike: FusedStrike, counts: Sequence[ReplyValue]) -> None:
+    if not counts:
+        return
+    numbers = reply_counts(counts)
+    strike.record(
+        (
+            numbers[0],
+            numbers[1],
+            dict(zip(strike.categories, numbers[2:], strict=True)),
+        )
+    )
 
 
 def finish_tiers(

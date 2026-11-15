@@ -5,17 +5,11 @@ from redis.exceptions import NoScriptError, RedisError
 
 from guard_core.exceptions import GuardRedisError
 from guard_core.models import SyncSecurityConfig
-from guard_core.sync.handlers import ratelimit_handler
 from guard_core.sync.handlers.ratelimit_handler import (
     RateLimitManager,
     RateLimitTier,
     RateLimitVerdict,
 )
-
-
-@pytest.fixture(autouse=True)
-def _reset_redis_fail_open_warning() -> None:
-    ratelimit_handler._redis_fail_open_warned = False
 
 
 @pytest.fixture
