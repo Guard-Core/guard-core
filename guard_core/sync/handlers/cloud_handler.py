@@ -174,6 +174,12 @@ class CloudManager:
     _EMPTY_RANGES_WARNING_COOLDOWN = 300.0
     _FIRST_FETCH_GRACE_SECONDS = 30.0
     store_switched: bool = False
+    _switch_read: threading.Event | None = None
+    _switch_lock = threading.Lock()
+    # One snapshot read is one get per blocked provider (six at most), so a
+    # healthy store answers well inside this; a store that never answers must not
+    # hold a request longer than a slow upstream would, so it is bounded here.
+    _SWITCH_READ_BOUND_SECONDS = 5.0
     _range_failures: int = 0
     _range_retry_at: float | None = None
     _CORRUPT_CACHE_WARNING_WINDOW = 60
@@ -304,12 +310,39 @@ class CloudManager:
         self._range_retry_at = time.monotonic()
 
     def adopt_the_switched_store(self, providers: Collection[str]) -> None:
-        """Read the snapshot of a store assigned while the app runs, once, for the
-        request that needs ranges, whatever the old store had loaded. The fetch,
-        when the snapshot is missing, stays with the regular refresh."""
-        self.store_switched = False
-        if self._store is not None:
-            self._refresh_from_store_or_providers(providers, 0, read_only=True)
+        """Read the snapshot of a store assigned while the app runs, for the
+        requests that need ranges, whatever the old store had loaded. One read
+        runs in its own thread that every concurrent request waits on through an
+        Event under the same bound as the async tree, never an unbounded join, so
+        none of them is judged on the old ranges while it is in flight. The flag
+        is cleared only by a read that succeeded. Past the bound a request is
+        judged on the ranges the app already serves, or on fail_secure when it has
+        none, and the next request retries. The fetch, when the snapshot is
+        missing, stays with the regular refresh."""
+        with self._switch_lock:
+            read = self._switch_read
+            if read is None or read.is_set():
+                read = self._switch_read = threading.Event()
+                threading.Thread(
+                    target=self._read_the_switched_store,
+                    args=(providers, read),
+                    daemon=True,
+                ).start()
+        read.wait(timeout=self._SWITCH_READ_BOUND_SECONDS)
+
+    def _read_the_switched_store(
+        self, providers: Collection[str], finished: threading.Event
+    ) -> None:
+        store = self._store
+        try:
+            if store is not None:
+                self._refresh_from_store_or_providers(providers, 0, read_only=True)
+            if self._store is store:
+                self.store_switched = False
+        except Exception:
+            return
+        finally:
+            finished.set()
 
     def remember_state_before_the_first_app(self) -> None:
         self._store_before_first_app = (
@@ -538,6 +571,8 @@ class CloudManager:
                 self.logger.error(f"Failed to refresh {provider} IP ranges: {str(e)}")
                 if provider not in self.ip_ranges:
                     self.ip_ranges[provider] = set()
+                if read_only:
+                    raise
 
     def _refresh_providers_via_redis_handler(
         self, providers: Collection[str], ttl: int = 3600

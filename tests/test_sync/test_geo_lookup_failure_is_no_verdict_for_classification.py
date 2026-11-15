@@ -63,3 +63,13 @@ def test_a_denial_whose_country_lookup_fails_is_still_classified_by_its_rule(
     assert _classify_route_ip_denial(
         route, _handler_that(country="FR"), CLIENT, False
     ) == ("block_countries", "country_restriction")
+
+
+def test_a_denial_on_a_route_country_rule_without_a_geo_handler_is_classified() -> None:
+    route = RouteConfig()
+    route.blocked_countries = ["FR"]
+
+    assert _classify_route_ip_denial(route, None, CLIENT, False) == (
+        "allow_countries",
+        "country_restriction",
+    )

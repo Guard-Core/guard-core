@@ -3,7 +3,7 @@ from typing import TypeGuard
 from pydantic_core import PydanticCustomError
 
 from guard_core.protocols.cloud_ip_store_protocol import CloudIpStoreProtocol
-from guard_core.sync.protocols.cloud_ip_store_protocol import SyncCloudIpStoreProtocol
+from guard_core.sync._cloud_ip_store_protocol import SyncCloudIpStoreProtocol
 
 _CLOUD_IP_STORE_MEMBERS = tuple(
     name for name in vars(CloudIpStoreProtocol) if not name.startswith("_")

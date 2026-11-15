@@ -103,8 +103,12 @@ def test_a_connect_drops_the_parked_client_of_a_closed_loop_only(
 
 
 def test_a_checkout_on_a_thread_with_a_parked_client_uses_it_without_connecting(
-    manager: RedisManager, live_loop: asyncio.AbstractEventLoop
+    manager: RedisManager,
+    live_loop: asyncio.AbstractEventLoop,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    connects: list[str] = []
+    monkeypatch.setattr(manager, "initialize", lambda: connects.append("connect"))
     other_loops_main = MagicMock()
     parked_here = MagicMock()
     manager._redis = other_loops_main
@@ -114,6 +118,47 @@ def test_a_checkout_on_a_thread_with_a_parked_client_uses_it_without_connecting(
     with manager.get_connection() as client:
         assert client is parked_here
 
+    assert connects == []
+
     manager._redis = None
     manager._client_loop = None
     manager._parked_clients().clear()
+
+
+def test_a_connect_discards_a_main_client_that_has_no_loop(
+    manager: RedisManager,
+) -> None:
+    async def connect_on_a_running_loop() -> None:
+        manager._redis = MagicMock()
+        manager._client_loop = None
+        manager._discard_before_connecting()
+
+    asyncio.run(connect_on_a_running_loop())
+
+    assert manager._redis is None
+
+
+def test_a_connect_discards_the_main_client_of_the_loop_it_runs_on(
+    manager: RedisManager,
+) -> None:
+    async def connect_on_the_loop_of_the_main_client() -> None:
+        manager._redis = MagicMock()
+        manager._client_loop = asyncio.get_running_loop()
+        manager._discard_before_connecting()
+
+    asyncio.run(connect_on_the_loop_of_the_main_client())
+
+    assert manager._redis is None
+
+
+def test_a_connect_discards_the_main_client_of_a_closed_loop(
+    manager: RedisManager,
+) -> None:
+    closed_loop = asyncio.new_event_loop()
+    closed_loop.close()
+    manager._redis = MagicMock()
+    manager._client_loop = closed_loop
+
+    manager._discard_before_connecting()
+
+    assert manager._redis is None

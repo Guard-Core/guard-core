@@ -158,6 +158,7 @@ SKIP_TESTS = {
     "test_corpus_route_template_seam.py",
     "test_fixture_generator_suite_order.py",
     "test_unasync_check_passes_on_the_repo.py",
+    "test_cloud_switch_adoption.py",
     "test_perf_gate_rules.py",
     "test_perf_detection_components.py",
     "test_compiler_cache_loop_and_threads.py",
@@ -177,12 +178,15 @@ TEMPLATE_FILES = {
     SYNC_DIR / "protocols" / "agent_protocol.py",
     SYNC_DIR / "protocols" / "geo_ip_protocol.py",
     SYNC_DIR / "protocols" / "redis_protocol.py",
+    SYNC_DIR / "protocols" / "cloud_ip_store_protocol.py",
+    SYNC_DIR / "_cloud_ip_store_protocol.py",
     SYNC_DIR / "handlers" / "_ipinfo_download_cut.py",
     SYNC_DIR / "py.typed",
 }
 
 HAND_MAINTAINED = {
     TEST_SYNC_DIR / "test_geo_download_cut.py",
+    TEST_SYNC_DIR / "test_core" / "test_cloud_switch_adoption.py",
     TEST_SYNC_DIR / "test_geo_download_setup.py",
     TEST_SYNC_DIR / "test_geo_awaited_load_threads.py",
     SYNC_DIR / "handlers" / "ratelimit_handler.py",
@@ -503,6 +507,98 @@ _SYNC_TASK_LIVE_REPLACEMENT = (
     "    return task is not None and task.is_alive()\n"
 )
 
+_ASYNC_SWITCH_ADOPT_SRC = (
+    "    async def adopt_the_switched_store(self, providers: "
+    "Collection[str]) -> None:\n"
+    '        """Read the snapshot of a store assigned while the app runs, for the\n'
+    "        requests that need ranges, whatever the old store had loaded. One read\n"
+    "        runs as its own task that every concurrent request awaits, so none of\n"
+    "        them is judged on the old ranges while it is in flight and a cancelled\n"
+    "        waiter never cancels it for the others. The flag is cleared only by a\n"
+    "        read that succeeded. Past the bound a request is "
+    "judged on the ranges the\n"
+    "        app already serves, or on fail_secure when it has none, and the next\n"
+    "        request retries. The fetch, when the snapshot is missing, stays with the\n"
+    '        regular refresh."""\n'
+    "        read = self._switch_read\n"
+    "        if (\n"
+    "            read is None\n"
+    "            or read.done()\n"
+    "            or read.get_loop() is not asyncio.get_running_loop()\n"
+    "        ):\n"
+    "            read = self._switch_read = asyncio.create_task(\n"
+    "                self._read_the_switched_store(providers)\n"
+    "            )\n"
+    "        try:\n"
+    "            await asyncio.wait_for(\n"
+    "                asyncio.shield(read), timeout=self._SWITCH_READ_BOUND_SECONDS\n"
+    "            )\n"
+    "        except asyncio.TimeoutError:\n"
+    "            return\n"
+    "\n"
+    "    async def _read_the_switched_store(self, providers: "
+    "Collection[str]) -> None:\n"
+    "        store = self._store\n"
+    "        try:\n"
+    "            if store is not None:\n"
+    "                await self._refresh_from_store_or_providers(\n"
+    "                    providers, 0, read_only=True\n"
+    "                )\n"
+    "        except Exception:\n"
+    "            return\n"
+    "        if self._store is store:\n"
+    "            self.store_switched = False\n"
+    "\n"
+)
+
+_SYNC_SWITCH_ADOPT_REPLACEMENT = (
+    "    def adopt_the_switched_store(self, providers: Collection[str]) -> None:\n"
+    '        """Read the snapshot of a store assigned while the app runs, for the\n'
+    "        requests that need ranges, whatever the old store had loaded. One read\n"
+    "        runs in its own thread that every concurrent request waits on through an\n"
+    "        Event under the same bound as the async tree, never "
+    "an unbounded join, so\n"
+    "        none of them is judged on the old ranges while it is in flight. The flag\n"
+    "        is cleared only by a read that succeeded. Past the bound a request is\n"
+    "        judged on the ranges the app already serves, or on "
+    "fail_secure when it has\n"
+    "        none, and the next request retries. The fetch, when the snapshot is\n"
+    '        missing, stays with the regular refresh."""\n'
+    "        with self._switch_lock:\n"
+    "            read = self._switch_read\n"
+    "            if read is None or read.is_set():\n"
+    "                read = self._switch_read = threading.Event()\n"
+    "                threading.Thread(\n"
+    "                    target=self._read_the_switched_store,\n"
+    "                    args=(providers, read),\n"
+    "                    daemon=True,\n"
+    "                ).start()\n"
+    "        read.wait(timeout=self._SWITCH_READ_BOUND_SECONDS)\n"
+    "\n"
+    "    def _read_the_switched_store(\n"
+    "        self, providers: Collection[str], finished: threading.Event\n"
+    "    ) -> None:\n"
+    "        store = self._store\n"
+    "        try:\n"
+    "            if store is not None:\n"
+    "                "
+    "self._refresh_from_store_or_providers(providers, 0, read_only=True)\n"
+    "            if self._store is store:\n"
+    "                self.store_switched = False\n"
+    "        except Exception:\n"
+    "            return\n"
+    "        finally:\n"
+    "            finished.set()\n"
+    "\n"
+)
+
+_ASYNC_SWITCH_ATTR_SRC = '    _switch_read: "asyncio.Task[None] | None" = None\n'
+
+_SYNC_SWITCH_ATTR_REPLACEMENT = (
+    "    _switch_read: threading.Event | None = None\n"
+    "    _switch_lock = threading.Lock()\n"
+)
+
 _ASYNC_PAUSE_SRC = "async def _pause() -> None:\n    await asyncio.sleep(0.01)\n"
 
 _SYNC_PAUSE_REPLACEMENT = (
@@ -731,6 +827,8 @@ SUBS: list[tuple[str, str]] = [
     (re.escape(_ASYNC_STOP_FROM_THREAD_SRC), _SYNC_STOP_FROM_THREAD_REPLACEMENT),
     (re.escape(_ASYNC_TASK_LIVE_SRC), _SYNC_TASK_LIVE_REPLACEMENT),
     (re.escape(_ASYNC_PAUSE_SRC), _SYNC_PAUSE_REPLACEMENT),
+    (re.escape(_ASYNC_SWITCH_ADOPT_SRC), _SYNC_SWITCH_ADOPT_REPLACEMENT),
+    (re.escape(_ASYNC_SWITCH_ATTR_SRC), _SYNC_SWITCH_ATTR_REPLACEMENT),
     (re.escape(_ASYNC_TWO_REQUESTS_SRC), _SYNC_TWO_REQUESTS_REPLACEMENT),
     (r"await asyncio\.shield\((.+)\)$", r"\1.join()"),
     (re.escape(_ASYNC_YIELD_SRC), _SYNC_YIELD_REPLACEMENT),

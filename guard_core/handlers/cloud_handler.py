@@ -173,6 +173,11 @@ class CloudManager:
     _EMPTY_RANGES_WARNING_COOLDOWN = 300.0
     _FIRST_FETCH_GRACE_SECONDS = 30.0
     store_switched: bool = False
+    _switch_read: "asyncio.Task[None] | None" = None
+    # One snapshot read is one get per blocked provider (six at most), so a
+    # healthy store answers well inside this; a store that never answers must not
+    # hold a request longer than a slow upstream would, so it is bounded here.
+    _SWITCH_READ_BOUND_SECONDS = 5.0
     _range_failures: int = 0
     _range_retry_at: float | None = None
     _CORRUPT_CACHE_WARNING_WINDOW = 60
@@ -303,12 +308,42 @@ class CloudManager:
         self._range_retry_at = time.monotonic()
 
     async def adopt_the_switched_store(self, providers: Collection[str]) -> None:
-        """Read the snapshot of a store assigned while the app runs, once, for the
-        request that needs ranges, whatever the old store had loaded. The fetch,
-        when the snapshot is missing, stays with the regular refresh."""
-        self.store_switched = False
-        if self._store is not None:
-            await self._refresh_from_store_or_providers(providers, 0, read_only=True)
+        """Read the snapshot of a store assigned while the app runs, for the
+        requests that need ranges, whatever the old store had loaded. One read
+        runs as its own task that every concurrent request awaits, so none of
+        them is judged on the old ranges while it is in flight and a cancelled
+        waiter never cancels it for the others. The flag is cleared only by a
+        read that succeeded. Past the bound a request is judged on the ranges the
+        app already serves, or on fail_secure when it has none, and the next
+        request retries. The fetch, when the snapshot is missing, stays with the
+        regular refresh."""
+        read = self._switch_read
+        if (
+            read is None
+            or read.done()
+            or read.get_loop() is not asyncio.get_running_loop()
+        ):
+            read = self._switch_read = asyncio.create_task(
+                self._read_the_switched_store(providers)
+            )
+        try:
+            await asyncio.wait_for(
+                asyncio.shield(read), timeout=self._SWITCH_READ_BOUND_SECONDS
+            )
+        except asyncio.TimeoutError:
+            return
+
+    async def _read_the_switched_store(self, providers: Collection[str]) -> None:
+        store = self._store
+        try:
+            if store is not None:
+                await self._refresh_from_store_or_providers(
+                    providers, 0, read_only=True
+                )
+        except Exception:
+            return
+        if self._store is store:
+            self.store_switched = False
 
     def remember_state_before_the_first_app(self) -> None:
         self._store_before_first_app = (
@@ -537,6 +572,8 @@ class CloudManager:
                 self.logger.error(f"Failed to refresh {provider} IP ranges: {str(e)}")
                 if provider not in self.ip_ranges:
                     self.ip_ranges[provider] = set()
+                if read_only:
+                    raise
 
     async def _refresh_providers_via_redis_handler(
         self, providers: Collection[str], ttl: int = 3600

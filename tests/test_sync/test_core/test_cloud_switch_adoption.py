@@ -1,0 +1,184 @@
+import threading
+import time
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
+
+from guard_core.models import SyncSecurityConfig
+from guard_core.protocols.response_protocol import GuardResponse
+from guard_core.sync.core.checks.factory import build_default_pipeline
+from guard_core.sync.core.checks.pipeline import SecurityCheckPipeline
+from guard_core.sync.core.initialization.handler_initializer import HandlerInitializer
+from guard_core.sync.decorators import SecurityDecorator
+from guard_core.sync.handlers import cloud_handler as cloud_module
+from guard_core.sync.handlers.cloud_handler import CloudManager, cloud_handler_for
+from guard_core.sync.handlers.cloud_ip_stores import InMemoryCloudIpStore
+from guard_core.sync.testing import OfflineCloudIpStore
+from tests.test_sync.conftest import SyncMockGuardRequest
+from tests.test_sync.test_core.conftest import build_middleware
+
+CLIENT = "198.51.100.7"
+BLOCKING = [f"{CLIENT}/32"]
+
+
+@pytest.fixture(autouse=True)
+def _default_manager_unserved() -> Iterator[None]:
+    cloud_module._APP_CLOUD_MANAGERS.forget_default()
+    cloud_module.cloud_handler._store = InMemoryCloudIpStore()
+    yield
+    cloud_module._APP_CLOUD_MANAGERS.forget_default()
+    cloud_module.cloud_handler._store = InMemoryCloudIpStore()
+
+
+class SlowStore(OfflineCloudIpStore):
+    def __init__(self, ranges: list[str], delay: float) -> None:
+        super().__init__(ranges)
+        self.delay = delay
+        self.gets = 0
+
+    def get(self, provider: str) -> set[str] | None:
+        self.gets += 1
+        time.sleep(self.delay)
+        return super().get(provider)
+
+
+class NeverAnswersStore(OfflineCloudIpStore):
+    def __init__(self) -> None:
+        super().__init__(BLOCKING)
+        self.gets = 0
+        self.release = threading.Event()
+
+    def get(self, provider: str) -> set[str] | None:
+        self.gets += 1
+        self.release.wait()
+        return super().get(provider)
+
+
+class RaisesOnceStore(OfflineCloudIpStore):
+    def __init__(self) -> None:
+        super().__init__(BLOCKING)
+        self.gets = 0
+
+    def get(self, provider: str) -> set[str] | None:
+        self.gets += 1
+        if self.gets == 1:
+            raise ConnectionError("store unreachable")
+        return super().get(provider)
+
+
+class NoSnapshotStore(OfflineCloudIpStore):
+    def get(self, provider: str) -> set[str] | None:
+        return None
+
+
+class EmptySnapshotStore(OfflineCloudIpStore):
+    def get(self, provider: str) -> set[str] | None:
+        return set()
+
+
+def _config(ranges: list[str] | None = None) -> SyncSecurityConfig:
+    return SyncSecurityConfig(
+        enable_redis=False,
+        enable_agent=False,
+        enable_dynamic_rules=False,
+        lazy_init=False,
+        ban_on_hostile_signals=False,
+        enable_penetration_detection=False,
+        rate_limit=10000,
+        block_cloud_providers={"AWS"},
+        cloud_ip_store=OfflineCloudIpStore(ranges) if ranges else OfflineCloudIpStore(),
+    )
+
+
+def _running_app(config: SyncSecurityConfig) -> SecurityCheckPipeline:
+    middleware = build_middleware(config, SecurityDecorator(config))
+    pipeline = build_default_pipeline(middleware)
+    HandlerInitializer(config=config).initialize_redis_handlers()
+    return pipeline
+
+
+def _status(pipeline: SecurityCheckPipeline) -> int | None:
+    response: GuardResponse | None = pipeline.execute(
+        SyncMockGuardRequest(path="/x", client_host=CLIENT)
+    )
+    return None if response is None else response.status_code
+
+
+def _four_together(pipeline: SecurityCheckPipeline) -> list[int | None]:
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        return list(pool.map(lambda _: _status(pipeline), range(4)))
+
+
+def _manager(config: SyncSecurityConfig) -> CloudManager:
+    return cloud_handler_for(config)
+
+
+def test_requests_concurrent_with_the_first_after_a_switch_are_all_blocked() -> None:
+    config = _config()
+    pipeline = _running_app(config)
+    assert _status(pipeline) is None
+    store = SlowStore(BLOCKING, delay=0.2)
+
+    config.cloud_ip_store = store
+
+    assert _four_together(pipeline) == [403, 403, 403, 403]
+    assert store.gets == 1
+    assert _manager(config).store_switched is False
+
+
+def test_a_read_that_raises_leaves_the_flag_set_and_the_next_request_blocks() -> None:
+    config = _config()
+    pipeline = _running_app(config)
+    assert _status(pipeline) is None
+    store = RaisesOnceStore()
+
+    config.cloud_ip_store = store
+
+    assert _status(pipeline) is None
+    assert _manager(config).store_switched is True
+    assert _status(pipeline) == 403
+    assert store.gets == 2
+    assert _manager(config).store_switched is False
+
+
+def test_a_store_that_never_answers_holds_no_request_past_the_bound(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = _config()
+    pipeline = _running_app(config)
+    assert _status(pipeline) is None
+    manager = _manager(config)
+    monkeypatch.setattr(manager, "_SWITCH_READ_BOUND_SECONDS", 0.2)
+    store = NeverAnswersStore()
+    config.cloud_ip_store = store
+
+    started = time.monotonic()
+    statuses = _four_together(pipeline)
+    elapsed = time.monotonic() - started
+
+    assert statuses == [None, None, None, None]
+    assert elapsed < 1.5
+    assert store.gets == 1
+    assert manager.store_switched is True
+    store.release.set()
+    deadline = time.monotonic() + 5
+    while _status(pipeline) is None and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert _status(pipeline) == 403
+
+
+def test_a_store_without_a_snapshot_keeps_the_old_ranges_serving() -> None:
+    # Decided behavior: a missing or empty snapshot never unblocks a client the
+    # app already blocks; the regular refresh replaces the ranges, which is the
+    # safer failure than serving no ranges.
+    for snapshotless in (NoSnapshotStore(BLOCKING), EmptySnapshotStore(BLOCKING)):
+        cloud_module._APP_CLOUD_MANAGERS.forget_default()
+        config = _config(BLOCKING)
+        pipeline = _running_app(config)
+        assert _status(pipeline) == 403
+
+        config.cloud_ip_store = snapshotless
+
+        assert _status(pipeline) == 403
+        assert _status(pipeline) == 403
