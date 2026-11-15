@@ -32,7 +32,7 @@ _LEGACY_IPV4_HOST_RE = (
     + _LEGACY_IPV4_PART_RE
     + r"(?:\."
     + _LEGACY_IPV4_PART_RE
-    + r"){0,3})(?=[:/\s]|$)"
+    + r"){0,3})(?=[:/?#\s]|%3f|%23|$)"
 )
 
 _LEGACY_IPV4_BLOCKED_NETWORKS: tuple[ipaddress.IPv4Network, ...] = tuple(

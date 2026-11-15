@@ -367,3 +367,133 @@ async def test_legacy_ipv4_not_blocked_yields_no_threat_enhanced_state() -> None
     )
     assert threat is None
     assert timed_out is False
+
+
+SSRF_HOSTS_WITH_BOUNDARY = [
+    "169.254.169.254",
+    "metadata.google.internal",
+    "100.100.100.200",
+    "2852039166",
+    "0xa9fea9fe",
+    "metadata",
+]
+SSRF_QUERY_AND_FRAGMENT_TAILS = ["?", "?x=1", "#", "#x", "%3f", "%3F", "%23", "%23x"]
+SSRF_CONTEXTS = ["request_body", "query_param"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("context", SSRF_CONTEXTS)
+@pytest.mark.parametrize("tail", SSRF_QUERY_AND_FRAGMENT_TAILS)
+@pytest.mark.parametrize("host", SSRF_HOSTS_WITH_BOUNDARY)
+async def test_internal_host_followed_by_query_or_fragment_flagged(
+    host: str, tail: str, context: str
+) -> None:
+    result = await sus_patterns_handler.detect(
+        content=f"http://{host}{tail}", ip_address="203.0.113.9", context=context
+    )
+    assert result["is_threat"] is True
+    assert any(threat.get("category") == "ssrf" for threat in result["threats"])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("context", SSRF_CONTEXTS)
+@pytest.mark.parametrize(
+    "host",
+    ["169.254.169.254.example.com", "metadata.google.internal.example.com"],
+)
+async def test_internal_host_as_label_prefix_of_a_public_name_stays_clean(
+    host: str, context: str
+) -> None:
+    result = await sus_patterns_handler.detect(
+        content=f"http://{host}?x=1", ip_address="203.0.113.9", context=context
+    )
+    assert result["is_threat"] is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("context", SSRF_CONTEXTS)
+@pytest.mark.parametrize(
+    "value",
+    [
+        "../secrets.yml",
+        "../config/secrets.yml",
+        "../credentials.json",
+        "../id_rsa",
+        "../.env",
+        "../password",
+        "../server.pem",
+        "../private/secret.txt",
+    ],
+)
+async def test_single_step_traversal_toward_a_secret_flagged(
+    value: str, context: str
+) -> None:
+    result = await sus_patterns_handler.detect(
+        content=value, ip_address="203.0.113.9", context=context
+    )
+    assert result["is_threat"] is True
+    assert any(t.get("category") == "dir_traversal" for t in result["threats"])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("context", SSRF_CONTEXTS)
+@pytest.mark.parametrize(
+    "value",
+    [
+        "../relative",
+        "../styles.css",
+        "../private/canary.txt",
+        "../secretary.html",
+        "../password-reset.html",
+        "../tokens.css",
+    ],
+)
+async def test_single_step_traversal_toward_an_ordinary_file_stays_clean(
+    value: str, context: str
+) -> None:
+    result = await sus_patterns_handler.detect(
+        content=value, ip_address="203.0.113.9", context=context
+    )
+    assert result["is_threat"] is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("context", SSRF_CONTEXTS)
+@pytest.mark.parametrize(
+    "value",
+    [
+        "see the localhost? docs",
+        "http://example.com/localhost?x",
+        "a 127.0.0.1# note",
+        "visit 169.254.169.254%23 now",
+        "../secrets/README.md",
+        "../credentials/index.html",
+        "../config/password/notes.txt",
+    ],
+)
+async def test_host_text_and_directory_mentions_keep_the_old_clean_verdict(
+    value: str, context: str
+) -> None:
+    result = await sus_patterns_handler.detect(
+        content=value, ip_address="203.0.113.9", context=context
+    )
+    assert result["is_threat"] is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("context", SSRF_CONTEXTS)
+@pytest.mark.parametrize(
+    "value",
+    [
+        "http://localhost?x=1",
+        "http://user@169.254.169.254#frag",
+        "https://metadata.google.internal:80?",
+    ],
+)
+async def test_url_host_followed_by_query_or_fragment_stays_flagged(
+    value: str, context: str
+) -> None:
+    result = await sus_patterns_handler.detect(
+        content=value, ip_address="203.0.113.9", context=context
+    )
+    assert result["is_threat"] is True

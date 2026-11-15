@@ -90,6 +90,7 @@ from guard_core.sync.handlers._suspatterns_sources import (
     _CTX_CODE_INJECTION,
     _CTX_DESERIALIZATION,
     _CTX_DIR_TRAVERSAL,
+    _CTX_DIR_TRAVERSAL_VALUE,
     _CTX_FILE_INCLUSION,
     _CTX_FILE_UPLOAD,
     _CTX_HTTP_SPLIT,
@@ -113,6 +114,7 @@ from guard_core.sync.handlers._suspatterns_sources import (
     _DESERIALIZATION_RUBY_B64_RE,
     _DIR_TRAVERSAL_ETC_SENSITIVE_RE,
     _DIR_TRAVERSAL_PROC_ENVIRON_RE,
+    _DIR_TRAVERSAL_SINGLE_STEP_SENSITIVE_RE,
     _DIR_TRAVERSAL_VAR_LOG_RE,
     _DIR_TRAVERSAL_WINDOWS_INI_RE,
     _FILE_INCLUSION_BARE_HOST_RE,
@@ -277,6 +279,15 @@ BARE_UNION_SELECT_ROW = (
     + r"(?:/\*(?:[^*]|\*(?!/))*)?\Z"
 )
 
+_INTERNAL_HOST_ROW_RE = (
+    r"(?:^|\s|/)(?:(?<=://)[^\s/@]*@)?(?:localhost\.?|127\.0\.0\.1|0\.0\.0\.0|"
+    r"\[::(?:\d*)\]|\[::ffff:127\.0\.0\.1\]|169\.254(?:\.\d{1,3}){2}|"
+    r"192\.168(?:\.\d{1,3}){2}|"
+    r"10(?:\.\d{1,3}){3}|172\.(?:1[6-9]|2[0-9]|3[01])(?:\.\d{1,3}){2}|"
+    r"metadata\.google\.internal|metadata\.goog|100\.100\.100\.200)"
+    r"(?::\d+)?(?:\s|$|/|\?|#|%3f|%23)"
+)
+
 _PATTERN_DEFINITIONS: list[tuple[str, frozenset[str], str]] = [
     (r"<script[^>]*>[^<]*<\/script\s*>", _CTX_XSS, "xss"),
     (
@@ -403,6 +414,11 @@ _PATTERN_DEFINITIONS: list[tuple[str, frozenset[str], str]] = [
     (_SQLI_WAITFOR_RE, _CTX_SQLI, "sqli"),
     (r"(?:\.\.\/|\.\.\\)(?:\.\.\/|\.\.\\)+", _CTX_DIR_TRAVERSAL, "dir_traversal"),
     (_DIR_TRAVERSAL_ETC_SENSITIVE_RE, _CTX_DIR_TRAVERSAL, "dir_traversal"),
+    (
+        _DIR_TRAVERSAL_SINGLE_STEP_SENSITIVE_RE,
+        _CTX_DIR_TRAVERSAL_VALUE,
+        "dir_traversal",
+    ),
     (
         _embedded_prose_pattern(
             r"etc/(?:passwd|shadow|group|hosts|motd|issue|mysql/my\.cnf"
@@ -579,12 +595,7 @@ _PATTERN_DEFINITIONS: list[tuple[str, frozenset[str], str]] = [
     (r"(?:<!\[CDATA\[.*?\]\]>)", _CTX_XML, "xml"),
     (r"<!DOCTYPE[^>\[]*\[[\s\S]*?<!ENTITY", _CTX_XML, "xml"),
     (
-        r"(?:^|\s|/)(?:(?<=://)[^\s/@]*@)?(?:localhost\.?|127\.0\.0\.1|0\.0\.0\.0|"
-        r"\[::(?:\d*)\]|\[::ffff:127\.0\.0\.1\]|169\.254(?:\.\d{1,3}){2}|"
-        r"192\.168(?:\.\d{1,3}){2}|"
-        r"10(?:\.\d{1,3}){3}|172\.(?:1[6-9]|2[0-9]|3[01])(?:\.\d{1,3}){2}|"
-        r"metadata\.google\.internal|metadata\.goog|100\.100\.100\.200)"
-        r"(?::\d+)?(?:\s|$|/)",
+        _INTERNAL_HOST_ROW_RE,
         _CTX_SSRF,
         "ssrf",
     ),

@@ -218,6 +218,8 @@ TRAVERSAL_SUITE = [
     ("trav_etc_shadow", "url_path", "/../../../etc/shadow"),
     ("trav_proc_self_env", "url_path", "/../../proc/self/environ"),
     ("trav_deep_padding", "url_path", "/" + "a/../../" * 20 + "etc/passwd"),
+    ("trav_single_step_secret", "request_body", "../config/secrets.yml"),
+    ("trav_single_step_ordinary_file", "request_body", "../styles.css"),
 ]
 
 INCLUSION_SUITE = [

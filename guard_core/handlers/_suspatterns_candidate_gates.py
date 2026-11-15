@@ -32,6 +32,7 @@ from guard_core.handlers._suspatterns_pattern_table import (
     _ABSOLUTE_PATH_VALUE_RE,
     _CMD_PATH_CODE_EXECUTION_RE,
     _CMD_PATH_SEPARATOR_COMMAND_RE,
+    _INTERNAL_HOST_ROW_RE,
     BACKTICK_WHOLE_VALUE_RE,
 )
 from guard_core.handlers._suspatterns_pickle import (
@@ -66,6 +67,7 @@ from guard_core.handlers._suspatterns_sources import (
     _SENSITIVE_SOURCE_EXTENSION_PATH_RE,
     _SYSTEM_LOG_PATH_RE,
     _VERSION_ROOT_PATH_RE,
+    internal_host_boundary_is_a_url_host,
     path_only_extension_tail_is_valid,
 )
 
@@ -76,6 +78,7 @@ _CANDIDATE_REJECTION_VALIDATORS: tuple[
         (source, partial(named_floor_row_is_not_the_apps_own_route, source))
         for source in NAMED_FLOOR_TOKEN_SOURCES
     ),
+    (_INTERNAL_HOST_ROW_RE, lambda m, _c: internal_host_boundary_is_a_url_host(m)),
     (_LEGACY_IPV4_HOST_RE, lambda m, _c: _legacy_ipv4_match_is_blocked(m)),
     (_LDAP_WILDCARD_CHAIN_RE, lambda m, _c: _ldap_wildcard_chain_is_injection(m)),
     (_LDAP_WILDCARD_EQUALS_RE, lambda m, _c: _ldap_wildcard_chain_is_injection(m)),
