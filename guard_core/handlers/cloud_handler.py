@@ -289,8 +289,7 @@ class CloudManager(SwitchedReads):
         return index
 
     def set_store(self, store: CloudIpStoreProtocol) -> None:
-        self._store = store
-        self._redis_store_is_the_engines = False
+        self._put_the_store_in_force(store, False)
 
     def switch_store_of_the_serving_app(
         self, store: CloudIpStoreProtocol, is_the_engines_redis_store: bool = False
@@ -299,9 +298,7 @@ class CloudManager(SwitchedReads):
         against the old store must not hold requests on fail_secure for its retry
         delay: the retry is due now and the next request that needs ranges reads
         the new store."""
-        self.set_store(store)
-        self._redis_store_is_the_engines = is_the_engines_redis_store
-        self.store_switched = True
+        self._put_the_store_in_force(store, is_the_engines_redis_store, switched=True)
         self._range_failures = max(self._range_failures, 1)
         self._range_retry_at = time.monotonic()
 
@@ -321,7 +318,7 @@ class CloudManager(SwitchedReads):
         holds that app's Redis handler, and a custom store was that app's choice."""
         before = self._store_before_first_app
         if before is not None:
-            self._store, self._redis_store_is_the_engines = before
+            self._put_the_store_in_force(*before)
 
     def _store_of_the_app_in_force(
         self, store: CloudIpStoreProtocol
@@ -431,8 +428,7 @@ class CloudManager(SwitchedReads):
         if isinstance(self._store, InMemoryCloudIpStore):
             from guard_core.handlers.cloud_ip_stores import RedisCloudIpStore
 
-            self._store = RedisCloudIpStore(redis_handler)
-            self._redis_store_is_the_engines = True
+            self._put_the_store_in_force(RedisCloudIpStore(redis_handler), True)
         await self.refresh_async(providers, ttl=ttl)
 
     async def initialize_agent(self, agent_handler: AgentHandlerProtocol) -> None:

@@ -1,9 +1,11 @@
 import asyncio
 import gc
+import ipaddress
 import logging
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -453,11 +455,13 @@ class ReportingLock:
         settled: threading.Event,
         held_back: str | None = None,
         go: threading.Event | None = None,
+        after_first_exit: Callable[[], None] | None = None,
     ) -> None:
         self._lock = threading.Lock()
         self._settled = settled
         self._held_back = held_back
         self._go = go
+        self._after_first_exit = after_first_exit
         self.waited = False
         self.holder_is_asking = threading.Event()
 
@@ -545,9 +549,10 @@ def test_a_failure_of_the_same_store_inside_its_retry_window_counts_once(
 ) -> None:
     manager = CloudManager._fresh()
     store = OfflineCloudIpStore(BLOCKING)
+    manager._store = store
     with caplog.at_level(logging.ERROR, logger=manager.logger.name):
-        manager._note_switched_read_failure(store, ConnectionError("first"))
-        manager._note_switched_read_failure(store, ConnectionError("second"))
+        manager._book_the_switched_read(store, ConnectionError("first"))
+        manager._book_the_switched_read(store, ConnectionError("second"))
 
     assert manager._switch_failures == 1
     assert len(caplog.records) == 1
@@ -674,3 +679,188 @@ async def test_a_store_assignment_and_requests_are_never_held_by_a_hung_read(
 
     assert returned
     assert await _status(pipeline) == 403
+
+
+class SwitchesAsTheFlagIsCleared(CloudManager):
+    """Runs a switch on another thread at the moment the booking clears the flag."""
+
+    @property
+    def store_switched(self) -> bool:
+        return bool(self.__dict__.get("_flag", False))
+
+    @store_switched.setter
+    def store_switched(self, value: bool) -> None:
+        trap = self.__dict__.pop("_trap", None)
+        if value is False and trap is not None:
+            threading.Thread(target=trap).start()
+            self.__dict__["_settled"].wait(10)
+        self.__dict__["_flag"] = value
+
+
+def test_a_switch_landing_as_the_booking_clears_the_flag_keeps_the_flag_set(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manager = SwitchesAsTheFlagIsCleared._fresh()
+    old, new = OfflineCloudIpStore(["10.0.0.0/8"]), OfflineCloudIpStore(["30.0.0.0/8"])
+    manager.switch_store_of_the_serving_app(old)
+    settled, switched = threading.Event(), threading.Event()
+    monkeypatch.setattr(manager, "_switch_lock", ReportingLock(settled), raising=False)
+    manager.__dict__["_settled"] = settled
+
+    def switch_to_the_new_store() -> None:
+        manager.switch_store_of_the_serving_app(new)
+        switched.set()
+        settled.set()
+
+    manager.__dict__["_trap"] = switch_to_the_new_store
+    reader = threading.Thread(
+        target=lambda: asyncio.run(manager.adopt_the_switched_store(["AWS"]))
+    )
+    reader.start()
+    reader.join(30)
+
+    assert switched.wait(10)
+    assert manager._store is new
+    assert manager.store_switched is True
+
+
+class RaisesOnGet(OfflineCloudIpStore):
+    async def get(self, provider: str) -> set[str] | None:
+        raise ConnectionError("old store down")
+
+
+class SwitchesAtTheKeyCheck(
+    dict[str, set[ipaddress.IPv4Network | ipaddress.IPv6Network]]
+):
+    """A provider table that runs one hook between the check of a key and the
+    write that follows it."""
+
+    def __init__(self, hook: Callable[[], None]) -> None:
+        super().__init__()
+        self.hook: Callable[[], None] | None = hook
+
+    def __contains__(self, key: object) -> bool:
+        present = super().__contains__(key)
+        hook, self.hook = self.hook, None
+        if hook is not None:
+            hook()
+        return present
+
+
+def test_a_failed_old_read_never_blanks_the_ranges_of_a_store_switched_meanwhile(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manager = CloudManager._fresh()
+    new = OfflineCloudIpStore(["30.0.0.0/8"])
+    manager.switch_store_of_the_serving_app(RaisesOnGet(BLOCKING))
+    settled = threading.Event()
+    monkeypatch.setattr(manager, "_switch_lock", ReportingLock(settled), raising=False)
+    others: list[threading.Thread] = []
+
+    def switch_and_read_the_new_store() -> None:
+        manager.switch_store_of_the_serving_app(new)
+        asyncio.run(manager.adopt_the_switched_store(["AWS"]))
+        settled.set()
+
+    def run_it_on_another_thread() -> None:
+        other = threading.Thread(target=switch_and_read_the_new_store)
+        others.append(other)
+        other.start()
+        settled.wait(10)
+
+    manager.ip_ranges = SwitchesAtTheKeyCheck(run_it_on_another_thread)
+    reader = threading.Thread(
+        target=lambda: asyncio.run(manager.adopt_the_switched_store(["AWS"]))
+    )
+    reader.start()
+    reader.join(30)
+    for other in others:
+        other.join(10)
+
+    assert {str(net) for net in manager.ip_ranges["AWS"]} == {"30.0.0.0/8"}
+
+
+async def test_a_missing_downloader_is_not_raised_once_its_store_is_replaced() -> None:
+    manager = CloudManager._fresh()
+    store = NoDownloaderStore()
+    manager.switch_store_of_the_serving_app(store)
+    waiter = asyncio.ensure_future(manager.adopt_the_switched_store(["AWS"]))
+    for _ in range(2):
+        await asyncio.sleep(0)
+    store.release.set()
+    await asyncio.sleep(0)
+    manager.switch_store_of_the_serving_app(OfflineCloudIpStore(BLOCKING))
+
+    await waiter
+
+
+async def test_a_log_handler_calling_back_into_the_manager_never_deadlocks_the_booking(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manager = CloudManager._fresh()
+    manager.logger = logging.getLogger("reentrant.switched.read.async")
+    manager.switch_store_of_the_serving_app(AlwaysRaisesStore())
+    reentered, finished = threading.Event(), threading.Event()
+
+    class CallsBack(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            manager._keep_the_provider_known_if_the_store_read_is_in_force(
+                OfflineCloudIpStore(BLOCKING), "AWS"
+            )
+            reentered.set()
+
+    def request() -> None:
+        asyncio.run(manager.adopt_the_switched_store(["AWS"]))
+        finished.set()
+
+    handler = CallsBack()
+    manager.logger.addHandler(handler)
+    thread = threading.Thread(target=request, daemon=True)
+    thread.start()
+    try:
+        returned = finished.wait(10)
+        called_back = reentered.wait(10)
+    finally:
+        manager.logger.removeHandler(handler)
+
+    assert returned
+    assert called_back
+
+
+async def _nothing(*args: object, **kwargs: object) -> None:
+    return None
+
+
+@pytest.mark.parametrize(
+    "writer", ["set_store", "switch", "forget_state", "initialize_redis"]
+)
+def test_every_writer_of_the_store_in_force_takes_the_lock(
+    monkeypatch: pytest.MonkeyPatch, writer: str
+) -> None:
+    manager = CloudManager._fresh()
+    settled = threading.Event()
+    lock = ReportingLock(settled)
+    monkeypatch.setattr(manager, "_switch_lock", lock, raising=False)
+    monkeypatch.setattr(manager, "refresh_async", _nothing)
+    manager._store_before_first_app = (InMemoryCloudIpStore(), False)
+    store = OfflineCloudIpStore(BLOCKING)
+    writers: dict[str, Callable[[], None]] = {
+        "set_store": lambda: manager.set_store(store),
+        "switch": lambda: manager.switch_store_of_the_serving_app(store),
+        "forget_state": manager.forget_state_of_the_gone_app,
+        "initialize_redis": lambda: asyncio.run(manager.initialize_redis(MagicMock())),
+    }
+
+    def run() -> None:
+        writers[writer]()
+        settled.set()
+
+    lock._lock.acquire()
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    try:
+        assert settled.wait(10)
+        assert lock.waited
+    finally:
+        lock._lock.release()
+    thread.join(10)

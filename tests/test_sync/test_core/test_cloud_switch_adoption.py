@@ -1,8 +1,10 @@
+import ipaddress
 import logging
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -406,12 +408,17 @@ class ReportingLock:
         settled: threading.Event,
         held_back: str | None = None,
         go: threading.Event | None = None,
+        after_first_exit: Callable[[], None] | None = None,
+        only_for: str | None = None,
     ) -> None:
         self._lock = threading.Lock()
         self._settled = settled
         self._held_back = held_back
         self._go = go
+        self._after_first_exit = after_first_exit
+        self._only_for = only_for
         self.waited = False
+        self.owner: threading.Thread | None = None
         self.holder_is_asking = threading.Event()
 
     def __enter__(self) -> None:
@@ -419,12 +426,23 @@ class ReportingLock:
             self.holder_is_asking.set()
             self._go.wait()
         if not self._lock.acquire(blocking=False):
-            self.waited = True
-            self._settled.set()
+            if self._only_for in (None, threading.current_thread().name):
+                self.waited = True
+                self._settled.set()
             self._lock.acquire()
+        self.owner = threading.current_thread()
+
+    def let_other_holders_finish(self) -> None:
+        if self.owner is not threading.current_thread():
+            self._lock.acquire()
+            self._lock.release()
 
     def __exit__(self, *_: object) -> None:
+        self.owner = None
         self._lock.release()
+        hook, self._after_first_exit = self._after_first_exit, None
+        if hook is not None:
+            hook()
 
 
 class NoDownloaderStore(OfflineCloudIpStore):
@@ -493,9 +511,10 @@ def test_a_failure_of_the_same_store_inside_its_retry_window_counts_once(
 ) -> None:
     manager = CloudManager._fresh()
     store = OfflineCloudIpStore(BLOCKING)
+    manager._store = store
     with caplog.at_level(logging.ERROR, logger=manager.logger.name):
-        manager._note_switched_read_failure(store, ConnectionError("first"))
-        manager._note_switched_read_failure(store, ConnectionError("second"))
+        manager._book_the_switched_read(store, ConnectionError("first"))
+        manager._book_the_switched_read(store, ConnectionError("second"))
 
     assert manager._switch_failures == 1
     assert len(caplog.records) == 1
@@ -603,3 +622,192 @@ def test_a_store_assignment_and_requests_are_never_held_by_a_hung_read(
     assert returned
     assert answered
     assert statuses == [403]
+
+
+class SwitchesAsTheFlagIsCleared(CloudManager):
+    """Runs a switch on another thread at the moment the booking clears the flag."""
+
+    @property
+    def store_switched(self) -> bool:
+        return bool(self.__dict__.get("_flag", False))
+
+    @store_switched.setter
+    def store_switched(self, value: bool) -> None:
+        trap = self.__dict__.pop("_trap", None)
+        if value is False and trap is not None:
+            threading.Thread(target=trap).start()
+            self.__dict__["_settled"].wait(10)
+        self.__dict__["_flag"] = value
+
+
+def test_a_switch_landing_as_the_booking_clears_the_flag_keeps_the_flag_set(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manager = SwitchesAsTheFlagIsCleared._fresh()
+    old, new = OfflineCloudIpStore(["10.0.0.0/8"]), OfflineCloudIpStore(["30.0.0.0/8"])
+    manager.switch_store_of_the_serving_app(old)
+    settled, switched = threading.Event(), threading.Event()
+    monkeypatch.setattr(manager, "_switch_lock", ReportingLock(settled), raising=False)
+    manager.__dict__["_settled"] = settled
+
+    def switch_to_the_new_store() -> None:
+        manager.switch_store_of_the_serving_app(new)
+        switched.set()
+        settled.set()
+
+    manager.__dict__["_trap"] = switch_to_the_new_store
+    manager.adopt_the_switched_store(["AWS"])
+
+    assert switched.wait(10)
+    assert manager._store is new
+    assert manager.store_switched is True
+
+
+class RaisesOnGet(OfflineCloudIpStore):
+    def get(self, provider: str) -> set[str] | None:
+        raise ConnectionError("old store down")
+
+
+class SwitchesAtTheKeyCheck(
+    dict[str, set[ipaddress.IPv4Network | ipaddress.IPv6Network]]
+):
+    """A provider table that runs one hook between the check of a key and the
+    write that follows it."""
+
+    def __init__(self, hook: Callable[[], None]) -> None:
+        super().__init__()
+        self.hook: Callable[[], None] | None = hook
+
+    def __contains__(self, key: object) -> bool:
+        present = super().__contains__(key)
+        hook, self.hook = self.hook, None
+        if hook is not None:
+            hook()
+        return present
+
+
+def test_a_failed_old_read_never_blanks_the_ranges_of_a_store_switched_meanwhile(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manager = CloudManager._fresh()
+    new = OfflineCloudIpStore(["30.0.0.0/8"])
+    manager.switch_store_of_the_serving_app(RaisesOnGet(BLOCKING))
+    settled = threading.Event()
+    lock = ReportingLock(settled, only_for="other")
+    monkeypatch.setattr(manager, "_switch_lock", lock, raising=False)
+    others: list[threading.Thread] = []
+
+    def switch_and_read_the_new_store() -> None:
+        manager.switch_store_of_the_serving_app(new)
+        manager.adopt_the_switched_store(["AWS"])
+        settled.set()
+
+    def run_it_on_another_thread() -> None:
+        lock.let_other_holders_finish()
+        other = threading.Thread(target=switch_and_read_the_new_store, name="other")
+        others.append(other)
+        other.start()
+        settled.wait(10)
+
+    manager.ip_ranges = SwitchesAtTheKeyCheck(run_it_on_another_thread)
+    manager.adopt_the_switched_store(["AWS"])
+    for other in others:
+        other.join(10)
+
+    assert {str(net) for net in manager.ip_ranges["AWS"]} == {"30.0.0.0/8"}
+
+
+def test_a_missing_downloader_is_not_raised_to_a_waiter_whose_store_was_replaced(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manager = CloudManager._fresh()
+    old = NoDownloaderStore()
+    old.release.set()
+    manager.switch_store_of_the_serving_app(old)
+
+    def replace_the_store_once_the_read_is_booked() -> None:
+        read = manager._switch_read
+        assert read is not None
+        assert read[0].wait(10)
+        manager.switch_store_of_the_serving_app(OfflineCloudIpStore(BLOCKING))
+
+    monkeypatch.setattr(
+        manager,
+        "_switch_lock",
+        ReportingLock(
+            threading.Event(),
+            after_first_exit=replace_the_store_once_the_read_is_booked,
+        ),
+        raising=False,
+    )
+    raised: list[DownloaderNotInstalledError] = []
+    try:
+        manager.adopt_the_switched_store(["AWS"])
+    except DownloaderNotInstalledError as error:
+        raised.append(error)
+
+    assert raised == []
+
+
+def test_a_log_handler_calling_back_into_the_manager_never_deadlocks_the_booking(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manager = CloudManager._fresh()
+    monkeypatch.setattr(manager, "_SWITCH_READ_BOUND_SECONDS", 0.05)
+    manager.logger = logging.getLogger("reentrant.switched.read.sync")
+    manager.switch_store_of_the_serving_app(AlwaysRaisesStore())
+    reentered = threading.Event()
+
+    class CallsBack(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            manager.adopt_the_switched_store(["AWS"])
+            reentered.set()
+
+    handler = CallsBack()
+    manager.logger.addHandler(handler)
+    try:
+        manager.adopt_the_switched_store(["AWS"])
+        read = manager._switch_read
+        assert read is not None
+        finished = read[0].wait(10)
+        called_back = reentered.wait(10)
+    finally:
+        manager.logger.removeHandler(handler)
+
+    assert finished
+    assert called_back
+
+
+@pytest.mark.parametrize(
+    "writer", ["set_store", "switch", "forget_state", "initialize_redis"]
+)
+def test_every_writer_of_the_store_in_force_takes_the_lock(
+    monkeypatch: pytest.MonkeyPatch, writer: str
+) -> None:
+    manager = CloudManager._fresh()
+    settled = threading.Event()
+    lock = ReportingLock(settled)
+    monkeypatch.setattr(manager, "_switch_lock", lock, raising=False)
+    monkeypatch.setattr(manager, "refresh_async", lambda *args, **kwargs: None)
+    manager._store_before_first_app = (InMemoryCloudIpStore(), False)
+    store = OfflineCloudIpStore(BLOCKING)
+    writers: dict[str, Callable[[], None]] = {
+        "set_store": lambda: manager.set_store(store),
+        "switch": lambda: manager.switch_store_of_the_serving_app(store),
+        "forget_state": manager.forget_state_of_the_gone_app,
+        "initialize_redis": lambda: manager.initialize_redis(MagicMock()),
+    }
+
+    def run() -> None:
+        writers[writer]()
+        settled.set()
+
+    lock._lock.acquire()
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    try:
+        assert settled.wait(10)
+        assert lock.waited
+    finally:
+        lock._lock.release()
+    thread.join(10)
