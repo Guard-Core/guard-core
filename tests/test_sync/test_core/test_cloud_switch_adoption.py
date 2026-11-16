@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
+from guard_core.exceptions import DownloaderNotInstalledError
 from guard_core.models import SyncSecurityConfig
 from guard_core.protocols.response_protocol import GuardResponse
 from guard_core.sync.core.checks.factory import build_default_pipeline
@@ -296,3 +297,96 @@ def test_a_switched_store_that_keeps_failing_is_read_once_per_retry_window(
         recovered = [r for r in caplog.records if r.levelno == logging.INFO]
         assert [r for r in recovered if "read again" in r.getMessage()] != []
         assert len([r for r in recovered if "read again" in r.getMessage()]) == 1
+
+
+class HangThenRaiseStore(OfflineCloudIpStore):
+    def __init__(self, error: Exception | None = None) -> None:
+        super().__init__(BLOCKING)
+        self.release = threading.Event()
+        self.error = error or ConnectionError("old store down")
+
+    def get(self, provider: str) -> set[str] | None:
+        self.release.wait(10)
+        raise self.error
+
+
+class AlwaysRaisesStore(OfflineCloudIpStore):
+    def __init__(self) -> None:
+        super().__init__(BLOCKING)
+        self.gets = 0
+
+    def get(self, provider: str) -> set[str] | None:
+        self.gets += 1
+        raise ConnectionError("new store down")
+
+
+def _read_in_flight(manager: CloudManager) -> threading.Event:
+    read = manager._switch_read
+    assert read is not None
+    return read[0]
+
+
+def _switch_while_the_old_read_hangs(
+    new: OfflineCloudIpStore, old_error: Exception | None = None
+) -> tuple[SecurityCheckPipeline, CloudManager, HangThenRaiseStore, threading.Event]:
+    config = _config()
+    pipeline = _running_app(config)
+    assert _status(pipeline) is None
+    manager = _manager(config)
+    manager._SWITCH_READ_BOUND_SECONDS = 0.05
+    old = HangThenRaiseStore(old_error)
+    config.cloud_ip_store = old
+    _status(pipeline)
+    old_read_done = _read_in_flight(manager)
+    config.cloud_ip_store = new
+    assert _manager(config) is manager
+    return pipeline, manager, old, old_read_done
+
+
+@pytest.mark.parametrize(
+    ("old_read_fails", "old_error"),
+    [
+        (False, None),
+        (True, None),
+        (True, DownloaderNotInstalledError("old store has no downloader")),
+    ],
+)
+def test_a_replaced_store_failing_late_leaves_the_new_store_backoff(
+    caplog: pytest.LogCaptureFixture,
+    old_read_fails: bool,
+    old_error: Exception | None,
+) -> None:
+    new = AlwaysRaisesStore()
+    pipeline, manager, old, old_read_done = _switch_while_the_old_read_hangs(
+        new, old_error
+    )
+    with caplog.at_level(logging.INFO, logger=manager.logger.name):
+        _status(pipeline)
+        assert _read_in_flight(manager).wait(10)
+        reads_of_the_new_store = new.gets
+        if old_read_fails:
+            old.release.set()
+            assert old_read_done.wait(10)
+        for _ in range(10):
+            _status(pipeline)
+    old.release.set()
+    errors = [
+        r.getMessage()
+        for r in caplog.records
+        if r.levelno == logging.ERROR and "switched cloud IP store" in r.getMessage()
+    ]
+    assert manager._switch_retry_store is new
+    assert new.gets == reads_of_the_new_store
+    assert errors == ["Failed to read the switched cloud IP store: new store down"]
+
+
+def test_a_replaced_store_failing_late_leaves_the_ranges_untouched() -> None:
+    pipeline, manager, old, old_read_done = _switch_while_the_old_read_hangs(
+        NoSnapshotStore()
+    )
+    _status(pipeline)
+    del manager.ip_ranges["AWS"]
+    served = {provider: set(nets) for provider, nets in manager.ip_ranges.items()}
+    old.release.set()
+    assert old_read_done.wait(10)
+    assert manager.ip_ranges == served

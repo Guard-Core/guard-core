@@ -89,7 +89,8 @@ class SwitchedReads:
                 self.store_switched = False
                 self._note_switched_read_recovered()
         except Exception as e:
-            self._note_switched_read_failure(store, e)
+            if self._store is store:
+                self._note_switched_read_failure(store, e)
         finally:
             finished.set()
 
@@ -131,6 +132,8 @@ class SwitchedReads:
                 self._adopt_cached_ranges(provider, cached)
             except Exception as e:
                 self._reraise_missing_downloader(e)
+                if self._store is not read_of:
+                    return
                 if provider not in self.ip_ranges:
                     self.ip_ranges[provider] = set()
                 failure = failure or e

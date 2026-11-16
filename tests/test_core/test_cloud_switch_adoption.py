@@ -9,6 +9,7 @@ from guard_core.core.checks.factory import build_default_pipeline
 from guard_core.core.checks.pipeline import SecurityCheckPipeline
 from guard_core.core.initialization.handler_initializer import HandlerInitializer
 from guard_core.decorators import SecurityDecorator
+from guard_core.exceptions import DownloaderNotInstalledError
 from guard_core.handlers import cloud_handler as cloud_module
 from guard_core.handlers.cloud_handler import CloudManager, cloud_handler_for
 from guard_core.handlers.cloud_ip_stores import InMemoryCloudIpStore
@@ -346,3 +347,87 @@ def test_two_event_loops_sharing_a_manager_start_one_read_each() -> None:
                 task.cancel()
             loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
             loop.close()
+
+
+class HangThenRaiseStore(OfflineCloudIpStore):
+    def __init__(self, error: Exception | None = None) -> None:
+        super().__init__(BLOCKING)
+        self.release = asyncio.Event()
+        self.error = error or ConnectionError("old store down")
+
+    async def get(self, provider: str) -> set[str] | None:
+        await self.release.wait()
+        raise self.error
+
+
+class AlwaysRaisesStore(OfflineCloudIpStore):
+    def __init__(self) -> None:
+        super().__init__(BLOCKING)
+        self.gets = 0
+
+    async def get(self, provider: str) -> set[str] | None:
+        self.gets += 1
+        raise ConnectionError("new store down")
+
+
+async def _switch_while_the_old_read_hangs(
+    new: OfflineCloudIpStore, old_error: Exception | None = None
+) -> tuple[SecurityCheckPipeline, CloudManager, HangThenRaiseStore]:
+    config = _config()
+    pipeline = await _running_app(config)
+    assert await _status(pipeline) is None
+    manager = _manager(config)
+    manager._SWITCH_READ_BOUND_SECONDS = 0.05
+    old = HangThenRaiseStore(old_error)
+    config.cloud_ip_store = old
+    await _status(pipeline)
+    config.cloud_ip_store = new
+    assert _manager(config) is manager
+    return pipeline, manager, old
+
+
+async def _let_the_old_read_fail(old: HangThenRaiseStore) -> None:
+    old.release.set()
+    for _ in range(5):
+        await asyncio.sleep(0)
+
+
+@pytest.mark.parametrize(
+    ("old_read_fails", "old_error"),
+    [
+        (False, None),
+        (True, None),
+        (True, DownloaderNotInstalledError("old store has no downloader")),
+    ],
+)
+async def test_a_replaced_store_failing_late_leaves_the_new_store_backoff(
+    caplog: pytest.LogCaptureFixture,
+    old_read_fails: bool,
+    old_error: Exception | None,
+) -> None:
+    new = AlwaysRaisesStore()
+    pipeline, manager, old = await _switch_while_the_old_read_hangs(new, old_error)
+    with caplog.at_level(logging.INFO, logger=manager.logger.name):
+        await _status(pipeline)
+        reads_of_the_new_store = new.gets
+        if old_read_fails:
+            await _let_the_old_read_fail(old)
+        for _ in range(10):
+            await _status(pipeline)
+    errors = [
+        r.getMessage()
+        for r in caplog.records
+        if r.levelno == logging.ERROR and "switched cloud IP store" in r.getMessage()
+    ]
+    assert manager._switch_retry_store is new
+    assert new.gets == reads_of_the_new_store
+    assert errors == ["Failed to read the switched cloud IP store: new store down"]
+
+
+async def test_a_replaced_store_failing_late_leaves_the_ranges_untouched() -> None:
+    pipeline, manager, old = await _switch_while_the_old_read_hangs(NoSnapshotStore())
+    await _status(pipeline)
+    del manager.ip_ranges["AWS"]
+    served = {provider: set(nets) for provider, nets in manager.ip_ranges.items()}
+    await _let_the_old_read_fail(old)
+    assert manager.ip_ranges == served
