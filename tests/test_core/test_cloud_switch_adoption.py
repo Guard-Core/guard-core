@@ -1,5 +1,7 @@
 import asyncio
+import gc
 import logging
+import threading
 import time
 from collections.abc import Iterator
 
@@ -371,13 +373,15 @@ class AlwaysRaisesStore(OfflineCloudIpStore):
 
 
 async def _switch_while_the_old_read_hangs(
-    new: OfflineCloudIpStore, old_error: Exception | None = None
+    monkeypatch: pytest.MonkeyPatch,
+    new: OfflineCloudIpStore,
+    old_error: Exception | None = None,
 ) -> tuple[SecurityCheckPipeline, CloudManager, HangThenRaiseStore]:
     config = _config()
     pipeline = await _running_app(config)
     assert await _status(pipeline) is None
     manager = _manager(config)
-    manager._SWITCH_READ_BOUND_SECONDS = 0.05
+    monkeypatch.setattr(manager, "_SWITCH_READ_BOUND_SECONDS", 0.05)
     old = HangThenRaiseStore(old_error)
     config.cloud_ip_store = old
     await _status(pipeline)
@@ -401,12 +405,15 @@ async def _let_the_old_read_fail(old: HangThenRaiseStore) -> None:
     ],
 )
 async def test_a_replaced_store_failing_late_leaves_the_new_store_backoff(
+    monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
     old_read_fails: bool,
     old_error: Exception | None,
 ) -> None:
     new = AlwaysRaisesStore()
-    pipeline, manager, old = await _switch_while_the_old_read_hangs(new, old_error)
+    pipeline, manager, old = await _switch_while_the_old_read_hangs(
+        monkeypatch, new, old_error
+    )
     with caplog.at_level(logging.INFO, logger=manager.logger.name):
         await _status(pipeline)
         reads_of_the_new_store = new.gets
@@ -424,10 +431,246 @@ async def test_a_replaced_store_failing_late_leaves_the_new_store_backoff(
     assert errors == ["Failed to read the switched cloud IP store: new store down"]
 
 
-async def test_a_replaced_store_failing_late_leaves_the_ranges_untouched() -> None:
-    pipeline, manager, old = await _switch_while_the_old_read_hangs(NoSnapshotStore())
+async def test_a_replaced_store_failing_late_leaves_the_ranges_untouched(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pipeline, manager, old = await _switch_while_the_old_read_hangs(
+        monkeypatch, NoSnapshotStore()
+    )
     await _status(pipeline)
     del manager.ip_ranges["AWS"]
     served = {provider: set(nets) for provider, nets in manager.ip_ranges.items()}
     await _let_the_old_read_fail(old)
     assert manager.ip_ranges == served
+
+
+class ReportingLock:
+    """A lock that says when a thread had to wait for it, and can hold one named
+    thread back before it takes the lock."""
+
+    def __init__(
+        self,
+        settled: threading.Event,
+        held_back: str | None = None,
+        go: threading.Event | None = None,
+    ) -> None:
+        self._lock = threading.Lock()
+        self._settled = settled
+        self._held_back = held_back
+        self._go = go
+        self.waited = False
+        self.holder_is_asking = threading.Event()
+
+    def __enter__(self) -> None:
+        if self._go is not None and threading.current_thread().name == self._held_back:
+            self.holder_is_asking.set()
+            self._go.wait()
+        if not self._lock.acquire(blocking=False):
+            self.waited = True
+            self._settled.set()
+            self._lock.acquire()
+
+    def __exit__(self, *_: object) -> None:
+        self._lock.release()
+
+    def hold(self) -> None:
+        self._lock.acquire()
+
+    def release(self) -> None:
+        self._lock.release()
+
+
+class NoDownloaderStore(OfflineCloudIpStore):
+    def __init__(self) -> None:
+        super().__init__(BLOCKING)
+        self.gets = 0
+        self.release = threading.Event()
+
+    async def get(self, provider: str) -> set[str] | None:
+        self.gets += 1
+        while not self.release.is_set():
+            await asyncio.sleep(0)
+        raise DownloaderNotInstalledError("no httpx")
+
+
+async def test_a_store_without_a_downloader_reaches_every_waiting_request(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    manager = CloudManager._fresh()
+    store = NoDownloaderStore()
+    manager.switch_store_of_the_serving_app(store)
+    with caplog.at_level(logging.INFO, logger=manager.logger.name):
+        waiting = [
+            asyncio.create_task(manager.adopt_the_switched_store(["AWS"]))
+            for _ in range(3)
+        ]
+        for _ in range(3):
+            await asyncio.sleep(0)
+        store.release.set()
+        results = await asyncio.gather(*waiting, return_exceptions=True)
+
+    assert [type(result) for result in results] == [DownloaderNotInstalledError] * 3
+    assert store.gets == 1
+    assert manager._switch_failures == 0
+    assert manager.store_switched is True
+    assert [r for r in caplog.records if r.levelno >= logging.ERROR] == []
+
+
+async def test_a_missing_downloader_nobody_waited_for_is_retrieved_and_raised_next(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    manager = CloudManager._fresh()
+    monkeypatch.setattr(manager, "_SWITCH_READ_BOUND_SECONDS", 0.05)
+    store = NoDownloaderStore()
+    manager.switch_store_of_the_serving_app(store)
+    await manager.adopt_the_switched_store(["AWS"])
+    read = manager._switch_reads[asyncio.get_running_loop()][0]
+    assert not read.done()
+
+    store.release.set()
+    await asyncio.wait([read])
+    manager._switch_reads.clear()
+    del read
+    with caplog.at_level(logging.ERROR, logger="asyncio"):
+        gc.collect()
+
+    assert [r.getMessage() for r in caplog.records if r.name == "asyncio"] == []
+    with pytest.raises(DownloaderNotInstalledError):
+        await manager.adopt_the_switched_store(["AWS"])
+    assert store.gets == 2
+
+
+def test_a_failure_of_the_same_store_inside_its_retry_window_counts_once(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    manager = CloudManager._fresh()
+    store = OfflineCloudIpStore(BLOCKING)
+    with caplog.at_level(logging.ERROR, logger=manager.logger.name):
+        manager._note_switched_read_failure(store, ConnectionError("first"))
+        manager._note_switched_read_failure(store, ConnectionError("second"))
+
+    assert manager._switch_failures == 1
+    assert len(caplog.records) == 1
+
+
+class FailsTogetherStore(OfflineCloudIpStore):
+    def __init__(self, readers: int) -> None:
+        super().__init__(BLOCKING)
+        self.gets = 0
+        self.together = threading.Barrier(readers)
+
+    async def get(self, provider: str) -> set[str] | None:
+        self.gets += 1
+        self.together.wait(10)
+        raise ConnectionError("store down")
+
+
+def test_event_loops_in_threads_failing_together_count_one_outage(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    manager = CloudManager._fresh()
+    store = FailsTogetherStore(3)
+    manager.switch_store_of_the_serving_app(store)
+    threads = [
+        threading.Thread(
+            target=lambda: asyncio.run(manager.adopt_the_switched_store(["AWS"]))
+        )
+        for _ in range(3)
+    ]
+    with caplog.at_level(logging.ERROR, logger=manager.logger.name):
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(30)
+
+    assert store.gets == 3
+    assert manager._switch_failures == 1
+    assert len(caplog.records) == 1
+
+
+def test_the_backoff_check_and_the_start_of_a_read_are_one_step_under_the_lock(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manager = CloudManager._fresh()
+    store = OfflineCloudIpStore(BLOCKING)
+    manager.switch_store_of_the_serving_app(store)
+    settled = threading.Event()
+    lock = ReportingLock(settled)
+    monkeypatch.setattr(manager, "_switch_lock", lock, raising=False)
+    lock.hold()
+
+    def request() -> None:
+        asyncio.run(manager.adopt_the_switched_store(["AWS"]))
+        settled.set()
+
+    thread = threading.Thread(target=request, daemon=True)
+    thread.start()
+    try:
+        assert settled.wait(10)
+        assert lock.waited
+        assert manager._switch_reads == {}
+    finally:
+        lock.release()
+    thread.join(10)
+    assert manager.store_switched is False
+
+
+def test_an_old_read_never_overwrites_the_ranges_of_a_store_switched_meanwhile(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manager = CloudManager._fresh()
+    old, new = OfflineCloudIpStore(["10.0.0.0/8"]), OfflineCloudIpStore(["30.0.0.0/8"])
+    manager.switch_store_of_the_serving_app(old)
+    settled, in_adopt = threading.Event(), threading.Event()
+    monkeypatch.setattr(manager, "_switch_lock", ReportingLock(settled), raising=False)
+    real_adopt = manager._adopt_cached_ranges
+    adopted: list[str] = []
+
+    def pausing_adopt(provider: str, cached: set[str] | None) -> bool:
+        adopted.append(provider)
+        if len(adopted) == 1:
+            in_adopt.set()
+            assert settled.wait(10)
+        return real_adopt(provider, cached)
+
+    monkeypatch.setattr(manager, "_adopt_cached_ranges", pausing_adopt)
+
+    def switch_and_read_the_new_store() -> None:
+        assert in_adopt.wait(10)
+        manager.switch_store_of_the_serving_app(new)
+        asyncio.run(manager.adopt_the_switched_store(["AWS"]))
+        settled.set()
+
+    switcher = threading.Thread(target=switch_and_read_the_new_store)
+    switcher.start()
+    asyncio.run(manager._read_the_snapshot(old, ["AWS"]))
+    switcher.join(10)
+
+    assert manager.store_switched is False
+    assert {str(net) for net in manager.ip_ranges["AWS"]} == {"30.0.0.0/8"}
+
+
+async def test_a_store_assignment_and_requests_are_never_held_by_a_hung_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = _config()
+    pipeline = await _running_app(config)
+    assert await _status(pipeline) is None
+    monkeypatch.setattr(_manager(config), "_SWITCH_READ_BOUND_SECONDS", 0.05)
+    hung = NeverAnswersStore()
+    config.cloud_ip_store = hung
+    assert await _status(pipeline) is None
+    assigned = threading.Event()
+
+    def assign() -> None:
+        config.cloud_ip_store = OfflineCloudIpStore(BLOCKING)
+        assigned.set()
+
+    thread = threading.Thread(target=assign)
+    thread.start()
+    returned = await asyncio.get_running_loop().run_in_executor(None, assigned.wait, 10)
+    hung.release.set()
+    thread.join(10)
+
+    assert returned
+    assert await _status(pipeline) == 403

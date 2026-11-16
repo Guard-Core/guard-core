@@ -327,13 +327,15 @@ def _read_in_flight(manager: CloudManager) -> threading.Event:
 
 
 def _switch_while_the_old_read_hangs(
-    new: OfflineCloudIpStore, old_error: Exception | None = None
+    monkeypatch: pytest.MonkeyPatch,
+    new: OfflineCloudIpStore,
+    old_error: Exception | None = None,
 ) -> tuple[SecurityCheckPipeline, CloudManager, HangThenRaiseStore, threading.Event]:
     config = _config()
     pipeline = _running_app(config)
     assert _status(pipeline) is None
     manager = _manager(config)
-    manager._SWITCH_READ_BOUND_SECONDS = 0.05
+    monkeypatch.setattr(manager, "_SWITCH_READ_BOUND_SECONDS", 0.05)
     old = HangThenRaiseStore(old_error)
     config.cloud_ip_store = old
     _status(pipeline)
@@ -352,13 +354,14 @@ def _switch_while_the_old_read_hangs(
     ],
 )
 def test_a_replaced_store_failing_late_leaves_the_new_store_backoff(
+    monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
     old_read_fails: bool,
     old_error: Exception | None,
 ) -> None:
     new = AlwaysRaisesStore()
     pipeline, manager, old, old_read_done = _switch_while_the_old_read_hangs(
-        new, old_error
+        monkeypatch, new, old_error
     )
     with caplog.at_level(logging.INFO, logger=manager.logger.name):
         _status(pipeline)
@@ -380,9 +383,11 @@ def test_a_replaced_store_failing_late_leaves_the_new_store_backoff(
     assert errors == ["Failed to read the switched cloud IP store: new store down"]
 
 
-def test_a_replaced_store_failing_late_leaves_the_ranges_untouched() -> None:
+def test_a_replaced_store_failing_late_leaves_the_ranges_untouched(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     pipeline, manager, old, old_read_done = _switch_while_the_old_read_hangs(
-        NoSnapshotStore()
+        monkeypatch, NoSnapshotStore()
     )
     _status(pipeline)
     del manager.ip_ranges["AWS"]
@@ -390,3 +395,211 @@ def test_a_replaced_store_failing_late_leaves_the_ranges_untouched() -> None:
     old.release.set()
     assert old_read_done.wait(10)
     assert manager.ip_ranges == served
+
+
+class ReportingLock:
+    """A lock that says when a thread had to wait for it, and can hold one named
+    thread back before it takes the lock."""
+
+    def __init__(
+        self,
+        settled: threading.Event,
+        held_back: str | None = None,
+        go: threading.Event | None = None,
+    ) -> None:
+        self._lock = threading.Lock()
+        self._settled = settled
+        self._held_back = held_back
+        self._go = go
+        self.waited = False
+        self.holder_is_asking = threading.Event()
+
+    def __enter__(self) -> None:
+        if self._go is not None and threading.current_thread().name == self._held_back:
+            self.holder_is_asking.set()
+            self._go.wait()
+        if not self._lock.acquire(blocking=False):
+            self.waited = True
+            self._settled.set()
+            self._lock.acquire()
+
+    def __exit__(self, *_: object) -> None:
+        self._lock.release()
+
+
+class NoDownloaderStore(OfflineCloudIpStore):
+    def __init__(self) -> None:
+        super().__init__(BLOCKING)
+        self.gets = 0
+        self.release = threading.Event()
+
+    def get(self, provider: str) -> set[str] | None:
+        self.gets += 1
+        self.release.wait(10)
+        raise DownloaderNotInstalledError("no httpx")
+
+
+def test_a_store_without_a_downloader_reaches_every_waiting_request(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    manager = CloudManager._fresh()
+    store = NoDownloaderStore()
+    manager.switch_store_of_the_serving_app(store)
+    raised: list[BaseException | None] = []
+
+    def request() -> None:
+        try:
+            manager.adopt_the_switched_store(["AWS"])
+            raised.append(None)
+        except DownloaderNotInstalledError as error:
+            raised.append(error)
+
+    with caplog.at_level(logging.INFO, logger=manager.logger.name):
+        threads = [threading.Thread(target=request) for _ in range(3)]
+        for thread in threads:
+            thread.start()
+        store.release.set()
+        for thread in threads:
+            thread.join(30)
+
+    assert [type(result) for result in raised] == [DownloaderNotInstalledError] * 3
+    assert manager._switch_failures == 0
+    assert manager.store_switched is True
+    assert [r for r in caplog.records if r.levelno >= logging.ERROR] == []
+
+
+def test_a_missing_downloader_nobody_waited_for_is_raised_to_the_next_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manager = CloudManager._fresh()
+    monkeypatch.setattr(manager, "_SWITCH_READ_BOUND_SECONDS", 0.05)
+    store = NoDownloaderStore()
+    manager.switch_store_of_the_serving_app(store)
+    manager.adopt_the_switched_store(["AWS"])
+    read = manager._switch_read
+    assert read is not None
+    assert not read[0].is_set()
+
+    store.release.set()
+    assert read[0].wait(10)
+
+    with pytest.raises(DownloaderNotInstalledError):
+        manager.adopt_the_switched_store(["AWS"])
+    assert store.gets == 2
+
+
+def test_a_failure_of_the_same_store_inside_its_retry_window_counts_once(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    manager = CloudManager._fresh()
+    store = OfflineCloudIpStore(BLOCKING)
+    with caplog.at_level(logging.ERROR, logger=manager.logger.name):
+        manager._note_switched_read_failure(store, ConnectionError("first"))
+        manager._note_switched_read_failure(store, ConnectionError("second"))
+
+    assert manager._switch_failures == 1
+    assert len(caplog.records) == 1
+
+
+def test_a_thread_that_waited_for_the_lock_starts_no_read_inside_the_retry_window(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manager = CloudManager._fresh()
+    store = AlwaysRaisesStore()
+    manager.switch_store_of_the_serving_app(store)
+    go = threading.Event()
+    lock = ReportingLock(threading.Event(), held_back="late", go=go)
+    monkeypatch.setattr(manager, "_switch_lock", lock)
+    late = threading.Thread(
+        target=lambda: manager.adopt_the_switched_store(["AWS"]), name="late"
+    )
+    late.start()
+    assert lock.holder_is_asking.wait(10)
+
+    manager.adopt_the_switched_store(["AWS"])
+    assert manager._switch_failures == 1
+    go.set()
+    late.join(10)
+
+    assert store.gets == 1
+    assert manager._switch_failures == 1
+
+
+def test_an_old_read_never_overwrites_the_ranges_of_a_store_switched_meanwhile(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manager = CloudManager._fresh()
+    old, new = OfflineCloudIpStore(["10.0.0.0/8"]), OfflineCloudIpStore(["30.0.0.0/8"])
+    manager.switch_store_of_the_serving_app(old)
+    settled, in_adopt = threading.Event(), threading.Event()
+    monkeypatch.setattr(manager, "_switch_lock", ReportingLock(settled))
+    real_adopt = manager._adopt_cached_ranges
+    adopted: list[str] = []
+
+    def pausing_adopt(provider: str, cached: set[str] | None) -> bool:
+        adopted.append(provider)
+        if len(adopted) == 1:
+            in_adopt.set()
+            assert settled.wait(10)
+        return real_adopt(provider, cached)
+
+    monkeypatch.setattr(manager, "_adopt_cached_ranges", pausing_adopt)
+
+    def switch_and_read_the_new_store() -> None:
+        assert in_adopt.wait(10)
+        manager.switch_store_of_the_serving_app(new)
+        manager.adopt_the_switched_store(["AWS"])
+        settled.set()
+
+    switcher = threading.Thread(target=switch_and_read_the_new_store)
+    switcher.start()
+    manager._read_the_snapshot(old, ["AWS"])
+    switcher.join(10)
+
+    assert manager.store_switched is False
+    assert {str(net) for net in manager.ip_ranges["AWS"]} == {"30.0.0.0/8"}
+
+
+def test_two_managers_never_wait_for_each_others_lock() -> None:
+    first, second = CloudManager._fresh(), CloudManager._fresh()
+
+    assert first._switch_lock is not second._switch_lock
+    with first._switch_lock:
+        second.switch_store_of_the_serving_app(OfflineCloudIpStore(BLOCKING))
+        second.adopt_the_switched_store(["AWS"])
+
+    assert second.store_switched is False
+
+
+def test_a_store_assignment_and_requests_are_never_held_by_a_hung_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = _config()
+    pipeline = _running_app(config)
+    assert _status(pipeline) is None
+    monkeypatch.setattr(_manager(config), "_SWITCH_READ_BOUND_SECONDS", 0.05)
+    hung = NeverAnswersStore()
+    config.cloud_ip_store = hung
+    assert _status(pipeline) is None
+    assigned = threading.Event()
+
+    def assign() -> None:
+        config.cloud_ip_store = OfflineCloudIpStore(BLOCKING)
+        assigned.set()
+
+    thread = threading.Thread(target=assign)
+    thread.start()
+    returned = assigned.wait(10)
+    statuses: list[int | None] = []
+    requester = threading.Thread(
+        target=lambda: statuses.append(_status(pipeline)), daemon=True
+    )
+    requester.start()
+    requester.join(10)
+    answered = not requester.is_alive()
+    hung.release.set()
+    thread.join(10)
+
+    assert returned
+    assert answered
+    assert statuses == [403]

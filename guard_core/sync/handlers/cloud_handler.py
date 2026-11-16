@@ -216,6 +216,7 @@ class CloudManager(SwitchedReads):
         instance._range_indexes = {}
         instance._range_donor = None
         instance.store_switched = False
+        instance._switch_lock = threading.Lock()
         return instance
 
     @classmethod
