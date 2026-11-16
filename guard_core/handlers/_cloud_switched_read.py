@@ -63,13 +63,7 @@ class SwitchedReads:
         with self._switch_lock:
             if self._switched_store_read_is_backing_off():
                 return
-            loop = asyncio.get_running_loop()
-            for closed in [known for known in self._switch_reads if known.is_closed()]:
-                del self._switch_reads[closed]
-            read = self._switch_reads.get(loop)
-            if read is None or read[0].done() or read[1] is not self._store:
-                task = asyncio.create_task(self._read_the_switched_store(providers))
-                read = self._switch_reads[loop] = (task, self._store, time.monotonic())
+            read = self._read_of_this_loop(providers)
         left = self._SWITCH_READ_BOUND_SECONDS - (time.monotonic() - read[2])
         if left <= 0:
             return
@@ -77,6 +71,18 @@ class SwitchedReads:
         raised = read[0].result() if done else None
         if raised is not None:
             raise raised
+
+    def _read_of_this_loop(
+        self, providers: Collection[str]
+    ) -> tuple[asyncio.Task[Exception | None], object, float]:
+        loop = asyncio.get_running_loop()
+        for closed in [known for known in self._switch_reads if known.is_closed()]:
+            del self._switch_reads[closed]
+        read = self._switch_reads.get(loop)
+        if read is None or read[0].done() or read[1] is not self._store:
+            task = asyncio.create_task(self._read_the_switched_store(providers))
+            read = self._switch_reads[loop] = (task, self._store, time.monotonic())
+        return read
 
     def _switched_store_read_is_backing_off(self) -> bool:
         return (
