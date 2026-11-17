@@ -1,3 +1,5 @@
+import atexit
+import contextlib
 import logging
 import sys
 import threading
@@ -20,25 +22,97 @@ from guard_core.sync.protocols.cloud_ip_store_protocol import SyncCloudIpStorePr
 # (an outage and its recovery), so only a flood of switches reaches it.
 _LINES_PER_DRAIN = 8
 
+# How long the interpreter waits at exit for the lines a hand-off drain still has
+# to write. It is the bound a request waits for a switched read, so exit never
+# holds longer than one request would; a handler that writes a line in 20 ms
+# clears the 30 lines of a flood (0.6 s) well inside it.
+_EXIT_WAIT_SECONDS = 5.0
+
+_HANDOFFS: dict[threading.Thread, "SwitchedReads"] = {}
+
+
+def _report_a_failed_write(error: BaseException) -> None:
+    """Report a failed write as ``logging.Handler.handleError`` reports a failed
+    emit: to stderr, only when ``logging.raiseExceptions`` is set and there is a
+    stderr; never raised."""
+    if logging.raiseExceptions and sys.stderr:
+        with contextlib.suppress(OSError, ValueError):
+            traceback.print_exception(error, file=sys.stderr)
+
+
+def _live_hand_offs() -> list[tuple[threading.Thread, "SwitchedReads"]]:
+    return [(t, m) for t, m in list(_HANDOFFS.items()) if t.is_alive()]
+
+
+def _free_the_handler_locks_a_hung_write_holds(logger: logging.Logger | None) -> None:
+    """``logging.shutdown`` takes every handler's lock, and a handler that hangs
+    in ``emit`` holds its own: a handler whose lock is held gets a fresh one, so
+    that the exit does not wait for the write that hangs."""
+    while logger is not None:
+        for handler in logger.handlers:
+            lock = handler.lock
+            if lock is None:
+                continue
+            if lock.acquire(False):
+                lock.release()
+            else:
+                handler.lock = threading.RLock()
+        logger = logger.parent if logger.propagate else None
+
+
+def _wait_for_the_hand_off_drains() -> None:
+    deadline = time.monotonic() + _EXIT_WAIT_SECONDS
+    hung = _live_hand_offs()
+    while hung and time.monotonic() < deadline:
+        hung[0][0].join(deadline - time.monotonic())
+        hung = _live_hand_offs()
+    if hung:
+        managers = {id(m): m for _, m in hung}
+        for manager in managers.values():
+            _free_the_handler_locks_a_hung_write_holds(manager.logger)
+        unwritten = len(hung) + sum(len(m._switch_lines) for m in managers.values())
+        _report_a_failed_write(
+            TimeoutError(
+                f"{unwritten} booked log lines of the switched cloud IP store were "
+                f"not written: a log handler did not return within "
+                f"{_EXIT_WAIT_SECONDS:g} seconds at exit"
+            )
+        )
+
+
+atexit.register(_wait_for_the_hand_off_drains)
+
 
 class _RetryStash:
     """The retry state of stores that are no longer in force, each held by a weak
     reference to its store: a store put back finds its state again, a store nobody
     holds any more releases it. A store that cannot be weakly referenced keeps
-    none."""
+    none, except the one replaced last, which is held strongly until the next
+    replacement."""
 
     def __init__(self) -> None:
         self._entries: dict[int, tuple[weakref.ref[object], int, float]] = {}
+        self._last_unweakable: tuple[object, int, float] | None = None
 
     def keep(self, store: object, failures: int, retry_at: float) -> None:
+        """Called at every replacement: the store replaced now is the only one
+        held strongly, and only when it cannot be weakly referenced."""
+        self._last_unweakable = None
+        if store is None or not failures:
+            return
         key = id(store)
         try:
             ref = weakref.ref(store, partial(self._forget, key))
         except TypeError:
+            self._last_unweakable = (store, failures, retry_at)
             return
         self._entries[key] = (ref, failures, retry_at)
 
     def take(self, store: object) -> tuple[int, float] | None:
+        last = self._last_unweakable
+        if last is not None and last[0] is store:
+            self._last_unweakable = None
+            return last[1], last[2]
         entry = self._entries.pop(id(store), None)
         if entry is None or entry[0]() is not store:
             return None
@@ -140,9 +214,13 @@ class SwitchedReads:
                     self._refresh_from_store_or_providers(providers, 0, read_only=True)
             except Exception as e:
                 error = e
-            raised = self._book_the_switched_read(store, error)
-            if raised is not None:
-                missing_downloader.append(raised)
+            try:
+                raised = self._book_the_switched_read(store, error)
+            except Exception as e:
+                _report_a_failed_write(e)
+            else:
+                if raised is not None:
+                    missing_downloader.append(raised)
         finally:
             finished.set()
 
@@ -178,64 +256,83 @@ class SwitchedReads:
         """Write the booked lines in the order they were booked, with no lock held:
         one thread drains at a time, and a line booked meanwhile, by another thread
         or by a log handler that calls back, is written by that drain. A line whose
-        write raises never strands the ones behind it: the first failure is raised
-        once the queue is empty. One caller writes at most ``_LINES_PER_DRAIN``
-        lines; what is left, and what an interrupt left, goes to a new drain on its
-        own thread, which the interpreter waits for at exit."""
-        with self._switch_lock:
-            if self._switch_emitting:
-                return
-            self._switch_emitting = True
-        failure: Exception | None = None
-        for _ in range(_LINES_PER_DRAIN):
-            line = self._next_booked_line()
-            if line is None:
-                break
-            try:
-                line()
-            except Exception as e:
-                failure = failure or e
-            except BaseException:
-                self._stop_draining()
-                raise
-        else:
-            self._hand_the_rest_to_a_new_drain()
+        write raises never strands the ones behind it: the first failure of the
+        lines this caller wrote is raised to it once its part is done. One caller
+        writes at most ``_LINES_PER_DRAIN`` lines; what is left, and what an
+        interrupt left (a line popped and not yet started included), goes to a new
+        drain on its own thread. A failed write in that drain has no caller to
+        receive it, so it is reported as a failed emit is (``_report_a_failed_write``)
+        and never reaches ``threading.excepthook``."""
+        taken: list[Callable[[], None]] = []
+        mine = False
+        try:
+            with self._switch_lock:
+                if self._switch_emitting:
+                    return
+                self._switch_emitting = True
+                mine = True
+            failure = self._write_the_booked_lines(taken)
+        except BaseException:
+            if mine:
+                self._end_this_drain(taken)
+            raise
         if failure is not None:
             raise failure
 
-    def _next_booked_line(self) -> Callable[[], None] | None:
+    def _write_the_booked_lines(
+        self, taken: list[Callable[[], None]]
+    ) -> Exception | None:
+        failure: Exception | None = None
+        for _ in range(_LINES_PER_DRAIN):
+            line = self._next_booked_line(taken)
+            if line is None:
+                return failure
+            taken.clear()
+            try:
+                line()
+            except Exception as e:
+                failure = failure if failure is not None else e
+        self._end_this_drain(taken)
+        return failure
+
+    def _next_booked_line(
+        self, taken: list[Callable[[], None]]
+    ) -> Callable[[], None] | None:
         with self._switch_lock:
             if not self._switch_lines:
                 self._switch_emitting = False
                 return None
             line, self._switch_lines = self._switch_lines[0], self._switch_lines[1:]
+            taken.append(line)
             return line
 
-    def _stop_draining(self) -> None:
+    def _end_this_drain(self, taken: list[Callable[[], None]]) -> None:
+        """Give up the drain: a popped line that was never started goes back to the
+        front of the queue, and what is queued goes to a drain on its own thread."""
         with self._switch_lock:
             self._switch_emitting = False
-            left = bool(self._switch_lines)
-        if left:
-            self._start_a_drain_with_no_caller()
-
-    def _hand_the_rest_to_a_new_drain(self) -> None:
-        with self._switch_lock:
-            self._switch_emitting = False
+            self._switch_lines = (*taken, *self._switch_lines)
             left = bool(self._switch_lines)
         if left:
             self._start_a_drain_with_no_caller()
 
     def _start_a_drain_with_no_caller(self) -> None:
-        threading.Thread(target=self._drain_and_report_a_failed_write).start()
+        """A daemon thread, so a handler that never returns cannot hold the
+        interpreter's exit; ``_wait_for_the_hand_off_drains`` waits for the lines
+        at exit, up to ``_EXIT_WAIT_SECONDS``."""
+        thread = threading.Thread(
+            target=self._drain_and_report_a_failed_write, daemon=True
+        )
+        _HANDOFFS[thread] = self
+        thread.start()
 
     def _drain_and_report_a_failed_write(self) -> None:
-        """A drain no caller waits for reports a failed write as the logging module
-        reports a failed emit, and never raises out of its thread."""
         try:
             self._emit_the_booked_lines()
-        except Exception:
-            if logging.raiseExceptions:
-                traceback.print_exc(file=sys.stderr)
+        except Exception as e:
+            _report_a_failed_write(e)
+        finally:
+            _HANDOFFS.pop(threading.current_thread(), None)
 
     def _count_the_failure(self, store: object) -> bool:
         """Count a failed read of a switched store, retried on the cadence of a
@@ -298,11 +395,10 @@ class SwitchedReads:
         if self._switch_retry_store is store:
             return
         stash = self._switch_stash = self._switch_stash or _RetryStash()
-        if self._switch_retry_store is not None and self._switch_failures:
-            stash.keep(
-                self._switch_retry_store, self._switch_failures, self._switch_retry_at
-            )
         kept = stash.take(store)
+        stash.keep(
+            self._switch_retry_store, self._switch_failures, self._switch_retry_at
+        )
         self._switch_retry_store = store if kept else None
         self._switch_failures, self._switch_retry_at = kept or (0, 0.0)
 

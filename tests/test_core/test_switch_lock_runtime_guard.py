@@ -2,8 +2,9 @@ import _warnings
 import ast
 import inspect
 import logging
+import uuid
 import warnings
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
 from functools import partial
 from pathlib import Path
 from warnings import warn as warn_bound_before_the_guard
@@ -47,14 +48,56 @@ class ToldStore(OfflineCloudIpStore):
         return await super().get(provider)
 
 
+class Overrides(logging.Handler):
+    """A handler that overrides ``handle`` and never calls super."""
+
+    def handle(self, record: logging.LogRecord) -> bool:
+        return True
+
+    def emit(self, record: logging.LogRecord) -> None:
+        pass
+
+
+class SlottedStore:
+    """A store that cannot be weakly referenced."""
+
+    __slots__ = ()
+
+    async def get(self, provider: str) -> set[str] | None:
+        raise ConnectionError("down")
+
+    async def set(
+        self, provider: str, ranges: set[str], ttl: int | None = None
+    ) -> None:
+        pass
+
+    async def clear(self) -> None:
+        pass
+
+
+_LOGGERS: list[logging.Logger] = []
+
+
 def _manager() -> tuple[CloudManager, Lines]:
     manager = CloudManager._fresh()
-    manager.logger = logging.getLogger(f"switch.lock.guard.{id(manager)}")
+    manager.logger = logging.getLogger(f"switch.lock.guard.{uuid.uuid4().hex}")
+    _LOGGERS.append(manager.logger)
     manager.logger.propagate = False
     manager.logger.setLevel(logging.DEBUG)
     lines = Lines()
     manager.logger.addHandler(lines)
     return manager, lines
+
+
+@pytest.fixture(autouse=True)
+def _release_the_loggers_of_the_test() -> Iterator[None]:
+    yield
+    while _LOGGERS:
+        logger = _LOGGERS.pop()
+        for handler in list(logger.handlers):
+            logger.removeHandler(handler)
+        for log_filter in list(logger.filters):
+            logger.removeFilter(log_filter)
 
 
 async def _adopt(manager: CloudManager) -> None:
@@ -120,6 +163,28 @@ async def _book_the_read_of_a_replaced_store(manager: CloudManager) -> list[str]
     return []
 
 
+async def _switch_a_failed_store_away_and_back(manager: CloudManager) -> list[str]:
+    failed = ToldStore(ConnectionError("down"))
+    manager.switch_store_of_the_serving_app(failed)
+    await _adopt(manager)
+    manager.switch_store_of_the_serving_app(ToldStore())
+    manager.switch_store_of_the_serving_app(failed)
+    return ["ERROR"]
+
+
+async def _switch_a_failed_slotted_store_away_and_back(
+    manager: CloudManager,
+) -> list[str]:
+    failed = SlottedStore()
+    manager.switch_store_of_the_serving_app(failed)
+    await _adopt(manager)
+    manager.switch_store_of_the_serving_app(ToldStore())
+    manager.switch_store_of_the_serving_app(failed)
+    manager.switch_store_of_the_serving_app(ToldStore())
+    manager.switch_store_of_the_serving_app(ToldStore())
+    return ["ERROR"]
+
+
 async def _put_the_store_in_force(manager: CloudManager) -> list[str]:
     manager.set_store(ToldStore())
     manager.switch_store_of_the_serving_app(ToldStore())
@@ -171,6 +236,10 @@ DRIVEN_PATHS: dict[str, Callable[[CloudManager], Awaitable[list[str]]]] = {
     "fail_then_recover": _fail_then_recover,
     "read_a_store_without_a_downloader": _read_a_store_without_a_downloader,
     "book_the_read_of_a_replaced_store": _book_the_read_of_a_replaced_store,
+    "switch_a_failed_store_away_and_back": _switch_a_failed_store_away_and_back,
+    "switch_a_failed_slotted_store_away_and_back": (
+        _switch_a_failed_slotted_store_away_and_back
+    ),
     "put_the_store_in_force": _put_the_store_in_force,
     "drain_a_line_that_raises": _drain_a_line_that_raises,
     "drain_a_line_that_is_interrupted": _drain_a_line_that_is_interrupted,
@@ -217,7 +286,7 @@ async def test_every_function_that_takes_the_switch_lock_is_driven_by_a_case(
         taken_by |= watch.taken_by
 
     sites = _functions_that_take_the_switch_lock()
-    assert len(sites) >= 9
+    assert len(sites) >= 8
     assert sites - taken_by == set()
 
 
@@ -235,6 +304,14 @@ def _a_record() -> logging.LogRecord:
     return logging.LogRecord("elsewhere", logging.INFO, "f", 1, "m", (), None)
 
 
+def _a_logger_with(handler: logging.Handler) -> logging.Logger:
+    logger = logging.getLogger(f"switch.lock.guard.elsewhere.{uuid.uuid4().hex}")
+    logger.propagate = False
+    logger.addHandler(handler)
+    _LOGGERS.append(logger)
+    return logger
+
+
 @pytest.mark.parametrize(
     "act",
     [
@@ -242,6 +319,10 @@ def _a_record() -> logging.LogRecord:
         lambda: logging.warning("the root logger"),
         lambda: logging.getLogger("elsewhere").handle(_a_record()),
         lambda: Lines().handle(_a_record()),
+        lambda: Overrides().handle(_a_record()),
+        lambda: logging.NullHandler().handle(_a_record()),
+        lambda: Lines().emit(_a_record()),
+        lambda: _a_logger_with(Overrides()).callHandlers(_a_record()),
         lambda: warnings.warn("a warning", stacklevel=1),
         lambda: warnings.warn_explicit("a warning", UserWarning, "f", 1),
         lambda: warn_bound_before_the_guard("a prebound warn", stacklevel=1),
@@ -252,6 +333,10 @@ def _a_record() -> logging.LogRecord:
         "root",
         "logger-handle",
         "handler-handle",
+        "handle-overridden-without-super",
+        "null-handler-handle",
+        "handler-emit-direct",
+        "call-handlers",
         "warn",
         "warn-explicit",
         "prebound-warn",
@@ -275,3 +360,44 @@ def test_the_guard_ignores_what_is_made_outside_the_lock(
         logging.getLogger("elsewhere").handle(_a_record())
 
     assert watch.made_under_the_lock == []
+
+
+def _the_hooks() -> dict[str, object]:
+    return {
+        "isEnabledFor": logging.Logger.isEnabledFor,
+        "logger handle": logging.Logger.handle,
+        "handler handle": logging.Handler.handle,
+        "handler emit": logging.Handler.emit,
+        "handler attributes": logging.Handler.__getattribute__,
+        "handler dict": dict(vars(logging.Handler)),
+        "record factory": logging.getLogRecordFactory(),
+        "showwarning": warnings.showwarning,
+        "warning filters": list(warnings.filters),
+    }
+
+
+def test_every_hook_is_put_back_when_the_with_exits(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manager, _ = _manager()
+    lock, hooks = manager._switch_lock, _the_hooks()
+
+    with watching_the_switch_lock(manager, monkeypatch):
+        assert _the_hooks() != hooks
+
+    assert _the_hooks() == hooks
+    assert manager._switch_lock is lock
+
+
+def test_every_hook_is_put_back_when_the_with_exits_on_an_exception(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manager, _ = _manager()
+    lock, hooks = manager._switch_lock, _the_hooks()
+
+    with pytest.raises(RuntimeError, match="inside"):
+        with watching_the_switch_lock(manager, monkeypatch):
+            raise RuntimeError("inside")
+
+    assert _the_hooks() == hooks
+    assert manager._switch_lock is lock
