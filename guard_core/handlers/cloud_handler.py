@@ -56,6 +56,7 @@ from guard_core.handlers._cloud_provider_registry import (
 )
 from guard_core.handlers._cloud_range_index import NetworkIndex
 from guard_core.handlers._cloud_range_urls import RANGE_URL_BY_PROVIDER
+from guard_core.handlers._cloud_switched_read import SwitchedReads
 from guard_core.handlers._downloader import require_downloader_installed
 from guard_core.handlers._retry_cadence import (
     describe_retry_cadence,
@@ -151,7 +152,7 @@ class _GraceClock:
 _GRACE_CLOCKS: PerApp[_GraceClock] = PerApp("cloud_grace", _GraceClock)
 
 
-class CloudManager:
+class CloudManager(SwitchedReads):
     _instance = None
     ip_ranges: dict[str, set[ipaddress.IPv4Network | ipaddress.IPv6Network]]
     network_regions: dict[str, dict[str, str]]
@@ -214,6 +215,8 @@ class CloudManager:
         instance._range_indexes = {}
         instance._range_donor = None
         instance.store_switched = False
+        instance._switch_lock = threading.Lock()
+        instance._switch_reads = {}
         return instance
 
     @classmethod
@@ -286,8 +289,7 @@ class CloudManager:
         return index
 
     def set_store(self, store: CloudIpStoreProtocol) -> None:
-        self._store = store
-        self._redis_store_is_the_engines = False
+        self._put_the_store_in_force(store, False)
 
     def switch_store_of_the_serving_app(
         self, store: CloudIpStoreProtocol, is_the_engines_redis_store: bool = False
@@ -296,19 +298,14 @@ class CloudManager:
         against the old store must not hold requests on fail_secure for its retry
         delay: the retry is due now and the next request that needs ranges reads
         the new store."""
-        self.set_store(store)
-        self._redis_store_is_the_engines = is_the_engines_redis_store
-        self.store_switched = True
+        self._put_the_store_in_force(store, is_the_engines_redis_store, switched=True)
         self._range_failures = max(self._range_failures, 1)
         self._range_retry_at = time.monotonic()
 
     async def adopt_the_switched_store(self, providers: Collection[str]) -> None:
-        """Read the snapshot of a store assigned while the app runs, once, for the
-        request that needs ranges, whatever the old store had loaded. The fetch,
-        when the snapshot is missing, stays with the regular refresh."""
-        self.store_switched = False
-        if self._store is not None:
-            await self._refresh_from_store_or_providers(providers, 0, read_only=True)
+        """Read the snapshot of a store assigned while the app runs, for the
+        requests that need ranges (see ``SwitchedReads``)."""
+        await self.adopt_switched_store_read(providers)
 
     def remember_state_before_the_first_app(self) -> None:
         self._store_before_first_app = (
@@ -321,7 +318,7 @@ class CloudManager:
         holds that app's Redis handler, and a custom store was that app's choice."""
         before = self._store_before_first_app
         if before is not None:
-            self._store, self._redis_store_is_the_engines = before
+            self._put_the_store_in_force(*before)
 
     def _store_of_the_app_in_force(
         self, store: CloudIpStoreProtocol
@@ -431,8 +428,7 @@ class CloudManager:
         if isinstance(self._store, InMemoryCloudIpStore):
             from guard_core.handlers.cloud_ip_stores import RedisCloudIpStore
 
-            self._store = RedisCloudIpStore(redis_handler)
-            self._redis_store_is_the_engines = True
+            self._put_the_store_in_force(RedisCloudIpStore(redis_handler), True)
         await self.refresh_async(providers, ttl=ttl)
 
     async def initialize_agent(self, agent_handler: AgentHandlerProtocol) -> None:
@@ -478,19 +474,10 @@ class CloudManager:
         return any(not self.ip_ranges.get(name) for name in blocked)
 
     def _adopt_cached_ranges(self, provider: str, cached: set[str] | None) -> bool:
-        if cached is None:
-            return False
-        if not cached:
-            self._warn_unusable_cache(provider, set())
-            return False
-        try:
-            nets, regions = _decode_cached(cached)
-        except ValueError:
+        adopted = self._adopt_cached_ranges_unlogged(provider, cached)
+        if not adopted and cached is not None:
             self._warn_unusable_cache(provider, cached)
-            return False
-        self.ip_ranges[provider] = nets
-        self.network_regions[provider] = regions
-        return True
+        return adopted
 
     async def refresh_async(
         self, providers: Collection[str] = _ALL_PROVIDERS, ttl: int = 3600
@@ -507,12 +494,14 @@ class CloudManager:
             await self._refresh_providers_via_redis_handler(providers, ttl=ttl)
             return
 
+        if read_only:
+            await self._read_the_snapshot(self._store, providers)
+            return
+
         store = self._store_of_the_app_in_force(self._store)
         for provider in _bare_provider_names(providers):
             try:
                 if self._adopt_cached_ranges(provider, await store.get(provider)):
-                    continue
-                if read_only:
                     continue
 
                 downloaded = self._ranges_downloaded_within(provider, ttl)

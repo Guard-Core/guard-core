@@ -51,7 +51,7 @@ from guard_core.protocols.cloud_ip_store_protocol import (
 from guard_core.protocols.geo_ip_protocol import GeoIPHandler
 from guard_core.protocols.request_protocol import GuardRequest
 from guard_core.protocols.response_protocol import GuardResponse
-from guard_core.sync.protocols.cloud_ip_store_protocol import (
+from guard_core.sync._cloud_ip_store_protocol import (
     SyncCloudIpStoreFactory,
     SyncCloudIpStoreProtocol,
 )
