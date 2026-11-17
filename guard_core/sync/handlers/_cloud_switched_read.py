@@ -1,11 +1,15 @@
 import logging
 import threading
 import time
-from collections.abc import Collection
+from collections.abc import Callable, Collection
+from functools import partial
 from typing import TYPE_CHECKING
 
 from guard_core.exceptions import DownloaderNotInstalledError
-from guard_core.sync.handlers._cloud_provider_registry import _bare_provider_names
+from guard_core.sync.handlers._cloud_provider_registry import (
+    _bare_provider_names,
+    _decode_cached,
+)
 from guard_core.sync.handlers._retry_cadence import retry_delay_seconds
 from guard_core.sync.protocols.cloud_ip_store_protocol import SyncCloudIpStoreProtocol
 
@@ -19,10 +23,13 @@ class SwitchedReads:
     _redis_store_is_the_engines: bool
     logger: logging.Logger
     ip_ranges: dict
+    network_regions: dict
     store_switched: bool
     _switch_read: tuple[threading.Event, object, float, list[Exception]] | None = None
     _switch_lock: threading.Lock
     _switch_failures: int = 0
+    _switch_lines: tuple[Callable[[], None], ...] = ()
+    _switch_emitting: bool = False
     _switch_retry_at: float = 0.0
     _switch_retry_store: object = None
     # How long, counted from the start of the read of a switched store, requests
@@ -37,11 +44,9 @@ class SwitchedReads:
             self, store: SyncCloudIpStoreProtocol
         ) -> SyncCloudIpStoreProtocol: ...
 
-        def _adopt_cached_ranges(
-            self, provider: str, cached: set[str] | None
-        ) -> bool: ...
-
         def _reraise_missing_downloader(self, error: Exception) -> None: ...
+
+        def _warn_unusable_cache(self, provider: str, entries: set[str]) -> None: ...
 
         def _refresh_from_store_or_providers(
             self, providers: Collection[str], ttl: int, read_only: bool = False
@@ -118,18 +123,41 @@ class SwitchedReads:
                 return None
             if isinstance(error, DownloaderNotInstalledError):
                 return error
-            recovered_after = 0
-            first_of_an_outage = False
             if error is None:
                 self.store_switched = False
-                recovered_after = self._count_the_recovery()
-            else:
-                first_of_an_outage = self._count_the_failure(store)
-        if recovered_after:
-            self._note_switched_read_recovered(recovered_after)
-        if first_of_an_outage:
-            self._note_switched_read_failure(error)
+                failed = self._count_the_recovery(store)
+                if failed:
+                    self._book_the_line(
+                        partial(self._note_switched_read_recovered, failed)
+                    )
+            elif self._count_the_failure(store):
+                self._book_the_line(partial(self._note_switched_read_failure, error))
+        self._emit_the_booked_lines()
         return None
+
+    def _book_the_line(self, line: Callable[[], None]) -> None:
+        self._switch_lines = (*self._switch_lines, line)
+
+    def _emit_the_booked_lines(self) -> None:
+        """Write the booked lines in the order they were booked, with no lock held:
+        one thread drains at a time, and a line booked meanwhile, by another thread
+        or by a log handler that calls back, is written by that drain."""
+        with self._switch_lock:
+            if self._switch_emitting:
+                return
+            self._switch_emitting = True
+        while True:
+            with self._switch_lock:
+                if not self._switch_lines:
+                    self._switch_emitting = False
+                    return
+                line, self._switch_lines = self._switch_lines[0], self._switch_lines[1:]
+            try:
+                line()
+            except BaseException:
+                with self._switch_lock:
+                    self._switch_emitting = False
+                raise
 
     def _count_the_failure(self, store: object) -> bool:
         """Count a failed read of a switched store, retried on the cadence of a
@@ -150,8 +178,10 @@ class SwitchedReads:
         )
         return first
 
-    def _count_the_recovery(self) -> int:
-        failed = self._switch_failures
+    def _count_the_recovery(self, store: object) -> int:
+        """The failed attempts that belong to ``store``: a count kept for a store
+        since replaced is no attempt of this one."""
+        failed = self._switch_failures if self._switch_retry_store is store else 0
         self._switch_failures = 0
         self._switch_retry_at = 0.0
         return failed
@@ -195,8 +225,23 @@ class SwitchedReads:
         with self._switch_lock:
             if self._store is not read_of:
                 return False
-            self._adopt_cached_ranges(provider, cached)
-            return True
+            adopted = self._adopt_cached_ranges_unlogged(provider, cached)
+        if not adopted and cached is not None:
+            self._warn_unusable_cache(provider, cached)
+        return True
+
+    def _adopt_cached_ranges_unlogged(
+        self, provider: str, cached: set[str] | None
+    ) -> bool:
+        if not cached:
+            return False
+        try:
+            nets, regions = _decode_cached(cached)
+        except ValueError:
+            return False
+        self.ip_ranges[provider] = nets
+        self.network_regions[provider] = regions
+        return True
 
     def _read_the_snapshot(
         self, read_of: SyncCloudIpStoreProtocol, providers: Collection[str]

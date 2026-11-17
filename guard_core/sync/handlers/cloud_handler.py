@@ -474,19 +474,10 @@ class CloudManager(SwitchedReads):
         return any(not self.ip_ranges.get(name) for name in blocked)
 
     def _adopt_cached_ranges(self, provider: str, cached: set[str] | None) -> bool:
-        if cached is None:
-            return False
-        if not cached:
-            self._warn_unusable_cache(provider, set())
-            return False
-        try:
-            nets, regions = _decode_cached(cached)
-        except ValueError:
+        adopted = self._adopt_cached_ranges_unlogged(provider, cached)
+        if not adopted and cached is not None:
             self._warn_unusable_cache(provider, cached)
-            return False
-        self.ip_ranges[provider] = nets
-        self.network_regions[provider] = regions
-        return True
+        return adopted
 
     def refresh_async(
         self, providers: Collection[str] = _ALL_PROVIDERS, ttl: int = 3600

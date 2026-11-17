@@ -552,7 +552,7 @@ def test_an_old_read_never_overwrites_the_ranges_of_a_store_switched_meanwhile(
     manager.switch_store_of_the_serving_app(old)
     settled, in_adopt = threading.Event(), threading.Event()
     monkeypatch.setattr(manager, "_switch_lock", ReportingLock(settled))
-    real_adopt = manager._adopt_cached_ranges
+    real_adopt = manager._adopt_cached_ranges_unlogged
     adopted: list[str] = []
 
     def pausing_adopt(provider: str, cached: set[str] | None) -> bool:
@@ -562,7 +562,7 @@ def test_an_old_read_never_overwrites_the_ranges_of_a_store_switched_meanwhile(
             assert settled.wait(10)
         return real_adopt(provider, cached)
 
-    monkeypatch.setattr(manager, "_adopt_cached_ranges", pausing_adopt)
+    monkeypatch.setattr(manager, "_adopt_cached_ranges_unlogged", pausing_adopt)
 
     def switch_and_read_the_new_store() -> None:
         assert in_adopt.wait(10)
@@ -811,3 +811,111 @@ def test_every_writer_of_the_store_in_force_takes_the_lock(
     finally:
         lock._lock.release()
     thread.join(10)
+
+
+class RecordingHandler(logging.Handler):
+    def __init__(self) -> None:
+        super().__init__()
+        self.lines: list[tuple[str, str]] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.lines.append((record.levelname, record.getMessage()))
+
+
+class UnusableSnapshotStore(OfflineCloudIpStore):
+    def get(self, provider: str) -> set[str] | None:
+        return {"not-a-network"}
+
+
+def test_a_handler_calling_back_on_the_unusable_cache_warning_never_deadlocks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manager = CloudManager._fresh()
+    monkeypatch.setattr(manager, "_SWITCH_READ_BOUND_SECONDS", 0.05)
+    manager.logger = logging.getLogger("reentrant.unusable.cache.sync")
+    manager.switch_store_of_the_serving_app(UnusableSnapshotStore(BLOCKING))
+    called_back = threading.Event()
+
+    class CallsBack(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            manager.set_store(OfflineCloudIpStore(BLOCKING))
+            called_back.set()
+
+    handler = CallsBack()
+    manager.logger.addHandler(handler)
+    manager.logger.setLevel(logging.WARNING)
+    finished = threading.Event()
+    manager.adopt_the_switched_store(["AWS"])
+    read = manager._switch_read
+    assert read is not None
+
+    def wait_for_the_read() -> None:
+        if read[0].wait(10):
+            finished.set()
+
+    threading.Thread(target=wait_for_the_read, daemon=True).start()
+    try:
+        returned = finished.wait(10)
+        called = called_back.wait(10)
+    finally:
+        manager.logger.removeHandler(handler)
+
+    assert returned
+    assert called
+    assert not manager._switch_lock.locked()
+
+
+def test_the_booked_lines_are_written_in_the_order_they_were_booked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manager = CloudManager._fresh()
+    store = OfflineCloudIpStore(BLOCKING)
+    manager._store = store
+    manager.logger = logging.getLogger("ordered.switched.read.sync")
+    recorded = RecordingHandler()
+    manager.logger.addHandler(recorded)
+    manager.logger.setLevel(logging.INFO)
+    held, go = threading.Event(), threading.Event()
+    real_failure_line = manager._note_switched_read_failure
+
+    def slow_failure_line(error: Exception | None) -> None:
+        held.set()
+        assert go.wait(10)
+        real_failure_line(error)
+
+    monkeypatch.setattr(manager, "_note_switched_read_failure", slow_failure_line)
+    failing = threading.Thread(
+        target=lambda: manager._book_the_switched_read(store, ConnectionError("down")),
+        daemon=True,
+    )
+    recovering = threading.Thread(
+        target=lambda: manager._book_the_switched_read(store, None), daemon=True
+    )
+    failing.start()
+    assert held.wait(10)
+    recovering.start()
+    recovering.join(10)
+    go.set()
+    failing.join(10)
+    manager.logger.removeHandler(recorded)
+
+    assert [level for level, _ in recorded.lines] == ["ERROR", "INFO"]
+
+
+def test_a_recovery_line_never_counts_the_failures_of_a_replaced_store(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    manager = CloudManager._fresh()
+    failed_one, healthy_one = (
+        OfflineCloudIpStore(BLOCKING),
+        OfflineCloudIpStore(BLOCKING),
+    )
+    manager._store = failed_one
+    with caplog.at_level(logging.INFO, logger=manager.logger.name):
+        manager._book_the_switched_read(failed_one, ConnectionError("down"))
+        manager._store = healthy_one
+        manager._book_the_switched_read(healthy_one, None)
+
+    assert [
+        r.getMessage() for r in caplog.records if "read again" in r.getMessage()
+    ] == []
