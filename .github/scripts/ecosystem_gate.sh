@@ -102,7 +102,7 @@ fi
 echo "::endgroup::"
 
 # COLUMNS keeps pytest from truncating the failure message in the short summary, which the expected-failures judging reads.
-run_env=(IPINFO_TOKEN="${IPINFO_TOKEN:-test_token}" REDIS_URL="${REDIS_URL:-redis://localhost:6379}" COLUMNS=1000)
+run_env=(IPINFO_TOKEN="${IPINFO_TOKEN:-test_token}" REDIS_URL="${REDIS_URL:-redis://localhost:6538}" COLUMNS=1000)
 if [ -n "$redis_prefix" ]; then
   run_env+=(REDIS_PREFIX="$redis_prefix")
 fi
