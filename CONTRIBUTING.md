@@ -77,7 +77,7 @@ make test-3.11
 make local-test
 
 # Localise a leaked-resource ResourceWarning to the test that caused it (opt-in, adds real wall time)
-GUARD_TESTS_GC_PER_TEST=1 REDIS_URL=redis://localhost:6379 uv run pytest -v
+GUARD_TESTS_GC_PER_TEST=1 REDIS_URL=redis://localhost:6538 uv run pytest -v
 ```
 
 ### Style Guidelines

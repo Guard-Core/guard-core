@@ -308,13 +308,13 @@ addopts = "--cov=guard_core --cov-report=term-missing"
 
 ```bash
 # Run specific test file
-REDIS_URL=redis://localhost:6379 uv run pytest tests/test_checks.py -v
+REDIS_URL=redis://localhost:6538 uv run pytest tests/test_checks.py -v
 
 # Run with pattern matching
-REDIS_URL=redis://localhost:6379 uv run pytest -k "rate_limit" -v
+REDIS_URL=redis://localhost:6538 uv run pytest -k "rate_limit" -v
 
 # Force gc.collect() after every test to localise a leaked-resource ResourceWarning to the test that caused it (opt-in, adds real wall time, so it stays off by default)
-GUARD_TESTS_GC_PER_TEST=1 REDIS_URL=redis://localhost:6379 uv run pytest -v
+GUARD_TESTS_GC_PER_TEST=1 REDIS_URL=redis://localhost:6538 uv run pytest -v
 ```
 
 ### Testing Modular Components

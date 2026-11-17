@@ -9,7 +9,7 @@ from guard_core.handlers.redis_handler import RedisHandlerBase, close_redis_clie
 from guard_core.handlers.security_headers_handler import SecurityHeadersManager
 from guard_core.models import SecurityConfig
 
-REDIS_URL = os.getenv("REDIS_URL") or "redis://localhost:6379"
+REDIS_URL = os.getenv("REDIS_URL") or "redis://localhost:6538"
 PREFIX = "wp16reset:"
 
 

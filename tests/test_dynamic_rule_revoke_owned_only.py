@@ -19,7 +19,7 @@ from guard_core.handlers.redis_handler import RedisManager
 from guard_core.models import DynamicRules, SecurityConfig
 from tests.conftest import suite_redis_prefix
 
-REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379")
+REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6538")
 IP = "198.51.100.90"
 OTHER = "198.51.100.91"
 THIRD = "198.51.100.92"

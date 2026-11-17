@@ -137,7 +137,7 @@ jobs:
       redis:
         image: redis:8.10.3@sha256:de1068af6f552240dfab67bcc9bfef99bfc60f776bb4580ef077ea4c8c97e848
         ports:
-          - 6379:6379
+          - 6538:6379
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 10s
@@ -180,7 +180,7 @@ jobs:
 
       - name: Run tests
         run: |
-          COVERAGE_FILE=coverage-py${MATRIX_PYTHON_VERSION}.data IPINFO_TOKEN="${IPINFO_TOKEN}" REDIS_URL='redis://localhost:6379' GUARD_TESTS_MAX_TEST_SECONDS=180 uv run pytest -v --cov=guard_core -W error
+          COVERAGE_FILE=coverage-py${MATRIX_PYTHON_VERSION}.data IPINFO_TOKEN="${IPINFO_TOKEN}" REDIS_URL='redis://localhost:6538' GUARD_TESTS_MAX_TEST_SECONDS=180 uv run pytest -v --cov=guard_core -W error
         env:
           MATRIX_PYTHON_VERSION: ${{ matrix.python-version }}
           IPINFO_TOKEN: ${{ secrets.IPINFO_TOKEN || 'test_token' }}
@@ -207,7 +207,7 @@ jobs:
       redis:
         image: redis:8.10.3@sha256:de1068af6f552240dfab67bcc9bfef99bfc60f776bb4580ef077ea4c8c97e848
         ports:
-          - 6379:6379
+          - 6538:6379
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 10s
@@ -257,7 +257,7 @@ jobs:
 
       - name: Run tests
         run: |
-          COVERAGE_FILE=coverage-lowest-direct-py${MATRIX_PYTHON_VERSION}.data IPINFO_TOKEN="${IPINFO_TOKEN}" REDIS_URL='redis://localhost:6379' GUARD_TESTS_MAX_TEST_SECONDS=180 uv run --no-sync pytest -v --cov=guard_core -W error
+          COVERAGE_FILE=coverage-lowest-direct-py${MATRIX_PYTHON_VERSION}.data IPINFO_TOKEN="${IPINFO_TOKEN}" REDIS_URL='redis://localhost:6538' GUARD_TESTS_MAX_TEST_SECONDS=180 uv run --no-sync pytest -v --cov=guard_core -W error
         env:
           MATRIX_PYTHON_VERSION: ${{ matrix.python-version }}
           IPINFO_TOKEN: ${{ secrets.IPINFO_TOKEN || 'test_token' }}
@@ -277,7 +277,7 @@ jobs:
       redis:
         image: redis:8.10.3@sha256:de1068af6f552240dfab67bcc9bfef99bfc60f776bb4580ef077ea4c8c97e848
         ports:
-          - 6379:6379
+          - 6538:6379
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 10s
@@ -355,7 +355,7 @@ jobs:
 
       - name: Run tests at this redis-py (-W error, 100% branch coverage)
         run: |
-          COVERAGE_FILE=coverage-redis-py${REDIS_PY}.data IPINFO_TOKEN="${IPINFO_TOKEN}" REDIS_URL='redis://localhost:6379' GUARD_TESTS_MAX_TEST_SECONDS=180 uv run --no-sync pytest -v --cov=guard_core --cov-branch --cov-fail-under=100 -W error
+          COVERAGE_FILE=coverage-redis-py${REDIS_PY}.data IPINFO_TOKEN="${IPINFO_TOKEN}" REDIS_URL='redis://localhost:6538' GUARD_TESTS_MAX_TEST_SECONDS=180 uv run --no-sync pytest -v --cov=guard_core --cov-branch --cov-fail-under=100 -W error
         env:
           IPINFO_TOKEN: ${{ secrets.IPINFO_TOKEN || 'test_token' }}
 
@@ -452,11 +452,11 @@ jobs:
       # The udp-stub cases bind 127.0.0.1:53 and need the libc resolver pointed there, which a compose
       # network never does (it always resolves through 127.0.0.11), so they run on their own on the
       # default bridge with --dns 127.0.0.1, in the image the compose build made. The suite's Redis is the
-      # one compose published on host port 6379, reached through host-gateway. A skipped case fails the step.
+      # service container published on host port 6538, reached through host-gateway. A skipped case fails the step.
       - name: Run the silent-resolver geo download cases in Docker
         shell: bash
         run: |
-          docker run --rm --dns 127.0.0.1 --add-host host.docker.internal:host-gateway -e REDIS_URL=redis://host.docker.internal:6379 -e GIT_OPTIONAL_LOCKS=0 -e IPINFO_TOKEN=test_token "guard-core-py${MATRIX_PYTHON_VERSION}" pytest -q -p no:cacheprovider -W error --no-cov -rs tests/test_sync/test_geo_download_setup.py | tee geo-download.out
+          docker run --rm --dns 127.0.0.1 --add-host host.docker.internal:host-gateway -e REDIS_URL=redis://host.docker.internal:6538 -e GIT_OPTIONAL_LOCKS=0 -e IPINFO_TOKEN=test_token "guard-core-py${MATRIX_PYTHON_VERSION}" pytest -q -p no:cacheprovider -W error --no-cov -rs tests/test_sync/test_geo_download_setup.py | tee geo-download.out
           ! grep -q '^SKIPPED' geo-download.out
         env:
           MATRIX_PYTHON_VERSION: ${{ matrix.python-version }}

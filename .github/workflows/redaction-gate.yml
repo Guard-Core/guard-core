@@ -32,7 +32,7 @@ jobs:
       redis:
         image: redis:8.10.3@sha256:de1068af6f552240dfab67bcc9bfef99bfc60f776bb4580ef077ea4c8c97e848
         ports:
-          - 6379:6379
+          - 6538:6379
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 10s
@@ -76,7 +76,7 @@ jobs:
       - name: Run the generative redaction gate
         id: genprobe
         env:
-          REDIS_URL: redis://localhost:6379
+          REDIS_URL: redis://localhost:6538
           STEPS_PLAN_OUTPUTS_LIMIT: ${{ steps.plan.outputs.limit }}
           STEPS_PLAN_OUTPUTS_SEEDS: ${{ steps.plan.outputs.seeds }}
         run: |

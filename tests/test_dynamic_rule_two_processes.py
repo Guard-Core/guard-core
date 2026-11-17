@@ -6,7 +6,7 @@ import redis
 
 from tests.conftest import suite_redis_prefix
 
-REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379")
+REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6538")
 SCRIPT = """
 import asyncio, sys
 from guard_core.handlers.dynamic_rule_handler import DynamicRuleManager

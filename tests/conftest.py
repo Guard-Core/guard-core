@@ -96,7 +96,7 @@ _staged_defaults_module._changed_defaults_logged = _AlreadyLogged(
 )
 
 IPINFO_TOKEN = os.getenv("IPINFO_TOKEN") or "test_token"
-REDIS_URL = os.getenv("REDIS_URL") or "redis://localhost:6379"
+REDIS_URL = os.getenv("REDIS_URL") or "redis://localhost:6538"
 _REDIS_PREFIX_BASE = os.getenv("REDIS_PREFIX") or "test:guard_core:"
 REDIS_PREFIX = f"{_REDIS_PREFIX_BASE}{os.getpid()}:{secrets.token_hex(4)}:"
 
@@ -128,8 +128,8 @@ def _guard_core_logger_names() -> list[str]:
 
 @pytest.fixture(scope="session", autouse=True)
 def _engine_default_redis_url_follows_redis_url() -> None:
-    # A SecurityConfig built without redis_url falls back to localhost:6379, the
-    # host Redis, which the network guard refuses.
+    # A SecurityConfig built without redis_url falls back to the suite Redis
+    # (6538): the network guard refuses every loopback form of port 6379.
     # The WSGI form is a class of its own with its own copy of each field.
     for config_class in (SecurityConfig, SecurityConfig[SyncGuardRequest]):
         config_class.model_fields["redis_url"].default = REDIS_URL

@@ -13,7 +13,7 @@ from guard_core.handlers.redis_handler import RedisManager
 from guard_core.models import SecurityConfig
 from tests.conftest import suite_redis_prefix
 
-REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379")
+REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6538")
 NETWORK = "198.51.100.0/24"
 HOST = "203.0.113.20"
 EXEC = "redis.asyncio.client.Pipeline.execute"

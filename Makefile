@@ -252,7 +252,7 @@ test-3.15:
 
 .PHONY: local-test
 local-test:
-	@REDIS_URL=redis://localhost:6379 uv run pytest -v --cov=guard_core --cov-report=term-missing
+	@REDIS_URL=redis://localhost:6538 uv run pytest -v --cov=guard_core --cov-report=term-missing
 	@$(CLEAN_CACHES)
 
 
@@ -264,8 +264,8 @@ attack-sim:
 .PHONY: integration-test
 integration-test:
 	@STATUS=0; \
-	INTEGRATION_TESTS=1 REDIS_URL=$${REDIS_URL:-redis://localhost:6379} IPINFO_TOKEN=$${IPINFO_TOKEN:-test_token} env $${REDIS_PREFIX:+REDIS_PREFIX="$$REDIS_PREFIX"} uv run pytest tests/integration -m integration -v || STATUS=1; \
-	INTEGRATION_TESTS=1 REDIS_URL=$${REDIS_URL:-redis://localhost:6379} IPINFO_TOKEN=$${IPINFO_TOKEN:-test_token} env $${REDIS_PREFIX:+REDIS_PREFIX="$$REDIS_PREFIX"} uv run pytest tests/test_sync/integration -m integration -v || STATUS=1; \
+	INTEGRATION_TESTS=1 REDIS_URL=$${REDIS_URL:-redis://localhost:6538} IPINFO_TOKEN=$${IPINFO_TOKEN:-test_token} env $${REDIS_PREFIX:+REDIS_PREFIX="$$REDIS_PREFIX"} uv run pytest tests/integration -m integration -v || STATUS=1; \
+	INTEGRATION_TESTS=1 REDIS_URL=$${REDIS_URL:-redis://localhost:6538} IPINFO_TOKEN=$${IPINFO_TOKEN:-test_token} env $${REDIS_PREFIX:+REDIS_PREFIX="$$REDIS_PREFIX"} uv run pytest tests/test_sync/integration -m integration -v || STATUS=1; \
 	$(CLEAN_CACHES); \
 	exit $$STATUS
 

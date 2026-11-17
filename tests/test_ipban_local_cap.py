@@ -12,7 +12,7 @@ from guard_core.models import SecurityConfig
 from tests.conftest import suite_redis_prefix
 from tests.ipban_redis_fake import fake_ban_redis
 
-REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379")
+REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6538")
 HOST = "203.0.113.20"
 CAP = 1
 

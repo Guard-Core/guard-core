@@ -240,7 +240,7 @@ async def test_a_grouped_ban_of_text_that_is_not_a_network_is_refused() -> None:
 @pytest.fixture
 async def live_redis() -> AsyncGenerator[RedisManager, None]:
     config = SecurityConfig(
-        redis_url=os.environ.get("REDIS_URL", "redis://localhost:6379"),
+        redis_url=os.environ.get("REDIS_URL", "redis://localhost:6538"),
         redis_prefix=suite_redis_prefix("wp6-edges"),
     )
     manager = RedisManager(config)

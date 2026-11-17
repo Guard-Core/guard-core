@@ -37,7 +37,7 @@ def test_a_real_redis_url_still_gives_the_default_prefix_warning(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     with caplog.at_level(logging.WARNING, logger="guard_core"):
-        SyncSecurityConfig(enable_redis=True, redis_url="redis://localhost:6379")
+        SyncSecurityConfig(enable_redis=True, redis_url="redis://localhost:6538")
 
     assert len(_prefix_warnings(caplog)) == 1
 
@@ -57,4 +57,4 @@ def test_a_real_redis_url_still_needs_the_redis_package(
     monkeypatch.setattr("importlib.util.find_spec", _without_the_redis_package)
 
     with pytest.raises(ValidationError, match="guard-core\\[redis\\]"):
-        SyncSecurityConfig(enable_redis=True, redis_url="redis://localhost:6379")
+        SyncSecurityConfig(enable_redis=True, redis_url="redis://localhost:6538")
