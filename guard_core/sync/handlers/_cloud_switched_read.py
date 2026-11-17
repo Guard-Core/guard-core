@@ -1,6 +1,9 @@
 import logging
+import sys
 import threading
 import time
+import traceback
+import weakref
 from collections.abc import Callable, Collection
 from functools import partial
 from typing import TYPE_CHECKING
@@ -16,6 +19,35 @@ from guard_core.sync.protocols.cloud_ip_store_protocol import SyncCloudIpStorePr
 # The most lines one caller writes in a drain; a store books two lines at most
 # (an outage and its recovery), so only a flood of switches reaches it.
 _LINES_PER_DRAIN = 8
+
+
+class _RetryStash:
+    """The retry state of stores that are no longer in force, each held by a weak
+    reference to its store: a store put back finds its state again, a store nobody
+    holds any more releases it. A store that cannot be weakly referenced keeps
+    none."""
+
+    def __init__(self) -> None:
+        self._entries: dict[int, tuple[weakref.ref[object], int, float]] = {}
+
+    def keep(self, store: object, failures: int, retry_at: float) -> None:
+        key = id(store)
+        try:
+            ref = weakref.ref(store, partial(self._forget, key))
+        except TypeError:
+            return
+        self._entries[key] = (ref, failures, retry_at)
+
+    def take(self, store: object) -> tuple[int, float] | None:
+        entry = self._entries.pop(id(store), None)
+        if entry is None or entry[0]() is not store:
+            return None
+        return entry[1], entry[2]
+
+    def _forget(self, key: int, ref: weakref.ref[object]) -> None:
+        entry = self._entries.get(key)
+        if entry is not None and entry[0] is ref:
+            self._entries.pop(key, None)
 
 
 class SwitchedReads:
@@ -148,7 +180,8 @@ class SwitchedReads:
         or by a log handler that calls back, is written by that drain. A line whose
         write raises never strands the ones behind it: the first failure is raised
         once the queue is empty. One caller writes at most ``_LINES_PER_DRAIN``
-        lines; what is left goes to a new drain on its own thread."""
+        lines; what is left, and what an interrupt left, goes to a new drain on its
+        own thread, which the interpreter waits for at exit."""
         with self._switch_lock:
             if self._switch_emitting:
                 return
@@ -181,13 +214,28 @@ class SwitchedReads:
     def _stop_draining(self) -> None:
         with self._switch_lock:
             self._switch_emitting = False
+            left = bool(self._switch_lines)
+        if left:
+            self._start_a_drain_with_no_caller()
 
     def _hand_the_rest_to_a_new_drain(self) -> None:
         with self._switch_lock:
             self._switch_emitting = False
             left = bool(self._switch_lines)
         if left:
-            threading.Thread(target=self._emit_the_booked_lines, daemon=True).start()
+            self._start_a_drain_with_no_caller()
+
+    def _start_a_drain_with_no_caller(self) -> None:
+        threading.Thread(target=self._drain_and_report_a_failed_write).start()
+
+    def _drain_and_report_a_failed_write(self) -> None:
+        """A drain no caller waits for reports a failed write as the logging module
+        reports a failed emit, and never raises out of its thread."""
+        try:
+            self._emit_the_booked_lines()
+        except Exception:
+            if logging.raiseExceptions:
+                traceback.print_exc(file=sys.stderr)
 
     def _count_the_failure(self, store: object) -> bool:
         """Count a failed read of a switched store, retried on the cadence of a
@@ -238,15 +286,27 @@ class SwitchedReads:
             self._redis_store_is_the_engines = is_the_engines_redis_store
             if switched:
                 self.store_switched = True
-            self._drop_what_a_replaced_store_left(store)
+            self._hand_the_retry_state_to(store)
+            self._drop_the_reads_of_other_stores(store)
 
-    def _drop_what_a_replaced_store_left(self, store: object) -> None:
-        """The retry state and the read of a store that is no longer in force are
-        dropped, so nothing here keeps a replaced store alive."""
-        if self._switch_retry_store is not store:
-            self._switch_retry_store = None
-            self._switch_failures = 0
-            self._switch_retry_at = 0.0
+    _switch_stash: _RetryStash | None = None
+
+    def _hand_the_retry_state_to(self, store: object) -> None:
+        """Each store keeps its own retry state: the one in force is held here, the
+        state of a replaced store goes to a weak stash and comes back when that
+        store is put again."""
+        if self._switch_retry_store is store:
+            return
+        stash = self._switch_stash = self._switch_stash or _RetryStash()
+        if self._switch_retry_store is not None and self._switch_failures:
+            stash.keep(
+                self._switch_retry_store, self._switch_failures, self._switch_retry_at
+            )
+        kept = stash.take(store)
+        self._switch_retry_store = store if kept else None
+        self._switch_failures, self._switch_retry_at = kept or (0, 0.0)
+
+    def _drop_the_reads_of_other_stores(self, store: object) -> None:
         if self._switch_read is not None and self._switch_read[1] is not store:
             self._switch_read = None
 

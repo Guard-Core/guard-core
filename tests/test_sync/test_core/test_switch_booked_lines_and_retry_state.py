@@ -1,8 +1,13 @@
 import gc
 import logging
+import os
+import subprocess
+import sys
 import threading
 import weakref
 from collections.abc import Callable
+from functools import partial
+from pathlib import Path
 
 import pytest
 
@@ -205,3 +210,159 @@ def test_putting_the_same_store_again_keeps_its_retry_window() -> None:
 
     assert failed.gets == gets
     assert manager._switch_retry_store is failed
+
+
+EXIT_SCRIPT = """
+import importlib, logging, sys, time
+manager = importlib.import_module(sys.argv[1]).CloudManager._fresh()
+manager.logger = logging.getLogger("exit")
+manager.logger.propagate = False
+manager.logger.setLevel(logging.DEBUG)
+
+class Slow(logging.Handler):
+    def emit(self, record):
+        time.sleep(0.02)
+        print(record.getMessage(), flush=True)
+
+manager.logger.addHandler(Slow())
+with manager._switch_lock:
+    for i in range(30):
+        manager._book_the_line(lambda i=i: manager.logger.info(f"L{i}"))
+manager._emit_the_booked_lines()
+"""
+
+
+def test_every_booked_line_is_written_before_the_interpreter_exits() -> None:
+    root = Path(__file__).resolve().parents[2]
+    done = subprocess.run(
+        [sys.executable, "-c", EXIT_SCRIPT, CloudManager.__module__],
+        env={**os.environ, "PYTHONPATH": str(root), "PYTHONDONTWRITEBYTECODE": "1"},
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=True,
+    )
+
+    assert done.stdout.split() == [f"L{i}" for i in range(30)]
+
+
+def test_the_lines_an_interrupt_left_queued_are_written(
+    started_threads: list[threading.Thread],
+) -> None:
+    manager, lines = _manager()
+    written: list[str] = []
+
+    def interrupted() -> None:
+        raise KeyboardInterrupt
+
+    with manager._switch_lock:
+        manager._book_the_line(lambda: written.append("first"))
+        manager._book_the_line(interrupted)
+        manager._book_the_line(lambda: written.append("second"))
+        manager._book_the_line(lambda: written.append("third"))
+
+    with pytest.raises(KeyboardInterrupt):
+        manager._emit_the_booked_lines()
+    _finish_the_handed_on_drains(started_threads)
+
+    assert written == ["first", "second", "third"]
+    assert manager._switch_lines == ()
+    assert not manager._switch_emitting
+    assert lines.levels == []
+
+
+def test_a_failed_write_in_a_drain_no_caller_waits_for_never_reaches_the_thread_hook(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    started_threads: list[threading.Thread],
+) -> None:
+    manager, lines = _manager()
+    hook_calls: list[object] = []
+    monkeypatch.setattr(threading, "excepthook", hook_calls.append)
+
+    class FailsOnTheTwelfth(logging.Filter):
+        def filter(self, record: logging.LogRecord) -> bool:
+            if record.getMessage() == "L12":
+                raise RuntimeError("filter failed on L12")
+            return True
+
+    manager.logger.addFilter(FailsOnTheTwelfth())
+    with manager._switch_lock:
+        for i in range(30):
+            manager._book_the_line(partial(manager.logger.info, f"L{i}"))
+
+    manager._emit_the_booked_lines()
+    _finish_the_handed_on_drains(started_threads)
+
+    assert hook_calls == []
+    assert "filter failed on L12" in capsys.readouterr().err
+    assert len(lines.levels) == 29
+    assert manager._switch_lines == ()
+
+
+class Plain(OfflineCloudIpStore):
+    pass
+
+
+class EqualToAnyPlain(Plain):
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, Plain)
+
+    __hash__ = Plain.__hash__
+
+
+def _put(manager: CloudManager, store: Plain) -> None:
+    manager._put_the_store_in_force(store, False, switched=True)
+
+
+def test_a_store_switched_away_and_back_keeps_its_outage_and_backoff() -> None:
+    manager, lines = _manager()
+    a, b = Plain(), Plain()
+    _put(manager, a)
+    manager._book_the_switched_read(a, ValueError("down"))
+    _put(manager, b)
+    _put(manager, a)
+
+    assert manager._switch_failures == 1
+    assert manager._switched_store_read_is_backing_off()
+    manager._book_the_switched_read(a, ValueError("down again"))
+    manager._book_the_switched_read(a, None)
+    assert lines.levels == ["ERROR", "INFO"]
+
+
+def test_a_store_switched_back_recovers_with_the_line_of_its_own_outage() -> None:
+    manager, lines = _manager()
+    a, b = Plain(), Plain()
+    _put(manager, a)
+    manager._book_the_switched_read(a, ValueError("down"))
+    _put(manager, b)
+    _put(manager, a)
+    manager._book_the_switched_read(a, None)
+
+    assert lines.levels == ["ERROR", "INFO"]
+
+
+def test_a_store_that_only_equals_the_failed_one_never_inherits_its_outage() -> None:
+    manager, lines = _manager()
+    a, other = EqualToAnyPlain(), EqualToAnyPlain()
+    _put(manager, a)
+    manager._book_the_switched_read(a, ValueError("down"))
+    _put(manager, other)
+    _put(manager, a)
+    _put(manager, other)
+    manager._book_the_switched_read(other, None)
+
+    assert lines.levels == ["ERROR"]
+
+
+def test_a_replaced_store_that_failed_is_released_while_its_state_waits() -> None:
+    manager, _ = _manager()
+    a = Plain()
+    _put(manager, a)
+    manager._book_the_switched_read(a, ValueError("down"))
+    alive = weakref.ref(a)
+    _put(manager, Plain())
+    del a
+    gc.collect()
+
+    assert alive() is None
