@@ -14,6 +14,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 
+import _pytest
 import pytest
 
 
@@ -63,6 +64,7 @@ _STDLIB_NOISE = (
     os.path.dirname(logging.__file__),
     os.path.dirname(warnings.__file__) + os.sep + "_py_warnings",
     warnings.__file__,
+    os.path.dirname(_pytest.__file__),
     __file__,
 )
 
@@ -98,6 +100,19 @@ def join_all(started: list[threading.Thread]) -> None:
         joined += 1
 
 
+_HANDLER_CALLS = ("emit", "handle")
+
+
+def _handler_classes() -> list[type]:
+    found: list[type] = []
+    pending = [logging.Handler]
+    while pending:
+        for sub in pending.pop().__subclasses__():
+            found.append(sub)
+            pending.append(sub)
+    return found
+
+
 @contextmanager
 def watching_the_switch_lock(
     manager: object, monkeypatch: pytest.MonkeyPatch
@@ -130,9 +145,32 @@ def watching_the_switch_lock(
         # Every call of a handler goes through an attribute lookup, whatever the
         # subclass overrides: a wrapper of ``Handler.emit`` or ``Handler.handle``
         # would miss the ones that override them without calling super.
-        if name in ("emit", "handle"):
+        if name in _HANDLER_CALLS:
             note(f"log handler {name} of {type(self).__name__}")
         return object.__getattribute__(self, name)
+
+    def wrapped(cls: type, name: str, original: Callable[..., object]) -> object:
+        # A subclass that defines its own ``__getattribute__`` skips the hook
+        # above, so the ``emit`` and ``handle`` each subclass defines are wrapped
+        # as well.
+        def call(self: object, *args: object, **kwargs: object) -> object:
+            note(f"log handler {name} of {cls.__name__}")
+            return original(self, *args, **kwargs)
+
+        return call
+
+    real_call_handlers: Callable[..., None] = logging.Logger.callHandlers
+
+    def call_handlers(self: logging.Logger, record: logging.LogRecord) -> None:
+        # Objects that are no ``Handler`` (a duck-typed one) are reached only here.
+        chain: list[logging.Handler] = []
+        logger: logging.Logger | None = self
+        while logger is not None:
+            chain.extend(logger.handlers)
+            logger = logger.parent if logger.propagate else None
+        if chain:
+            note(f"log handlers called by {self.name!r}")
+        real_call_handlers(self, record)
 
     def factory(*args: object, **kwargs: object) -> logging.LogRecord:
         note("log record")
@@ -148,6 +186,11 @@ def watching_the_switch_lock(
         hooks.setattr(manager, "_switch_lock", lock, raising=False)
         hooks.setattr(logging.Logger, "isEnabledFor", enabled_for)
         hooks.setattr(logging.Logger, "handle", logger_handle)
+        hooks.setattr(logging.Logger, "callHandlers", call_handlers)
+        for cls in _handler_classes():
+            for name in _HANDLER_CALLS:
+                if name in vars(cls):
+                    hooks.setattr(cls, name, wrapped(cls, name, vars(cls)[name]))
         type.__setattr__(logging.Handler, "__getattribute__", handler_attribute)
         logging.setLogRecordFactory(factory)
         warnings.simplefilter("always")

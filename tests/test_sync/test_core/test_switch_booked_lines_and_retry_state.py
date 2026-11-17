@@ -1,4 +1,5 @@
 import gc
+import io
 import logging
 import os
 import subprocess
@@ -331,71 +332,152 @@ def test_a_hung_handler_never_holds_the_exit_and_the_unwritten_count_is_reported
 
 
 class HangsOnTheTenthLine(logging.Handler):
-    def __init__(self, let_go: threading.Event) -> None:
+    def __init__(self, let_go: threading.Event, slow: float = 0.0) -> None:
         super().__init__()
         self.let_go = let_go
+        self.slow = slow
         self.hung = threading.Event()
+        self.written: list[str] = []
 
     def emit(self, record: logging.LogRecord) -> None:
         if record.getMessage() == "L10":
             self.hung.set()
             self.let_go.wait(30)
+        time.sleep(self.slow)
+        self.written.append(record.getMessage())
 
 
-class WithoutALock(logging.Handler):
-    def createLock(self) -> None:
-        self.lock = None
+@pytest.fixture
+def exit_state(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[object]]:
+    """The deadline both trees share lives on the main thread: each test starts
+    without one. ``logging.shutdown`` is a recorder, so the test never shuts the
+    test process's own handlers down."""
+    shared = vars(threading.main_thread())
+    shared.pop("guard_core_switched_exit_state", None)
+    shut_down: list[object] = []
+    monkeypatch.setattr(logging, "shutdown", lambda: shut_down.append(1))
+    yield shut_down
+    shared.pop("guard_core_switched_exit_state", None)
 
-    def emit(self, record: logging.LogRecord) -> None:
-        pass
 
-
-def test_the_exit_wait_gives_up_on_a_hung_write_frees_its_handler_and_reports_the_count(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    started_threads: list[threading.Thread],
+def _a_flood_whose_tenth_line_blocks(
+    manager: CloudManager, handler: HangsOnTheTenthLine
 ) -> None:
-    manager, _ = _manager()
-    release = threading.Event()
-    hanging = HangsOnTheTenthLine(release)
-    manager.logger.addHandler(hanging)
-    manager.logger.propagate = True
-    monkeypatch.setattr(logging, "raiseExceptions", True)
-    monkeypatch.setattr(_cloud_switched_read, "_EXIT_WAIT_SECONDS", 0.2)
+    manager.logger.addHandler(handler)
     with manager._switch_lock:
         for i in range(30):
             manager._book_the_line(partial(manager.logger.info, f"L{i}"))
     manager._emit_the_booked_lines()
-    assert hanging.hung.wait(10)
+    assert handler.hung.wait(10)
+
+
+def test_the_exit_wait_gives_up_on_a_hung_write_bounds_the_shutdown_and_reports(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    started_threads: list[threading.Thread],
+    exit_state: list[object],
+) -> None:
+    manager, _ = _manager()
+    let_go = threading.Event()
+    monkeypatch.setattr(logging, "raiseExceptions", True)
+    monkeypatch.setattr(_cloud_switched_read, "_EXIT_WAIT_SECONDS", 1.2)
+    _a_flood_whose_tenth_line_blocks(manager, HangsOnTheTenthLine(let_go))
 
     started = time.monotonic()
     _cloud_switched_read._wait_for_the_hand_off_drains()
+    _cloud_switched_read._wait_for_the_hand_off_drains()
 
     assert time.monotonic() - started < 5
-    assert "20 booked log lines" in capsys.readouterr().err
-    assert hanging.lock is not None
-    assert hanging.lock.acquire(False)
-    hanging.lock.release()
-    release.set()
+    assert exit_state == [1]
+    assert capsys.readouterr().err.count("20 booked log lines") == 2
+    let_go.set()
     _finish_the_handed_on_drains(started_threads)
     assert manager._switch_lines == ()
 
 
-def test_a_handler_without_a_lock_is_left_as_it_is_when_the_locks_are_freed() -> None:
+def test_a_shutdown_that_stays_blocked_is_left_behind_and_the_handler_list_emptied(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    started_threads: list[threading.Thread],
+    exit_state: list[object],
+) -> None:
     manager, _ = _manager()
-    handler = WithoutALock()
-    manager.logger.addHandler(handler)
+    let_go = threading.Event()
+    handlers: list[object] = [object()]
+    monkeypatch.setitem(vars(logging), "_handlerList", handlers)
+    monkeypatch.setattr(logging, "shutdown", lambda: let_go.wait(30))
+    monkeypatch.setattr(logging, "raiseExceptions", True)
+    monkeypatch.setattr(_cloud_switched_read, "_EXIT_WAIT_SECONDS", 1.2)
+    monkeypatch.setattr(_cloud_switched_read, "_SHUTDOWN_GRACE_SECONDS", 0.2)
+    _a_flood_whose_tenth_line_blocks(manager, HangsOnTheTenthLine(let_go))
 
-    _cloud_switched_read._free_the_handler_locks_a_hung_write_holds(manager.logger)
+    _cloud_switched_read._wait_for_the_hand_off_drains()
 
-    assert handler.lock is None
+    assert handlers == []
+    assert "20 booked log lines" in capsys.readouterr().err
+    let_go.set()
+    _finish_the_handed_on_drains(started_threads)
 
 
-def test_the_exit_wait_returns_at_once_when_no_drain_is_running() -> None:
+def test_a_slow_but_healthy_handler_finishes_its_write_with_no_error(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    started_threads: list[threading.Thread],
+    exit_state: list[object],
+) -> None:
+    manager, _ = _manager()
+    let_go = threading.Event()
+    let_go.set()
+    handler = HangsOnTheTenthLine(let_go, slow=0.1)
+    monkeypatch.setattr(logging, "raiseExceptions", True)
+    monkeypatch.setattr(_cloud_switched_read, "_EXIT_WAIT_SECONDS", 1.1)
+    _a_flood_whose_tenth_line_blocks(manager, handler)
+
+    _cloud_switched_read._wait_for_the_hand_off_drains()
+    _finish_the_handed_on_drains(started_threads)
+
+    assert "RuntimeError" not in capsys.readouterr().err
+    assert handler.written == [f"L{i}" for i in range(30)]
+    assert handler.lock is not None
+    assert handler.lock.acquire(False)
+    handler.lock.release()
+
+
+def test_the_exit_wait_touches_nothing_when_no_drain_is_running(
+    exit_state: list[object],
+) -> None:
     started = time.monotonic()
+
     _cloud_switched_read._wait_for_the_hand_off_drains()
 
     assert time.monotonic() - started < 1
+    assert exit_state == []
+
+
+RELOAD_SCRIPT = """
+import atexit, importlib, sys
+module = importlib.import_module(sys.argv[1])
+before = atexit._ncallbacks()
+registry = module._HANDOFFS
+importlib.reload(module)
+print(before, atexit._ncallbacks(), registry is module._HANDOFFS)
+"""
+
+
+def test_the_exit_hook_is_registered_once_even_after_a_reload() -> None:
+    root = Path(__file__).resolve().parents[2]
+    done = subprocess.run(
+        [sys.executable, "-c", RELOAD_SCRIPT, _cloud_switched_read.__name__],
+        env={**os.environ, "PYTHONPATH": str(root), "PYTHONDONTWRITEBYTECODE": "1"},
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=True,
+    )
+
+    first, second, same_registry = done.stdout.split()
+    assert first == second
+    assert same_registry == "True"
 
 
 def test_the_lines_an_interrupt_left_queued_are_written(
@@ -594,9 +676,11 @@ class LockThatInterruptsOnce:
             raise KeyboardInterrupt
 
 
-def test_an_interrupt_after_a_line_is_popped_loses_no_line_and_leaves_the_drain_free(
+@pytest.mark.parametrize("lock_exit", [2, 3, 4, 5])
+def test_an_interrupt_at_any_lock_exit_of_a_drain_loses_no_line_and_leaves_it_free(
     monkeypatch: pytest.MonkeyPatch,
     started_threads: list[threading.Thread],
+    lock_exit: int,
 ) -> None:
     manager, _ = _manager()
     lock = LockThatInterruptsOnce()
@@ -605,7 +689,7 @@ def test_an_interrupt_after_a_line_is_popped_loses_no_line_and_leaves_the_drain_
     with manager._switch_lock:
         for i in range(3):
             manager._book_the_line(partial(written.append, f"L{i}"))
-    lock.interrupt_at_exit = lock.exits + 2
+    lock.interrupt_at_exit = lock.exits + lock_exit
 
     with pytest.raises(KeyboardInterrupt):
         manager._emit_the_booked_lines()
@@ -631,6 +715,29 @@ def test_an_interrupt_as_the_drain_claims_the_flag_leaves_it_free(
         manager._emit_the_booked_lines()
 
     assert not manager._switch_emitting
+
+
+def test_an_interrupt_right_after_the_flag_is_set_leaves_it_free(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manager, _ = _manager()
+    held: dict[str, object | None] = {"claim": None}
+
+    def read(_: object) -> object | None:
+        return held["claim"]
+
+    def write(_: object, claim: object | None) -> None:
+        held["claim"] = claim
+        if claim is not None and not held.get("interrupted"):
+            held["interrupted"] = True
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(CloudManager, "_switch_emitting", property(read, write))
+
+    with pytest.raises(KeyboardInterrupt):
+        manager._emit_the_booked_lines()
+
+    assert held["claim"] is None
 
 
 class SlottedStore:
@@ -702,3 +809,125 @@ def test_the_store_replaced_last_is_released_by_the_next_replacement() -> None:
     _put(manager, kept)
 
     assert manager._switch_failures == 0
+
+
+@pytest.mark.parametrize("make", [SlottedStore, Plain], ids=["slotted", "weakable"])
+def test_a_store_put_again_while_in_force_never_releases_the_outage_kept_for_another(
+    make: Callable[[], SyncCloudIpStoreProtocol],
+) -> None:
+    manager, lines = _manager()
+    a, b = make(), Plain()
+    _put(manager, a)
+    manager._book_the_switched_read(a, ValueError("down"))
+    _put(manager, b)
+    _put(manager, b)
+    _put(manager, a)
+    manager._book_the_switched_read(a, None)
+
+    assert lines.levels == ["ERROR", "INFO"]
+
+
+class WriteFails(io.StringIO):
+    def write(self, text: str) -> int:
+        raise RuntimeError("stderr write fails")
+
+
+class StrFails(Exception):
+    def __str__(self) -> str:
+        raise ValueError("str fails")
+
+
+def _closed_stream() -> io.StringIO:
+    stream = io.StringIO()
+    stream.close()
+    return stream
+
+
+@pytest.mark.parametrize(
+    "stderr, error",
+    [
+        (WriteFails, RuntimeError("boom")),
+        (_closed_stream, RuntimeError("boom")),
+        (io.StringIO, StrFails("x")),
+    ],
+    ids=["write-raises", "closed", "str-raises"],
+)
+def test_a_report_that_cannot_be_written_is_swallowed_and_never_reaches_the_hook(
+    monkeypatch: pytest.MonkeyPatch,
+    stderr: Callable[[], io.StringIO],
+    error: Exception,
+) -> None:
+    hook_calls: list[object] = []
+    monkeypatch.setattr(threading, "excepthook", hook_calls.append)
+    monkeypatch.setattr(logging, "raiseExceptions", True)
+    monkeypatch.setattr(sys, "stderr", stderr())
+
+    _cloud_switched_read._report_a_failed_write(error)
+
+    assert hook_calls == []
+
+
+def test_a_hand_off_drain_whose_stderr_cannot_be_written_never_reaches_the_hook(
+    monkeypatch: pytest.MonkeyPatch,
+    started_threads: list[threading.Thread],
+) -> None:
+    manager, _ = _manager()
+    hook_calls: list[object] = []
+    monkeypatch.setattr(threading, "excepthook", hook_calls.append)
+    monkeypatch.setattr(logging, "raiseExceptions", True)
+    monkeypatch.setattr(sys, "stderr", WriteFails())
+
+    _a_flood_whose_twelfth_write_fails(manager, started_threads)
+
+    assert hook_calls == []
+
+
+def test_the_first_failure_of_a_snapshot_read_is_kept_when_falsy() -> None:
+    manager, _ = _manager()
+    errors: list[Exception] = [FalsyError("first"), RuntimeError("second")]
+
+    class FailsTwice(Plain):
+        def get(self, provider: str) -> set[str] | None:
+            raise errors.pop(0)
+
+    store = FailsTwice()
+    _put(manager, store)
+
+    with pytest.raises(FalsyError, match="first"):
+        manager._read_the_snapshot(store, ["AWS", "GCP"])
+
+
+def test_a_line_interrupted_once_is_written_by_the_next_drain_and_never_loops(
+    monkeypatch: pytest.MonkeyPatch,
+    started_threads: list[threading.Thread],
+) -> None:
+    manager, _ = _manager()
+    hook_calls: list[object] = []
+    monkeypatch.setattr(threading, "excepthook", hook_calls.append)
+    monkeypatch.setattr(logging, "raiseExceptions", False)
+    written: list[str] = []
+    calls: list[int] = []
+
+    def interrupted_once() -> None:
+        calls.append(1)
+        if len(calls) == 1:
+            raise KeyboardInterrupt
+        written.append("once")
+
+    def always_interrupted() -> None:
+        raise SystemExit
+
+    with manager._switch_lock:
+        manager._book_the_line(interrupted_once)
+        manager._book_the_line(always_interrupted)
+        manager._book_the_line(lambda: written.append("last"))
+
+    with pytest.raises(KeyboardInterrupt):
+        manager._emit_the_booked_lines()
+    _finish_the_handed_on_drains(started_threads)
+
+    assert written == ["once", "last"]
+    assert calls == [1, 1]
+    assert hook_calls == []
+    assert manager._switch_lines == ()
+    assert not manager._switch_emitting

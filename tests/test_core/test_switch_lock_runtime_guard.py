@@ -2,6 +2,8 @@ import _warnings
 import ast
 import inspect
 import logging
+import logging.handlers
+import queue
 import uuid
 import warnings
 from collections.abc import Awaitable, Callable, Iterator
@@ -55,6 +57,25 @@ class Overrides(logging.Handler):
         return True
 
     def emit(self, record: logging.LogRecord) -> None:
+        pass
+
+
+class OwnsItsAttributeLookup(logging.Handler):
+    """A handler whose own ``__getattribute__`` skips the guard's base hook."""
+
+    def __getattribute__(self, name: str) -> object:
+        return object.__getattribute__(self, name)
+
+    def emit(self, record: logging.LogRecord) -> None:
+        pass
+
+
+class NoHandlerAtAll:
+    """Duck-typed: what ``callHandlers`` calls, and no ``logging.Handler``."""
+
+    level = 0
+
+    def handle(self, record: logging.LogRecord) -> None:
         pass
 
 
@@ -304,10 +325,16 @@ def _a_record() -> logging.LogRecord:
     return logging.LogRecord("elsewhere", logging.INFO, "f", 1, "m", (), None)
 
 
-def _a_logger_with(handler: logging.Handler) -> logging.Logger:
+def _a_logger_without_handlers() -> logging.Logger:
+    logger = logging.getLogger(f"switch.lock.guard.bare.{uuid.uuid4().hex}")
+    logger.propagate = False
+    return logger
+
+
+def _a_logger_with(handler: object) -> logging.Logger:
     logger = logging.getLogger(f"switch.lock.guard.elsewhere.{uuid.uuid4().hex}")
     logger.propagate = False
-    logger.addHandler(handler)
+    logger.__dict__["handlers"] = [handler]
     _LOGGERS.append(logger)
     return logger
 
@@ -323,6 +350,14 @@ def _a_logger_with(handler: logging.Handler) -> logging.Logger:
         lambda: logging.NullHandler().handle(_a_record()),
         lambda: Lines().emit(_a_record()),
         lambda: _a_logger_with(Overrides()).callHandlers(_a_record()),
+        lambda: OwnsItsAttributeLookup().handle(_a_record()),
+        lambda: OwnsItsAttributeLookup().emit(_a_record()),
+        lambda: _a_logger_with(NoHandlerAtAll()).callHandlers(_a_record()),
+        lambda: _a_logger_with(OwnsItsAttributeLookup()).warning("own lookup"),
+        lambda: _a_logger_with(logging.handlers.QueueHandler(queue.Queue())).warning(
+            "queued"
+        ),
+        lambda: _a_logger_without_handlers().warning("the last resort handler"),
         lambda: warnings.warn("a warning", stacklevel=1),
         lambda: warnings.warn_explicit("a warning", UserWarning, "f", 1),
         lambda: warn_bound_before_the_guard("a prebound warn", stacklevel=1),
@@ -337,6 +372,12 @@ def _a_logger_with(handler: logging.Handler) -> logging.Logger:
         "null-handler-handle",
         "handler-emit-direct",
         "call-handlers",
+        "own-getattribute-handle",
+        "own-getattribute-emit",
+        "duck-typed-handler",
+        "own-getattribute-through-the-logger",
+        "queue-handler",
+        "last-resort",
         "warn",
         "warn-explicit",
         "prebound-warn",
@@ -362,6 +403,16 @@ def test_the_guard_ignores_what_is_made_outside_the_lock(
     assert watch.made_under_the_lock == []
 
 
+def _handler_subclasses_of(
+    base: type[logging.Handler],
+) -> list[type[logging.Handler]]:
+    found: list[type[logging.Handler]] = []
+    for sub in base.__subclasses__():
+        found.append(sub)
+        found.extend(_handler_subclasses_of(sub))
+    return found
+
+
 def _the_hooks() -> dict[str, object]:
     return {
         "isEnabledFor": logging.Logger.isEnabledFor,
@@ -370,6 +421,10 @@ def _the_hooks() -> dict[str, object]:
         "handler emit": logging.Handler.emit,
         "handler attributes": logging.Handler.__getattribute__,
         "handler dict": dict(vars(logging.Handler)),
+        "handler subclasses": {
+            cls: dict(vars(cls)) for cls in _handler_subclasses_of(logging.Handler)
+        },
+        "callHandlers": logging.Logger.callHandlers,
         "record factory": logging.getLogRecordFactory(),
         "showwarning": warnings.showwarning,
         "warning filters": list(warnings.filters),
