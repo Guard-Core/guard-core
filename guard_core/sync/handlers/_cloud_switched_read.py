@@ -13,6 +13,10 @@ from guard_core.sync.handlers._cloud_provider_registry import (
 from guard_core.sync.handlers._retry_cadence import retry_delay_seconds
 from guard_core.sync.protocols.cloud_ip_store_protocol import SyncCloudIpStoreProtocol
 
+# The most lines one caller writes in a drain; a store books two lines at most
+# (an outage and its recovery), so only a flood of switches reaches it.
+_LINES_PER_DRAIN = 8
+
 
 class SwitchedReads:
     """The read of a store assigned while the app runs: one read in flight per
@@ -141,23 +145,49 @@ class SwitchedReads:
     def _emit_the_booked_lines(self) -> None:
         """Write the booked lines in the order they were booked, with no lock held:
         one thread drains at a time, and a line booked meanwhile, by another thread
-        or by a log handler that calls back, is written by that drain."""
+        or by a log handler that calls back, is written by that drain. A line whose
+        write raises never strands the ones behind it: the first failure is raised
+        once the queue is empty. One caller writes at most ``_LINES_PER_DRAIN``
+        lines; what is left goes to a new drain on its own thread."""
         with self._switch_lock:
             if self._switch_emitting:
                 return
             self._switch_emitting = True
-        while True:
-            with self._switch_lock:
-                if not self._switch_lines:
-                    self._switch_emitting = False
-                    return
-                line, self._switch_lines = self._switch_lines[0], self._switch_lines[1:]
+        failure: Exception | None = None
+        for _ in range(_LINES_PER_DRAIN):
+            line = self._next_booked_line()
+            if line is None:
+                break
             try:
                 line()
+            except Exception as e:
+                failure = failure or e
             except BaseException:
-                with self._switch_lock:
-                    self._switch_emitting = False
+                self._stop_draining()
                 raise
+        else:
+            self._hand_the_rest_to_a_new_drain()
+        if failure is not None:
+            raise failure
+
+    def _next_booked_line(self) -> Callable[[], None] | None:
+        with self._switch_lock:
+            if not self._switch_lines:
+                self._switch_emitting = False
+                return None
+            line, self._switch_lines = self._switch_lines[0], self._switch_lines[1:]
+            return line
+
+    def _stop_draining(self) -> None:
+        with self._switch_lock:
+            self._switch_emitting = False
+
+    def _hand_the_rest_to_a_new_drain(self) -> None:
+        with self._switch_lock:
+            self._switch_emitting = False
+            left = bool(self._switch_lines)
+        if left:
+            threading.Thread(target=self._emit_the_booked_lines, daemon=True).start()
 
     def _count_the_failure(self, store: object) -> bool:
         """Count a failed read of a switched store, retried on the cadence of a
@@ -208,6 +238,17 @@ class SwitchedReads:
             self._redis_store_is_the_engines = is_the_engines_redis_store
             if switched:
                 self.store_switched = True
+            self._drop_what_a_replaced_store_left(store)
+
+    def _drop_what_a_replaced_store_left(self, store: object) -> None:
+        """The retry state and the read of a store that is no longer in force are
+        dropped, so nothing here keeps a replaced store alive."""
+        if self._switch_retry_store is not store:
+            self._switch_retry_store = None
+            self._switch_failures = 0
+            self._switch_retry_at = 0.0
+        if self._switch_read is not None and self._switch_read[1] is not store:
+            self._switch_read = None
 
     def _keep_the_provider_known_if_the_store_read_is_in_force(
         self, read_of: SyncCloudIpStoreProtocol, provider: str

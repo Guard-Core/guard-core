@@ -2,7 +2,7 @@ import ipaddress
 import logging
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import MagicMock
 
@@ -845,15 +845,18 @@ def test_a_handler_calling_back_on_the_unusable_cache_warning_never_deadlocks(
     manager.logger.addHandler(handler)
     manager.logger.setLevel(logging.WARNING)
     finished = threading.Event()
+    run_the_read = manager._read_the_switched_store
+
+    def read_then_note(
+        providers: Collection[str],
+        read_finished: threading.Event,
+        missing_downloader: list[Exception],
+    ) -> None:
+        run_the_read(providers, read_finished, missing_downloader)
+        finished.set()
+
+    monkeypatch.setattr(manager, "_read_the_switched_store", read_then_note)
     manager.adopt_the_switched_store(["AWS"])
-    read = manager._switch_read
-    assert read is not None
-
-    def wait_for_the_read() -> None:
-        if read[0].wait(10):
-            finished.set()
-
-    threading.Thread(target=wait_for_the_read, daemon=True).start()
     try:
         returned = finished.wait(10)
         called = called_back.wait(10)
