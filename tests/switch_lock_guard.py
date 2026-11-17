@@ -14,6 +14,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 
+import _pytest
 import pytest
 
 
@@ -63,6 +64,7 @@ _STDLIB_NOISE = (
     os.path.dirname(logging.__file__),
     os.path.dirname(warnings.__file__) + os.sep + "_py_warnings",
     warnings.__file__,
+    os.path.dirname(_pytest.__file__),
     __file__,
 )
 
@@ -98,14 +100,28 @@ def join_all(started: list[threading.Thread]) -> None:
         joined += 1
 
 
+_HANDLER_CALLS = ("emit", "handle")
+
+
+def _handler_classes() -> list[type]:
+    found: list[type] = []
+    pending = [logging.Handler]
+    while pending:
+        for sub in pending.pop().__subclasses__():
+            found.append(sub)
+            pending.append(sub)
+    return found
+
+
 @contextmanager
 def watching_the_switch_lock(
     manager: object, monkeypatch: pytest.MonkeyPatch
 ) -> Iterator[Watch]:
     """Swap the manager's lock for a tracked one and report every log record, log
-    handling or warning made while the current thread holds it."""
+    handling, handler call or warning made while the current thread holds it.
+    Every hook is put back when the ``with`` exits, on a normal exit and on an
+    exception, not when the test's monkeypatch is torn down."""
     lock = TrackedLock()
-    monkeypatch.setattr(manager, "_switch_lock", lock, raising=False)
     watch = Watch(taken_by=lock.taken_by)
 
     def note(what: str) -> None:
@@ -114,8 +130,8 @@ def watching_the_switch_lock(
 
     real_enabled: Callable[..., bool] = logging.Logger.isEnabledFor
     real_logger_handle: Callable[..., None] = logging.Logger.handle
-    real_handler_handle: Callable[..., bool] = logging.Handler.handle
     real_factory: Callable[..., logging.LogRecord] = logging.getLogRecordFactory()
+    real_show: Callable[..., None] = warnings.showwarning
 
     def enabled_for(self: logging.Logger, level: int) -> bool:
         note(f"log call on {self.name!r}")
@@ -125,19 +141,40 @@ def watching_the_switch_lock(
         note(f"log record handled by {self.name!r}")
         real_logger_handle(self, record)
 
-    def handler_handle(self: logging.Handler, record: logging.LogRecord) -> bool:
-        note(f"log record handled by {type(self).__name__}")
-        return real_handler_handle(self, record)
+    def handler_attribute(self: logging.Handler, name: str) -> object:
+        # Every call of a handler goes through an attribute lookup, whatever the
+        # subclass overrides: a wrapper of ``Handler.emit`` or ``Handler.handle``
+        # would miss the ones that override them without calling super.
+        if name in _HANDLER_CALLS:
+            note(f"log handler {name} of {type(self).__name__}")
+        return object.__getattribute__(self, name)
+
+    def wrapped(cls: type, name: str, original: Callable[..., object]) -> object:
+        # A subclass that defines its own ``__getattribute__`` skips the hook
+        # above, so the ``emit`` and ``handle`` each subclass defines are wrapped
+        # as well.
+        def call(self: object, *args: object, **kwargs: object) -> object:
+            note(f"log handler {name} of {cls.__name__}")
+            return original(self, *args, **kwargs)
+
+        return call
+
+    real_call_handlers: Callable[..., None] = logging.Logger.callHandlers
+
+    def call_handlers(self: logging.Logger, record: logging.LogRecord) -> None:
+        # Objects that are no ``Handler`` (a duck-typed one) are reached only here.
+        chain: list[logging.Handler] = []
+        logger: logging.Logger | None = self
+        while logger is not None:
+            chain.extend(logger.handlers)
+            logger = logger.parent if logger.propagate else None
+        if chain:
+            note(f"log handlers called by {self.name!r}")
+        real_call_handlers(self, record)
 
     def factory(*args: object, **kwargs: object) -> logging.LogRecord:
         note("log record")
         return real_factory(*args, **kwargs)
-
-    monkeypatch.setattr(logging.Logger, "isEnabledFor", enabled_for)
-    monkeypatch.setattr(logging.Logger, "handle", logger_handle)
-    monkeypatch.setattr(logging.Handler, "handle", handler_handle)
-    logging.setLogRecordFactory(factory)
-    real_show: Callable[..., None] = warnings.showwarning
 
     def show(*args: object, **kwargs: object) -> None:
         if lock.held_by_this_thread():
@@ -145,10 +182,21 @@ def watching_the_switch_lock(
         else:
             real_show(*args, **kwargs)
 
-    try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("always")
-            monkeypatch.setattr(warnings, "showwarning", show)
+    with monkeypatch.context() as hooks, warnings.catch_warnings():
+        hooks.setattr(manager, "_switch_lock", lock, raising=False)
+        hooks.setattr(logging.Logger, "isEnabledFor", enabled_for)
+        hooks.setattr(logging.Logger, "handle", logger_handle)
+        hooks.setattr(logging.Logger, "callHandlers", call_handlers)
+        for cls in _handler_classes():
+            for name in _HANDLER_CALLS:
+                if name in vars(cls):
+                    hooks.setattr(cls, name, wrapped(cls, name, vars(cls)[name]))
+        type.__setattr__(logging.Handler, "__getattribute__", handler_attribute)
+        logging.setLogRecordFactory(factory)
+        warnings.simplefilter("always")
+        hooks.setattr(warnings, "showwarning", show)
+        try:
             yield watch
-    finally:
-        logging.setLogRecordFactory(real_factory)
+        finally:
+            logging.setLogRecordFactory(real_factory)
+            type.__delattr__(logging.Handler, "__getattribute__")
