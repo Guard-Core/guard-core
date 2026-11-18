@@ -136,22 +136,32 @@ def host_is_internal(host: str, legacy_numeric: bool = True) -> bool:
     return value is not None and ipv4_value_is_internal(value)
 
 
-def _host_of(text: str) -> str:
-    """The host in the text after the user information: percent-decoded once,
-    NFKC, cut at a path or query character, without its port and one trailing dot."""
+def _decoded_once(text: str) -> str:
     if "%" in text:
         text = unquote(text)
     if not text.isascii():
         text = unicodedata.normalize("NFKC", text).translate(_DOT_LOOKALIKES)
-    text = text.lstrip("#")
-    ended = _HOST_END_RE.search(text)
-    host = text[: ended.start()] if ended else text
-    if host.startswith("["):
-        closed = host.find("]") + 1
-        port = host[closed:]
-        return host[:closed] if closed and (not port or port[0] == ":") else ""
+    return text
+
+
+def _bracketed_host(host: str) -> str:
+    closed = host.find("]") + 1
+    port = host[closed:]
+    return host[:closed] if closed and (not port or port[0] == ":") else ""
+
+
+def _named_host(host: str) -> str:
     name, colon, port = host.rpartition(":")
     return (name if colon and (port.isdigit() or not port) else host).removesuffix(".")
+
+
+def _host_of(text: str) -> str:
+    """The host in the text after the user information: percent-decoded once,
+    NFKC, cut at a path or query character, without its port and one trailing dot."""
+    text = _decoded_once(text).lstrip("#")
+    ended = _HOST_END_RE.search(text)
+    host = text[: ended.start()] if ended else text
+    return _bracketed_host(host) if host.startswith("[") else _named_host(host)
 
 
 def hosts_of_authority(authority: str) -> tuple[str, ...]:
