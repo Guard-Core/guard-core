@@ -16,33 +16,30 @@ HANDLERS = Path(url_host.__file__).parent
 
 
 @pytest.mark.parametrize(
-    "text,host",
+    "authority,hosts",
     [
-        ("http://example.com/x", "example.com"),
-        ("http://user:pw@example.com:8080/x", "example.com"),
-        ("http://user@@example.com/", "example.com"),
-        ("http://example.com.:80/", "example.com"),
-        ("http://[fe80::1%25eth0]:80/x", "[fe80::1%eth0]"),
-        ("http://[unterminated/x", ""),
-        ("http://%31%36%39.254.169.254/", "169.254.169.254"),
-        ("http://169。254．169｡254/", "169.254.169.254"),
-        ("http://１６９.254.169.254/", "169.254.169.254"),
-        ("http://\t169.254.169.254/", "169.254.169.254"),
-        ("http://example.com%2f@evil/", "example.com"),
-        ("http://host:/x", "host"),
-        ("http://host:abc/x", "host:abc"),
+        ("example.com", ("example.com",)),
+        ("user:pw@example.com:8080", ("example.com",)),
+        ("user@@example.com", ("example.com",)),
+        ("example.com.:80", ("example.com",)),
+        ("example.com..", ("example.com.",)),
+        ("[fe80::1%25eth0]:80", ("[fe80::1%eth0]",)),
+        ("[unterminated", ("",)),
+        ("%31%36%39.254.169.254", ("169.254.169.254",)),
+        ("169\u3002254\uff0e169\uff61254", ("169.254.169.254",)),
+        ("\uff11\uff16\uff19.254.169.254", ("169.254.169.254",)),
+        ("a%3F@[::1]", ("[::1]",)),
+        ("#10.0.0.1#", ("10.0.0.1",)),
+        ("example.com%2f@evil", ("evil",)),
+        ("127.0.0.1%3fx", ("127.0.0.1",)),
+        ("host:", ("host",)),
+        ("host:abc", ("host:abc",)),
+        ("\t0xa9fea9fe", ("0xa9fea9fe", "")),
+        ("127.0\n.0.1", ("127.0.0.1", "127.0")),
     ],
 )
-def test_tokenizer_branches(text: str, host: str) -> None:
-    separator = text.index("//") + 2 if "//" in text else text.index(":") + 1
-    assert url_host.tokenize_host(text, separator)[0] == host
-
-
-def test_tokenizer_reads_a_bounded_window() -> None:
-    text = "a" * 100_000
-    host, end = url_host.tokenize_host(text, 0)
-    assert end == url_host._MAX_AUTHORITY
-    assert len(host) == url_host._MAX_AUTHORITY
+def test_authority_hosts(authority: str, hosts: tuple[str, ...]) -> None:
+    assert url_host.hosts_of_authority(authority) == hosts
 
 
 @pytest.mark.parametrize(
@@ -148,7 +145,7 @@ def test_judge_agrees_with_ipaddress_on_generated_forms() -> None:
     [
         ("../secret", True),
         ("../a/b/c/d/secret.yml", True),
-        ("../a/b/c/d/e/secret", False),
+        ("../a/b/c/d/e/secret", True),
         ("../server.key", True),
         ("..\\id_rsa", True),
         ("../.env", True),
@@ -177,13 +174,12 @@ def test_path_segment_classifier(path: str, flagged: bool) -> None:
 
 def _scanned_characters(monkeypatch: pytest.MonkeyPatch, body: str) -> int:
     seen = [0]
-    real_tokenize = url_host.tokenize_host
+    real_tokenize = url_host.hosts_of_authority
     real_tail = path_secret._PATH_TAIL_RE
 
-    def counting_tokenize(text: str, start: int) -> tuple[str, int]:
-        host, end = real_tokenize(text, start)
-        seen[0] += end - start
-        return host, end
+    def counting_tokenize(authority: str) -> tuple[str, ...]:
+        seen[0] += len(authority)
+        return real_tokenize(authority)
 
     class CountingTail:
         def match(self, string: str, pos: int, endpos: int) -> re.Match[str] | None:
@@ -191,7 +187,7 @@ def _scanned_characters(monkeypatch: pytest.MonkeyPatch, body: str) -> int:
             seen[0] += len(found.group()) if found else 0
             return found
 
-    monkeypatch.setattr(url_host, "tokenize_host", counting_tokenize)
+    monkeypatch.setattr(url_host, "hosts_of_authority", counting_tokenize)
     monkeypatch.setattr(path_secret, "_PATH_TAIL_RE", CountingTail())
     for finder, check in (
         (url_host.URL_HOST_FINDER_RE, url_host.candidate_is_an_internal_url_host),
@@ -225,11 +221,31 @@ def test_validators_grow_at_most_linearly(
     assert large <= 4.25 * small
 
 
+def _aliases_of_match_string(tree: ast.AST) -> set[str]:
+    return {
+        target.id
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Assign)
+        and isinstance(node.value, ast.Attribute)
+        and node.value.attr == "string"
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+
+
 def _unbounded_string_uses(tree: ast.AST) -> list[int]:
-    """Lines where ``<match>.string`` is sliced from the start or searched whole."""
+    """Lines where ``<match>.string``, or a name assigned from it, is sliced from the
+    start or to the end, or searched without a position and an end."""
+    aliases = _aliases_of_match_string(tree)
+
+    def is_match_string(node: ast.AST) -> bool:
+        return (isinstance(node, ast.Attribute) and node.attr == "string") or (
+            isinstance(node, ast.Name) and node.id in aliases
+        )
+
     bad: list[int] = []
     for node in ast.walk(tree):
-        if isinstance(node, ast.Subscript) and _is_match_string(node.value):
+        if isinstance(node, ast.Subscript) and is_match_string(node.value):
             window = node.slice
             if (
                 not isinstance(window, ast.Slice)
@@ -241,16 +257,20 @@ def _unbounded_string_uses(tree: ast.AST) -> list[int]:
             isinstance(node, ast.Call)
             and isinstance(node.func, ast.Attribute)
             and node.func.attr
-            in {"search", "match", "finditer", "findall", "fullmatch"}
-            and any(_is_match_string(arg) for arg in node.args)
+            in {"search", "match", "finditer", "findall", "fullmatch", "rfind", "find"}
+            and any(is_match_string(arg) for arg in node.args)
+            and len(node.args) < 3
+        ):
+            bad.append(node.lineno)
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr in {"rfind", "find", "index", "rindex", "count"}
+            and is_match_string(node.func.value)
             and len(node.args) < 3
         ):
             bad.append(node.lineno)
     return bad
-
-
-def _is_match_string(node: ast.AST) -> bool:
-    return isinstance(node, ast.Attribute) and node.attr == "string"
 
 
 @pytest.mark.parametrize(
@@ -354,3 +374,33 @@ def test_a_backslash_escaped_slash_after_the_host_is_a_host_boundary(
         url_host.candidate_is_an_internal_url_host(found)
         for found in finder.finditer(text)
     )
+
+
+def test_the_guard_sees_through_an_alias_of_match_string() -> None:
+    sliced = ast.parse(
+        "def v(m):\n    text = m.string\n    return text[: m.start() + 1]\n"
+    )
+    assert _unbounded_string_uses(sliced) == [3]
+    searched = ast.parse("def v(m):\n    text = m.string\n    return RE.search(text)\n")
+    assert _unbounded_string_uses(searched) == [3]
+    found = ast.parse("def v(m):\n    return m.string.rfind('/')\n")
+    assert _unbounded_string_uses(found) == [2]
+    bounded = ast.parse(
+        "def v(m):\n    text = m.string\n    return RE.match(text, 1, 9), text[1:9]\n"
+    )
+    assert _unbounded_string_uses(bounded) == []
+
+
+@pytest.mark.parametrize(
+    "text,start,host,end",
+    [
+        ("http://user@127.0.0.1/x", 7, "127.0.0.1", 21),
+        ("//a%3F@[::1]:80/", 2, "[::1]", 15),
+        ("http://", 7, "", 7),
+        ("x//\t127.1/", 3, "", 3),
+    ],
+)
+def test_tokenize_host_reads_the_authority_at_a_position(
+    text: str, start: int, host: str, end: int
+) -> None:
+    assert url_host.tokenize_host(text, start) == (host, end)

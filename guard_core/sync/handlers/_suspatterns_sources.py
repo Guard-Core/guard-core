@@ -12,7 +12,10 @@ from guard_core._detection_constants import (
     ALL_DETECTION_CATEGORIES as ALL_DETECTION_CATEGORIES,
 )
 from guard_core._lazy_patterns import LazyPatterns, module_attribute_lookup
-from guard_core.sync.handlers._suspatterns_path_secret import SECRET_PATH_FINDER_RE
+from guard_core.sync.handlers._suspatterns_path_secret import (
+    ENCODED_BACKSLASH_STEP_FINDER_RE,
+    SECRET_PATH_FINDER_RE,
+)
 
 if TYPE_CHECKING:
     from guard_core.models import SyncSecurityConfig
@@ -472,6 +475,7 @@ _DIR_TRAVERSAL_ETC_SENSITIVE_RE = (
     + _SINGLE_LINE_SUFFIX_RE
 )
 _DIR_TRAVERSAL_SINGLE_STEP_SENSITIVE_RE = SECRET_PATH_FINDER_RE
+_DIR_TRAVERSAL_ENCODED_BACKSLASH_STEP_RE = ENCODED_BACKSLASH_STEP_FINDER_RE
 _DIR_TRAVERSAL_WINDOWS_INI_RE = (
     _SINGLE_LINE_PREFIX_RE
     + r"(?:boot\.ini|win\.ini|system\.ini|config\.sys)"

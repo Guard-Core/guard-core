@@ -41,17 +41,21 @@ _PATH_SEPARATOR_TUPLE = tuple(PATH_SEPARATORS)
 
 
 def unguarded_path(text: str, start: int) -> array:
-    """Every position a chain of steps reaches from ``start``, with no per-step call:
-    the run of path characters is found once (a single-character class, so the regex
-    keeps no state per step) and cut at the first doubled separator, which no step can
-    cross; the ends of the steps inside it are read lazily."""
+    """Every position a chain of steps reaches from ``start``, with no per-step call.
+    The run of path characters is found once (a single-character class, so the regex
+    keeps no state per step) and cut after the last separator of its first stretch
+    without a doubled separator: every segment inside is then closed by a separator,
+    so no step search can run on to the end of a long run and fail there."""
     if text.startswith(_PATH_SEPARATOR_TUPLE, start):
         return array("i", (start,))
     limit = next(_FLAT_RUN(text, start)).end()
     doubled = _DOUBLE_SEPARATOR(text, start, limit)
     if doubled:
         limit = doubled.start() + 1
-    steps = _EVERY_STEP(text, start, limit)
+    closed = max(text.rfind("/", start, limit), text.rfind("\\", start, limit)) + 1
+    if closed <= start:
+        return array("i", (start,))
+    steps = _EVERY_STEP(text, start, closed)
     return array("i", itertools.chain((start,), map(re.Match.end, steps)))
 
 

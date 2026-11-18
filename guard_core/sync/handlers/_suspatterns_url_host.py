@@ -1,11 +1,10 @@
 """URL host finder, tokenizer and judge for the internal-host SSRF row.
 
-The row regex only finds candidates (a URL separator, a special scheme, or a word
-boundary before something that looks like an address). Every verdict lives here:
-``tokenize_host`` reads the authority that follows a candidate once, inside a window
-of ``_MAX_AUTHORITY`` characters, and ``host_is_internal`` judges the host against one
-explicit table that is the same in every port (never a stdlib ``is_private``). No
-function searches the text before a candidate, so the cost is linear in the body.
+The row regex only finds candidates and consumes the authority of a separator, so no
+position is visited twice. Every verdict lives here: ``hosts_of_authority`` reads the
+hosts an authority names, and ``host_is_internal`` judges a host against one explicit
+table that is the same in every port (never a stdlib ``is_private``). No function
+reads the text outside the match, so the cost is linear in the body.
 """
 
 import re
@@ -18,29 +17,43 @@ from guard_core.sync._utils.ip_extraction import _canonicalize_ip
 from guard_core.sync._utils.whitelist_match import unwrap_ipv4_mapped_network
 from guard_core.sync.handlers._suspatterns_ldap_ipv4 import _decode_legacy_ipv4_host
 
-_MAX_AUTHORITY = 2048
 _JUDGED_LITERALS = 4096
+_JUDGED_AUTHORITIES = 4096
+_CACHED_AUTHORITY_CHARS = 128
 _BARE_LOOKAHEAD = 256
 
+# An authority is everything up to a space, a slash or a quote; a query or fragment
+# mark inside it may belong to the user information, so the judge cuts the host at
+# it. The finder consumes the authority, so a later candidate inside it is not visited
+# again and the scan stays linear however long the user information is padded. It
+# is never empty (a separator with nothing after it is not a candidate) and its first
+# character is not tab, CR, LF or a slash, which keeps it apart from the separator
+# run.
+_AUTHORITY = r"([^ \f\v/\\\"'<>\t\r\n][^ \f\v/\\\"'<>]*)"
+
 URL_HOST_FINDER_RE = (
-    r"(?:https?|wss?|ftp):[/\\\t\r\n]*"
-    r"|:?\\?/\\?/|%2f%2f"
-    r"|(?:^|[\s/])(?=\d{1,3}(?:\.\d{1,3}){3}|[\[][0-9a-f.:%]*:|localhost"
+    r"(?:(?:https?|wss?|ftp):[/\\\t\r\n]*|:?\\?/\\?/|%2f%2f)"
+    + _AUTHORITY
+    + r"|(?:^|[\s/#])(?=\d{1,3}(?:\.\d{1,3}){3}|[\[][0-9a-f.:%]*:|localhost"
     r"|metadata\.go)"
 )
 
-# The processed views drop backslashes, so a backslash after a special scheme
-# after a special scheme is only visible on the raw view, so it gets its own row.
-URL_HOST_BACKSLASH_FINDER_RE = r"(?:https?|wss?|ftp):[\t\r\n]*\\[/\\\t\r\n]*"
+# The processed views drop backslashes and turn tab, CR, LF and their escapes into
+# other characters, so a separator written with one of them is only visible on the raw
+# view: its own row, the main row's cue plus the escaped tab, LF and CR.
+URL_HOST_BACKSLASH_FINDER_RE = (
+    r"(?:https?|wss?|ftp):(?:[/\\\t\r\n]|%0[9ad])*" + _AUTHORITY
+)
 
-_AUTHORITY_END_RE = re.compile(r"[\s/\\?#\"'<>]|%2f|%5c|%3f|%23", re.IGNORECASE)
 _BARE_HOST_RE = re.compile(
     r"(\d{1,3}(?:\.\d{1,3}){3}|\[[^\]\s/]{1,64}\]|localhost|metadata\.google\.internal"
-    r"|metadata\.goog)(?::\d{1,5})?\.?(?=\s|/|\Z)",
+    r"|metadata\.goog)(?::\d{1,5})?\.?(?=\s|/|#|%23|\Z)",
     re.IGNORECASE,
 )
+_AUTHORITY_RE = re.compile(_AUTHORITY)
+_HOST_END_RE = re.compile(r"[/\\?#]")
+_TAB_CR_LF_RE = re.compile(r"[\t\r\n]")
 _DOTTED_QUAD_RE = re.compile(r"\d{1,3}(?:\.\d{1,3}){3}")
-_DROP_TAB_CR_LF = str.maketrans("", "", "\t\r\n")
 _DOT_LOOKALIKES = str.maketrans({"。": ".", "｡": ".", "．": "."})
 
 _INTERNAL_IPV4_NETWORKS = (
@@ -123,36 +136,62 @@ def host_is_internal(host: str, legacy_numeric: bool = True) -> bool:
     return value is not None and ipv4_value_is_internal(value)
 
 
-def _host_without_userinfo_and_port(authority: str) -> str:
-    host = authority[authority.rfind("@") + 1 :]
-    if "%" in host:
-        host = unquote(host)
-    if not host.isascii():
-        host = unicodedata.normalize("NFKC", host).translate(_DOT_LOOKALIKES)
+def _host_of(text: str) -> str:
+    """The host in the text after the user information: percent-decoded once,
+    NFKC, cut at a path or query character, without its port and one trailing dot."""
+    if "%" in text:
+        text = unquote(text)
+    if not text.isascii():
+        text = unicodedata.normalize("NFKC", text).translate(_DOT_LOOKALIKES)
+    text = text.lstrip("#")
+    ended = _HOST_END_RE.search(text)
+    host = text[: ended.start()] if ended else text
     if host.startswith("["):
-        return host[: host.find("]") + 1] if "]" in host else ""
+        closed = host.find("]") + 1
+        port = host[closed:]
+        return host[:closed] if closed and (not port or port[0] == ":") else ""
     name, colon, port = host.rpartition(":")
-    return (name if colon and (port.isdigit() or not port) else host).rstrip(".")
+    return (name if colon and (port.isdigit() or not port) else host).removesuffix(".")
+
+
+def hosts_of_authority(authority: str) -> tuple[str, ...]:
+    """The hosts an authority can name: tab, CR and LF are removed by URL parsers and
+    cut a host in some readers, so both readings are judged."""
+    host_and_port = authority[authority.rfind("@") + 1 :]
+    whole = _host_of(_TAB_CR_LF_RE.sub("", host_and_port))
+    first = _host_of(_TAB_CR_LF_RE.split(host_and_port, 1)[0])
+    return (whole,) if first == whole else (whole, first)
 
 
 def tokenize_host(text: str, start: int) -> tuple[str, int]:
     """The host of the authority that begins at ``start`` and the end of that
-    authority, reading at most ``_MAX_AUTHORITY`` characters."""
-    window = text[start : start + _MAX_AUTHORITY].translate(_DROP_TAB_CR_LF)
-    end = _AUTHORITY_END_RE.search(window)
-    authority = window[: end.start()] if end else window
-    return _host_without_userinfo_and_port(authority), start + len(authority)
+    authority; the same reading the finder gives a separator candidate."""
+    authority = _AUTHORITY_RE.match(text, start)
+    if authority is None:
+        return "", start
+    return hosts_of_authority(authority.group())[0], authority.end()
+
+
+def _judge_authority(authority: str, legacy_numeric: bool) -> bool:
+    return any(
+        host_is_internal(host, legacy_numeric) for host in hosts_of_authority(authority)
+    )
+
+
+_authority_is_internal = lru_cache(maxsize=_JUDGED_AUTHORITIES)(_judge_authority)
 
 
 def candidate_is_an_internal_url_host(match: re.Match[str]) -> bool:
-    """True when the host after this finder match is internal. A match of one
-    character or none is a word boundary (prose or a whole value), which keeps the
-    strict v4.4.0 shapes; a longer match is a URL separator or special scheme, and
-    only one that comes with a scheme (a colon) accepts the non-dotted numeric
-    forms."""
-    start = match.end()
-    if len(match.group()) < 2:
+    """True when the host after this finder match is internal. A match without an
+    authority group is a word boundary (prose or a whole value) and keeps the strict
+    v4.4.0 shapes; a separator or special scheme carries its authority, and only one
+    that comes with a scheme (a colon) accepts the non-dotted numeric forms."""
+    authority = match.group(1) if match.re.groups else None
+    if authority is None:
+        start = match.end()
         found = _BARE_HOST_RE.match(match.string, start, start + _BARE_LOOKAHEAD)
         return found is not None and host_is_internal(found.group(1))
-    has_scheme = ":" in match.group()
-    return host_is_internal(tokenize_host(match.string, start)[0], has_scheme)
+    has_scheme = ":" in match.group()[: match.start(1) - match.start()]
+    if len(authority) > _CACHED_AUTHORITY_CHARS:
+        return _judge_authority(authority, has_scheme)
+    return _authority_is_internal(authority, has_scheme)

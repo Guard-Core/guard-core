@@ -24,6 +24,9 @@ from guard_core.sync.handlers._suspatterns_matchers import (
     _template_hash_brace_scan_matches,
     _template_percent_keyword_scan_matches,
 )
+from guard_core.sync.handlers._suspatterns_path_secret import (
+    ENCODED_BACKSLASH_STEP_FINDER_RE,
+)
 from guard_core.sync.handlers._suspatterns_recall_rows import (
     _CMD_NEWLINE_COMMAND_DECODED_RE,
     _CMD_NEWLINE_COMMAND_RE,
@@ -99,6 +102,7 @@ DETECTION_RAW_VIEW_PATTERN_SOURCES: frozenset[str] = frozenset(
         _FILE_UPLOAD_DOUBLE_EXTENSION_RE,
         _XSS_JS_SCHEME_CTRL_CHAR_RE,
         URL_HOST_BACKSLASH_FINDER_RE,
+        ENCODED_BACKSLASH_STEP_FINDER_RE,
     }
 )
 

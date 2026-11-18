@@ -112,6 +112,7 @@ from guard_core.sync.handlers._suspatterns_sources import (
     _DESERIALIZATION_PICKLE_GLOBAL_GENERIC_RE,
     _DESERIALIZATION_PICKLE_OS_GLOBAL_RE,
     _DESERIALIZATION_RUBY_B64_RE,
+    _DIR_TRAVERSAL_ENCODED_BACKSLASH_STEP_RE,
     _DIR_TRAVERSAL_ETC_SENSITIVE_RE,
     _DIR_TRAVERSAL_PROC_ENVIRON_RE,
     _DIR_TRAVERSAL_SINGLE_STEP_SENSITIVE_RE,
@@ -413,6 +414,11 @@ _PATTERN_DEFINITIONS: list[tuple[str, frozenset[str], str]] = [
     (_DIR_TRAVERSAL_ETC_SENSITIVE_RE, _CTX_DIR_TRAVERSAL, "dir_traversal"),
     (
         _DIR_TRAVERSAL_SINGLE_STEP_SENSITIVE_RE,
+        _CTX_DIR_TRAVERSAL_VALUE,
+        "dir_traversal",
+    ),
+    (
+        _DIR_TRAVERSAL_ENCODED_BACKSLASH_STEP_RE,
         _CTX_DIR_TRAVERSAL_VALUE,
         "dir_traversal",
     ),

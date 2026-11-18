@@ -112,3 +112,6 @@ intrusion_attempt
 _rtl = src
 _rtl = dst
 duration_seconds
+
+# the host tokenizer of the URL host check, called by its unit tests and by ports' fixtures
+tokenize_host

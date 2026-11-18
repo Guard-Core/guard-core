@@ -123,7 +123,7 @@ MATRIX: list[tuple[str, str, str]] = [
     ("../keys/a/b/s.crt", "----", "TT--"),
     ("../private/readme.txt", "--T-", "--T-"),
     ("../x/secret.yml", "--T-", "TTT-"),
-    ("../a/b/c/d/e/server.key", "----", "----"),
+    ("../a/b/c/d/e/server.key", "----", "TT--"),
     ("../.env", "TTT-", "TTT-"),
     ("..\\secrets\\tls.cer", "----", "TTT-"),
     ("http:\\/\\/169.254.169.254\\/a", "----", "TTTT"),
