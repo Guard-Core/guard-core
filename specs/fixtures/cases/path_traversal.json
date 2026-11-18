@@ -320,8 +320,8 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "\\.\\.[/\\\\](?:[\\w.-]{1,64}[/\\\\]){0,4}(?:(?:secrets?|credentials?|passwords?|shadow|\\.env|\\.htpasswd|\\.netrc|\\.pgpass|id_(?:rsa|dsa|ecdsa|ed25519))|[\\w.-]{1,64}\\.(?:pem|key|p12|pfx|jks|keystore))(?:\\.(?:ya?ml|json|txt|ini|conf|cfg|toml|xml|properties|bak|env))?(?![\\w.\\\\/-])",
-            "match": "../config/secrets.yml",
+            "pattern": "\\.\\.[/\\\\](?=[\\w.\\\\/-]{0,255}?(?:\\.cer|\\.crt|\\.env|\\.htpasswd|\\.jks|\\.key|\\.keystore|\\.netrc|\\.p12|\\.pem|\\.pfx|\\.pgpass|credential|credentials|id_dsa|id_ecdsa|id_ed25519|id_rsa|password|passwords|secret|secrets|shadow))",
+            "match": "../",
             "position": 0,
             "category": "dir_traversal",
             "weight": 1.0
@@ -344,6 +344,69 @@
         "threats": [],
         "original_length": 13,
         "processed_length": 13,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "trav_secret_directory_certificate",
+      "input": {
+        "content": "../ssl/private/server.crt",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "\\.\\.[/\\\\](?=[\\w.\\\\/-]{0,255}?(?:\\.cer|\\.crt|\\.env|\\.htpasswd|\\.jks|\\.key|\\.keystore|\\.netrc|\\.p12|\\.pem|\\.pfx|\\.pgpass|credential|credentials|id_dsa|id_ecdsa|id_ed25519|id_rsa|password|passwords|secret|secrets|shadow))",
+            "match": "../",
+            "position": 0,
+            "category": "dir_traversal",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 25,
+        "processed_length": 25,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "trav_secret_directory_deep_certificate",
+      "input": {
+        "content": "../private/a/b/c/d/s.crt",
+        "context": "query_param"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "\\.\\.[/\\\\](?=[\\w.\\\\/-]{0,255}?(?:\\.cer|\\.crt|\\.env|\\.htpasswd|\\.jks|\\.key|\\.keystore|\\.netrc|\\.p12|\\.pem|\\.pfx|\\.pgpass|credential|credentials|id_dsa|id_ecdsa|id_ed25519|id_rsa|password|passwords|secret|secrets|shadow))",
+            "match": "../",
+            "position": 0,
+            "category": "dir_traversal",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 24,
+        "processed_length": 24,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "trav_public_certificate_link",
+      "input": {
+        "content": "../certs/ca.crt",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": false,
+        "threat_score": 0.0,
+        "threats": [],
+        "original_length": 15,
+        "processed_length": 15,
         "detection_method": "enhanced"
       }
     }

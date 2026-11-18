@@ -56,6 +56,7 @@ from guard_core.sync.handlers._suspatterns_sources import (
     _SSTI_HASH_BRACE_SHAPE_RE,
     _XSS_JS_SCHEME_CTRL_CHAR_RE,
 )
+from guard_core.sync.handlers._suspatterns_url_host import URL_HOST_BACKSLASH_FINDER_RE
 
 _PATTERN_SCAN_WINDOW_MATCHERS: dict[
     str, Callable[[str, re.Pattern], list[re.Match]]
@@ -97,6 +98,7 @@ DETECTION_RAW_VIEW_PATTERN_SOURCES: frozenset[str] = frozenset(
         _FILE_UPLOAD_TRUNCATION_RE,
         _FILE_UPLOAD_DOUBLE_EXTENSION_RE,
         _XSS_JS_SCHEME_CTRL_CHAR_RE,
+        URL_HOST_BACKSLASH_FINDER_RE,
     }
 )
 

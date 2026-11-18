@@ -28,6 +28,9 @@ from guard_core.sync.handlers._suspatterns_path_code_execution import (
 from guard_core.sync.handlers._suspatterns_path_row_clearing import (
     path_row_match_is_cleared,
 )
+from guard_core.sync.handlers._suspatterns_path_secret import (
+    secret_path_candidate_is_sensitive,
+)
 from guard_core.sync.handlers._suspatterns_pattern_table import (
     _ABSOLUTE_PATH_VALUE_RE,
     _CMD_PATH_CODE_EXECUTION_RE,
@@ -58,6 +61,7 @@ from guard_core.sync.handlers._suspatterns_shell_validators import (
 )
 from guard_core.sync.handlers._suspatterns_sources import (
     _DESERIALIZATION_PICKLE_GLOBAL_GENERIC_RE,
+    _DIR_TRAVERSAL_SINGLE_STEP_SENSITIVE_RE,
     _LDAP_PAREN_BREAKOUT_RE,
     _LDAP_PAREN_CONJUNCTION_RE,
     _LDAP_WILDCARD_CHAIN_RE,
@@ -70,6 +74,7 @@ from guard_core.sync.handlers._suspatterns_sources import (
     internal_host_boundary_is_a_url_host,
     path_only_extension_tail_is_valid,
 )
+from guard_core.sync.handlers._suspatterns_url_host import URL_HOST_BACKSLASH_FINDER_RE
 
 _CANDIDATE_REJECTION_VALIDATORS: tuple[
     tuple[str, Callable[[re.Match, str], bool]], ...
@@ -79,6 +84,14 @@ _CANDIDATE_REJECTION_VALIDATORS: tuple[
         for source in NAMED_FLOOR_TOKEN_SOURCES
     ),
     (_INTERNAL_HOST_ROW_RE, lambda m, _c: internal_host_boundary_is_a_url_host(m)),
+    (
+        _DIR_TRAVERSAL_SINGLE_STEP_SENSITIVE_RE,
+        lambda m, _c: secret_path_candidate_is_sensitive(m),
+    ),
+    (
+        URL_HOST_BACKSLASH_FINDER_RE,
+        lambda m, _c: internal_host_boundary_is_a_url_host(m),
+    ),
     (_LEGACY_IPV4_HOST_RE, lambda m, _c: _legacy_ipv4_match_is_blocked(m)),
     (_LDAP_WILDCARD_CHAIN_RE, lambda m, _c: _ldap_wildcard_chain_is_injection(m)),
     (_LDAP_WILDCARD_EQUALS_RE, lambda m, _c: _ldap_wildcard_chain_is_injection(m)),

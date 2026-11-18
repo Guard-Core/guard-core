@@ -2,6 +2,7 @@ import re
 from array import array
 from collections.abc import Callable, Iterator
 from functools import cached_property, lru_cache
+from itertools import accumulate
 
 from guard_core.detection_engine.cache_stats import CacheStats, build_cache_stats
 from guard_core.handlers._suspatterns_linear_mandatory_table import (
@@ -33,6 +34,18 @@ _BUCKET_MIN_CHARS = 2000
 _UNSET = -2
 _NO_END = -1
 _STEP = SEGMENT_STEP_RE.match
+_WHOLE_CHAIN = re.compile(f"(?:{SEGMENT_STEP_RE.pattern})*").match
+_ALL_STEPS = SEGMENT_STEP_RE.findall
+
+
+def unguarded_path(text: str, start: int) -> array:
+    """Every position a chain of steps reaches from ``start``, with no per-step call:
+    the chain is matched once, its steps are listed once and their lengths summed."""
+    chain = _WHOLE_CHAIN(text, start)
+    chain_end = chain.end() if chain else start
+    return array(
+        "i", accumulate(map(len, _ALL_STEPS(text, start, chain_end)), initial=start)
+    )
 
 
 def tail_source_and_parts(piece: str) -> tuple[str, AlternationParts | None]:
@@ -100,6 +113,8 @@ class _LinearPathRow:
         self, text: str, chain: int, start: int, memo: array | None
     ) -> tuple[array, int]:
         guard = self._guards[chain]
+        if guard is None and memo is None:
+            return unguarded_path(text, start), _NO_END
         guard_match = None if guard is None else guard.match
         path = array("i")
         position = start

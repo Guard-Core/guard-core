@@ -132,6 +132,24 @@ def _text_key(char: str) -> str:
     return _EVERY_BRANCH
 
 
+_LAST_LATIN1_CHAR = "\u00ff"
+_FIRST_NON_ASCII_CHAR = "\u0080"
+# ASCII letters that a case-insensitive pattern also matches against a non-ASCII
+# character (the long s, the Kelvin sign, the dotted and dotless i) are never rejected.
+_CASE_FOLD_PARTNERS = frozenset("kKsSiI")
+_LOOKAHEAD_CHARACTER_SET_RE = re.compile(r"\(\?=\[([^\]\\^-]+)\]\)\Z")
+
+
+def _ascii_first_characters(prefix: str) -> frozenset[str] | None:
+    """The ASCII characters a prefix of the form ``(?=[abc])`` lets a match start
+    with, in both cases; None when the prefix is anything else."""
+    gate = _LOOKAHEAD_CHARACTER_SET_RE.match(prefix)
+    if gate is None:
+        return None
+    members = gate.group(1)
+    return frozenset(members.lower()) | frozenset(members.upper()) | _CASE_FOLD_PARTNERS
+
+
 class BucketedTail:
     """A long alternation matched by compiling only the branches that can start
     with the character at the match position, on first need. It answers
@@ -142,6 +160,8 @@ class BucketedTail:
         self._flags = flags
         self._keys = tuple(map(_branch_key, parts.branches))
         self._compiled: dict[str, re.Pattern[str] | None] = {}
+        self._by_latin1_char: dict[str, re.Pattern[str] | None] = {}
+        self._first_characters = _ascii_first_characters(parts.prefix)
 
     def _pattern_for(self, key: str) -> re.Pattern[str] | None:
         if key not in self._compiled:
@@ -161,6 +181,17 @@ class BucketedTail:
         return self._compiled[key]
 
     def match(self, text: str, pos: int = 0) -> re.Match[str] | None:
-        key = _text_key(text[pos]) if pos < len(text) else None
-        pattern = self._pattern_for(key) if key is not None else None
+        try:
+            char = text[pos]
+        except IndexError:
+            return None
+        first = self._first_characters
+        if first is not None and char < _FIRST_NON_ASCII_CHAR and char not in first:
+            return None
+        if char > _LAST_LATIN1_CHAR:
+            pattern = self._pattern_for(_text_key(char))
+        elif char in self._by_latin1_char:
+            pattern = self._by_latin1_char[char]
+        else:
+            pattern = self._by_latin1_char[char] = self._pattern_for(_text_key(char))
         return None if pattern is None else pattern.match(text, pos)

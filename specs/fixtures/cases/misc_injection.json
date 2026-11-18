@@ -5,6 +5,323 @@
   "engine_version": "5.0.0",
   "cases": [
     {
+      "id": "ssrf_metadata_prose_host",
+      "input": {
+        "content": "curl 169.254.169.254/latest/meta-data/",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}(?!\\d)|\\[[0-9a-f.:%]*:|localhost|metadata\\.go)",
+            "match": " ",
+            "position": 4,
+            "category": "ssrf",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 38,
+        "processed_length": 38,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "ssrf_special_scheme_one_slash",
+      "input": {
+        "content": "http:/169.254.169.254/latest",
+        "context": "query_param"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}(?!\\d)|\\[[0-9a-f.:%]*:|localhost|metadata\\.go)",
+            "match": "http:/",
+            "position": 0,
+            "category": "ssrf",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 28,
+        "processed_length": 28,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "ssrf_special_scheme_no_slash",
+      "input": {
+        "content": "http:169.254.169.254/latest",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}(?!\\d)|\\[[0-9a-f.:%]*:|localhost|metadata\\.go)",
+            "match": "http:",
+            "position": 0,
+            "category": "ssrf",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 27,
+        "processed_length": 27,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "ssrf_localhost_subdomain",
+      "input": {
+        "content": "http://foo.localhost/",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}(?!\\d)|\\[[0-9a-f.:%]*:|localhost|metadata\\.go)",
+            "match": "http://",
+            "position": 0,
+            "category": "ssrf",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 21,
+        "processed_length": 21,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "ssrf_scheme_relative_userinfo",
+      "input": {
+        "content": "//user@172.16.0.1/latest",
+        "context": "query_param"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}(?!\\d)|\\[[0-9a-f.:%]*:|localhost|metadata\\.go)",
+            "match": "//",
+            "position": 0,
+            "category": "ssrf",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 24,
+        "processed_length": 24,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "ssrf_json_escaped_userinfo",
+      "input": {
+        "content": "{\"u\":\"http:\\/\\/user@169.254.169.254\\/latest\"}",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}(?!\\d)|\\[[0-9a-f.:%]*:|localhost|metadata\\.go)",
+            "match": "http:\\/\\/",
+            "position": 6,
+            "category": "ssrf",
+            "weight": 1.0
+          },
+          {
+            "type": "regex",
+            "pattern": "(?:https?|wss?|ftp):[\\t\\r\\n]*\\\\[/\\\\\\t\\r\\n]*",
+            "match": "http:\\/\\/",
+            "position": 6,
+            "category": "ssrf",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 45,
+        "processed_length": 45,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "ssrf_ipv6_zone_id",
+      "input": {
+        "content": "http://[fe80::1%25eth0]/",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}(?!\\d)|\\[[0-9a-f.:%]*:|localhost|metadata\\.go)",
+            "match": "http://",
+            "position": 0,
+            "category": "ssrf",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 24,
+        "processed_length": 22,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "ssrf_ipv6_empty_zone_clean",
+      "input": {
+        "content": "http://[fe80::1%25]/",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": false,
+        "threat_score": 0.0,
+        "threats": [],
+        "original_length": 20,
+        "processed_length": 18,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "ssrf_ipv4_mapped_hex",
+      "input": {
+        "content": "http://[::ffff:a9fe:a9fe]/",
+        "context": "query_param"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}(?!\\d)|\\[[0-9a-f.:%]*:|localhost|metadata\\.go)",
+            "match": "http://",
+            "position": 0,
+            "category": "ssrf",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 26,
+        "processed_length": 26,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "ssrf_nat64_embedded",
+      "input": {
+        "content": "http://[64:ff9b::a9fe:a9fe]/",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}(?!\\d)|\\[[0-9a-f.:%]*:|localhost|metadata\\.go)",
+            "match": "http://",
+            "position": 0,
+            "category": "ssrf",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 28,
+        "processed_length": 28,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "ssrf_shared_address_space",
+      "input": {
+        "content": "http://100.64.0.1/",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}(?!\\d)|\\[[0-9a-f.:%]*:|localhost|metadata\\.go)",
+            "match": "http://",
+            "position": 0,
+            "category": "ssrf",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 18,
+        "processed_length": 18,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "ssrf_sentence_final_dot",
+      "input": {
+        "content": "My server is 10.0.0.1.",
+        "context": "header"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}(?!\\d)|\\[[0-9a-f.:%]*:|localhost|metadata\\.go)",
+            "match": " ",
+            "position": 12,
+            "category": "ssrf",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 22,
+        "processed_length": 22,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "ssrf_public_host_clean",
+      "input": {
+        "content": "http://8.8.8.8/",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": false,
+        "threat_score": 0.0,
+        "threats": [],
+        "original_length": 15,
+        "processed_length": 15,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "ssrf_version_string_clean",
+      "input": {
+        "content": "version 1.2.3.4 released",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": false,
+        "threat_score": 0.0,
+        "threats": [],
+        "original_length": 24,
+        "processed_length": 24,
+        "detection_method": "enhanced"
+      }
+    },
+    {
       "id": "log4shell_jndi_ldap",
       "input": {
         "content": "${jndi:ldap://10.0.0.1/a}",
@@ -32,9 +349,9 @@
           },
           {
             "type": "regex",
-            "pattern": "(?:^|\\s|/)(?:(?<=://)[^\\s/@]*@)?(?:localhost\\.?|127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::(?:\\d*)\\]|\\[::ffff:127\\.0\\.0\\.1\\]|169\\.254(?:\\.\\d{1,3}){2}|192\\.168(?:\\.\\d{1,3}){2}|10(?:\\.\\d{1,3}){3}|172\\.(?:1[6-9]|2[0-9]|3[01])(?:\\.\\d{1,3}){2}|metadata\\.google\\.internal|metadata\\.goog|100\\.100\\.100\\.200)(?::\\d+)?(?:\\s|$|/|\\?|#|%3f|%23)",
-            "match": "/10.0.0.1/",
-            "position": 13,
+            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}(?!\\d)|\\[[0-9a-f.:%]*:|localhost|metadata\\.go)",
+            "match": "://",
+            "position": 11,
             "category": "ssrf",
             "weight": 1.0
           },
@@ -80,9 +397,9 @@
           },
           {
             "type": "regex",
-            "pattern": "(?:^|\\s|/)(?:(?<=://)[^\\s/@]*@)?(?:localhost\\.?|127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::(?:\\d*)\\]|\\[::ffff:127\\.0\\.0\\.1\\]|169\\.254(?:\\.\\d{1,3}){2}|192\\.168(?:\\.\\d{1,3}){2}|10(?:\\.\\d{1,3}){3}|172\\.(?:1[6-9]|2[0-9]|3[01])(?:\\.\\d{1,3}){2}|metadata\\.google\\.internal|metadata\\.goog|100\\.100\\.100\\.200)(?::\\d+)?(?:\\s|$|/|\\?|#|%3f|%23)",
-            "match": "/10.0.0.1/",
-            "position": 31,
+            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}(?!\\d)|\\[[0-9a-f.:%]*:|localhost|metadata\\.go)",
+            "match": "://",
+            "position": 29,
             "category": "ssrf",
             "weight": 1.0
           },
@@ -152,9 +469,9 @@
           },
           {
             "type": "regex",
-            "pattern": "(?:^|\\s|/)(?:(?<=://)[^\\s/@]*@)?(?:localhost\\.?|127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::(?:\\d*)\\]|\\[::ffff:127\\.0\\.0\\.1\\]|169\\.254(?:\\.\\d{1,3}){2}|192\\.168(?:\\.\\d{1,3}){2}|10(?:\\.\\d{1,3}){3}|172\\.(?:1[6-9]|2[0-9]|3[01])(?:\\.\\d{1,3}){2}|metadata\\.google\\.internal|metadata\\.goog|100\\.100\\.100\\.200)(?::\\d+)?(?:\\s|$|/|\\?|#|%3f|%23)",
-            "match": "/10.0.0.1/",
-            "position": 14,
+            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}(?!\\d)|\\[[0-9a-f.:%]*:|localhost|metadata\\.go)",
+            "match": "://",
+            "position": 12,
             "category": "ssrf",
             "weight": 1.0
           },
@@ -192,9 +509,9 @@
           },
           {
             "type": "regex",
-            "pattern": "(?:^|\\s|/)(?:(?<=://)[^\\s/@]*@)?(?:localhost\\.?|127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::(?:\\d*)\\]|\\[::ffff:127\\.0\\.0\\.1\\]|169\\.254(?:\\.\\d{1,3}){2}|192\\.168(?:\\.\\d{1,3}){2}|10(?:\\.\\d{1,3}){3}|172\\.(?:1[6-9]|2[0-9]|3[01])(?:\\.\\d{1,3}){2}|metadata\\.google\\.internal|metadata\\.goog|100\\.100\\.100\\.200)(?::\\d+)?(?:\\s|$|/|\\?|#|%3f|%23)",
-            "match": "/10.0.0.1/",
-            "position": 25,
+            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}(?!\\d)|\\[[0-9a-f.:%]*:|localhost|metadata\\.go)",
+            "match": "://",
+            "position": 23,
             "category": "ssrf",
             "weight": 1.0
           },
@@ -750,9 +1067,9 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "(?:^|\\s|/)(?:(?<=://)[^\\s/@]*@)?(?:localhost\\.?|127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::(?:\\d*)\\]|\\[::ffff:127\\.0\\.0\\.1\\]|169\\.254(?:\\.\\d{1,3}){2}|192\\.168(?:\\.\\d{1,3}){2}|10(?:\\.\\d{1,3}){3}|172\\.(?:1[6-9]|2[0-9]|3[01])(?:\\.\\d{1,3}){2}|metadata\\.google\\.internal|metadata\\.goog|100\\.100\\.100\\.200)(?::\\d+)?(?:\\s|$|/|\\?|#|%3f|%23)",
-            "match": "/10.0.0.1/",
-            "position": 38,
+            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}(?!\\d)|\\[[0-9a-f.:%]*:|localhost|metadata\\.go)",
+            "match": "http://",
+            "position": 32,
             "category": "ssrf",
             "weight": 1.0
           },

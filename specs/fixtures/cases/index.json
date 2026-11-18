@@ -1,8 +1,8 @@
 {
  "spec_version": "5.0.0",
  "engine_version": "5.0.0",
- "engine_commit": "6e4267f0e6063a9d5cba0227ce9816fb4f710420",
- "generated_at": "2026-11-14T21:29:06.517473+00:00",
+ "engine_commit": "f5e81ca9ab17592232bcb3fac2d509c7561ad21d",
+ "generated_at": "2026-11-18T01:27:41.380340+00:00",
  "fixed_ip": "203.0.113.7",
  "config_knobs": {
   "detection_compiler_timeout": 2.0,
@@ -66,7 +66,7 @@
    ]
   },
   "path_traversal": {
-   "case_count": 12,
+   "case_count": 15,
    "kind": "detect",
    "consumers": [
     "python",
@@ -88,7 +88,7 @@
    ]
   },
   "misc_injection": {
-   "case_count": 47,
+   "case_count": 61,
    "kind": "detect",
    "consumers": [
     "python",
@@ -397,42 +397,42 @@
   "k": 5,
   "floor_ms": 250,
   "timing_runs": 5,
-  "generated_at": "2026-11-14T21:29:33+00:00",
+  "generated_at": "2026-11-18T01:28:08+00:00",
   "budgets": {
    "cost_prose_8kib": {
     "reference_ms": 10.1,
     "expected_is_threat": false
    },
    "cost_prose_64kib": {
-    "reference_ms": 56.0,
+    "reference_ms": 57.8,
     "expected_is_threat": false
    },
    "cost_prose_256kib": {
-    "reference_ms": 199.4,
+    "reference_ms": 207.7,
     "expected_is_threat": false
    },
    "cost_prose_1mib": {
-    "reference_ms": 760.7,
+    "reference_ms": 788.9,
     "expected_is_threat": false
    },
    "cost_encoded_64kib": {
-    "reference_ms": 57.3,
+    "reference_ms": 53.9,
     "expected_is_threat": false
    },
    "cost_binnoise_64kib": {
-    "reference_ms": 55.0,
+    "reference_ms": 56.8,
     "expected_is_threat": false
    },
    "cost_threat_8kib": {
-    "reference_ms": 8.0,
+    "reference_ms": 8.4,
     "expected_is_threat": true
    },
    "cost_threat_tail_256kib": {
-    "reference_ms": 234.7,
+    "reference_ms": 249.2,
     "expected_is_threat": true
    },
    "cost_threat_mid_1mib": {
-    "reference_ms": 836.7,
+    "reference_ms": 856.9,
     "expected_is_threat": true
    }
   }
