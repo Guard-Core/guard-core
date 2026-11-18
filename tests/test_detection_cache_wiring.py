@@ -4,47 +4,21 @@ from guard_core._utils.access_control import is_user_agent_allowed
 from guard_core.detection_engine.compiler import PatternCompiler
 from guard_core.handlers.suspatterns_handler import (
     SusPatternsManager,
-    scanning_with,
 )
 from guard_core.models import SecurityConfig
 
 
-async def test_blocked_user_agent_patterns_are_compiled_once_per_pattern_set(
-    sus_patterns_manager_with_detection: SusPatternsManager,
-) -> None:
-    manager = sus_patterns_manager_with_detection
-    config = SecurityConfig(blocked_user_agents=["badbot", "evilcrawler"])
-    compiler = manager._detection_state.compiler
-    assert compiler is not None
-    before = compiler.get_cache_stats()
+async def test_blocked_user_agent_patterns_are_planned_once_per_pattern_set() -> None:
+    from guard_core._utils.user_agent_plan import plan_set_of
 
-    with scanning_with(manager):
-        for _ in range(5):
-            assert await is_user_agent_allowed("Mozilla/5.0", config)
-        assert not await is_user_agent_allowed("a BADBOT crawler", config)
+    patterns = ["badbot", "evilcrawler"]
+    config = SecurityConfig(blocked_user_agents=patterns)
 
-    after = compiler.get_cache_stats()
-    assert after["misses"] - before["misses"] == 2
-    assert after["hits"] - before["hits"] == 4 * 2 + 2
-    assert (await manager.get_cache_stats())["compiled_patterns"] == after
+    for _ in range(5):
+        assert await is_user_agent_allowed("Mozilla/5.0", config)
+    assert not await is_user_agent_allowed("a BADBOT crawler", config)
 
-
-async def test_user_agent_patterns_without_a_configured_compiler_share_one_cache(
-    sus_patterns_manager_with_detection: SusPatternsManager,
-) -> None:
-    manager = sus_patterns_manager_with_detection
-    manager._compiler = None
-    config = SecurityConfig(blocked_user_agents=["noncompiler-bot"])
-
-    with scanning_with(manager):
-        for _ in range(3):
-            assert await is_user_agent_allowed("Mozilla/5.0", config)
-
-    from guard_core._utils import user_agent_compiler
-
-    shared = user_agent_compiler._fallback_user_agent_compiler
-    assert shared is not None
-    assert shared.get_cache_stats()["hits"] >= 2
+    assert plan_set_of(patterns) is plan_set_of(list(patterns))
 
 
 async def test_adding_a_pattern_compiles_it_once_for_validation_and_storage(

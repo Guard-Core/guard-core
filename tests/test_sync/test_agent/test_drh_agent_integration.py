@@ -1444,32 +1444,28 @@ def test_apply_user_agent_rules_rejects_catastrophic_pattern(
         _apply_plan(manager, blocked_user_agents=user_agents)
 
     assert manager.config.blocked_user_agents == ["badbot"]
-    assert "rejected blocked_user_agents patterns" in caplog.text
+    assert "dropped blocked_user_agents pattern" in caplog.text
+    assert "blocked_user_agents.unsupported_syntax" in caplog.text
     assert r"(?:a+)+$" in caplog.text
 
 
-def test_apply_user_agent_rules_validates_each_pattern_exactly_once(
+def test_apply_user_agent_rules_parses_each_pattern_exactly_once(
     config: SyncSecurityConfig,
 ) -> None:
-    from guard_core.sync.detection_engine.compiler import PatternCompiler
+    from guard_core.sync._utils import user_agent_plan
 
     DynamicRuleManager._instance = None
 
     manager = DynamicRuleManager(config)
 
     calls: list[str] = []
-    original = PatternCompiler.validate_pattern_safety
+    original = user_agent_plan.refusal_of
 
-    def _spy(
-        self: PatternCompiler,
-        pattern: str,
-        test_strings: list[str] | None = None,
-        max_content_length: int | None = None,
-    ) -> tuple[bool, str]:
+    def _spy(pattern: str) -> object:
         calls.append(pattern)
-        return original(self, pattern, test_strings, max_content_length)
+        return original(pattern)
 
-    with patch.object(PatternCompiler, "validate_pattern_safety", _spy):
+    with patch.object(user_agent_plan, "refusal_of", _spy):
         _apply_plan(manager, blocked_user_agents=["badbot", "scanner"])
 
     assert calls.count("badbot") == 1

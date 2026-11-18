@@ -52,6 +52,7 @@ from guard_core._security_config_validators import (
     _apply_geo_ip_handler_assignment,
     _assign_checking_optional_extras,
     _country_shadow_should_warn,
+    _drop_refused_blocked_user_agents,
     _is_prefix_zero_network_entry,
     _redact_blocked_user_agents_in_input,
     _reject_redos_unsafe_blocked_user_agents_at_field,
@@ -383,11 +384,18 @@ class SecurityConfig(_SecurityConfigFields[RequestT]):
     @model_validator(mode="after")
     def reject_redos_unsafe_blocked_user_agents_after_validation(self) -> Self:
         if self.__dict__["blocked_user_agents"]:
-            _reject_redos_unsafe_blocked_user_agents_at_field(
-                type(self).__name__,
-                self.blocked_user_agents,
-                _ConfigSensitiveNames(self),
-            )
+            if self.__dict__["fail_on_misconfiguration"]:
+                _reject_redos_unsafe_blocked_user_agents_at_field(
+                    type(self).__name__,
+                    self.blocked_user_agents,
+                    _ConfigSensitiveNames(self),
+                )
+            else:
+                self.__dict__["blocked_user_agents"] = (
+                    _drop_refused_blocked_user_agents(
+                        self.blocked_user_agents, _ConfigSensitiveNames(self)
+                    )
+                )
         return self
 
     @classmethod

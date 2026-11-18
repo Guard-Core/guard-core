@@ -16,6 +16,7 @@ from guard_core._redis_enablement import (
     resolve_enable_redis,
 )
 from guard_core._security_config_blocked_user_agents import (
+    _drop_refused_blocked_user_agents,
     _redact_invalid_blocked_user_agents_input,
     _reject_redos_unsafe_blocked_user_agents,
     _reject_redos_unsafe_blocked_user_agents_at_field,
@@ -95,6 +96,7 @@ __all__ = [
     "_geo_state_candidates",
     "_is_prefix_zero_network_entry",
     "_normalized_country_value",
+    "_drop_refused_blocked_user_agents",
     "_reject_redos_unsafe_blocked_user_agents",
     "_redact_blocked_user_agents_in_input",
     "_reject_redos_unsafe_blocked_user_agents_at_field",
@@ -200,8 +202,11 @@ def _revalidate_field_value(
         for field in _SENSITIVE_NAME_FIELDS
         if pending is not None and field in pending
     }
+    keeps_starting = not (pending or {}).get(
+        "fail_on_misconfiguration", config.fail_on_misconfiguration
+    )
     return _validate_blocked_user_agents_value(
-        value, _ConfigSensitiveNames(config, **names)
+        value, _ConfigSensitiveNames(config, **names), drop_refused=keeps_starting
     )
 
 

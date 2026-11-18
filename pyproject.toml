@@ -312,6 +312,7 @@ known_first_party = [
     "generate_cost_cases",
     "generate_fixtures",
     "generate_safety_gates",
+    "generate_user_agent_cases",
     "host_dependent_fields",
     "misconfiguration_cases",
     "misconfiguration_harness",

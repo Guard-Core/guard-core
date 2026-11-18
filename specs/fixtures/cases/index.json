@@ -355,6 +355,18 @@
      "reason": "compiles on Python 3.11 and later (atomic groups), so its class depends on the interpreter (D-95 item 1); no replacement"
     }
    ]
+  },
+  "blocked_user_agents": {
+   "case_count": 77,
+   "kind": "user_agent",
+   "consumers": [
+    "python",
+    "go",
+    "php",
+    "ts",
+    "rust",
+    "jvm"
+   ]
   }
  },
  "comparison": {

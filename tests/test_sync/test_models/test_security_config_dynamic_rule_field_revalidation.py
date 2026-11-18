@@ -119,13 +119,13 @@ _CATASTROPHIC_USER_AGENT_PATTERN = r"(?:a+)+$"
 
 
 def test_blocked_user_agents_construction_rejects_catastrophic_pattern() -> None:
-    with pytest.raises(ValueError, match="rejected by ReDoS validator"):
+    with pytest.raises(ValueError, match="blocked_user_agents.unsupported_syntax"):
         SyncSecurityConfig(blocked_user_agents=[_CATASTROPHIC_USER_AGENT_PATTERN])
 
 
 def test_blocked_user_agents_reassignment_rejects_catastrophic_pattern() -> None:
     config = SyncSecurityConfig()
-    with pytest.raises(ValueError, match="rejected by ReDoS validator"):
+    with pytest.raises(ValueError, match="blocked_user_agents.unsupported_syntax"):
         config.blocked_user_agents = [_CATASTROPHIC_USER_AGENT_PATTERN]
 
 
@@ -139,7 +139,7 @@ _P0_FIBONACCI_REDOS_USER_AGENT_PATTERN = r"(\d\d?)+$"
 
 @pytest.mark.redos_timing
 def test_blocked_user_agents_construction_rejects_fibonacci_redos_pattern() -> None:
-    with pytest.raises(ValueError, match="rejected by ReDoS validator"):
+    with pytest.raises(ValueError, match="blocked_user_agents.unsupported_syntax"):
         SyncSecurityConfig(blocked_user_agents=[_P0_FIBONACCI_REDOS_USER_AGENT_PATTERN])
 
 
@@ -203,7 +203,7 @@ def test_set_prevalidated_skip_flag_does_not_survive_model_copy() -> None:
         _skip_revalidation.reset(token)
 
     assert _skip_revalidation.get() is False
-    with pytest.raises(ValueError, match="rejected by ReDoS validator"):
+    with pytest.raises(ValueError, match="blocked_user_agents.unsupported_syntax"):
         copy.blocked_user_agents = [_CATASTROPHIC_DANGEROUS_CONSTRUCT_PATTERN]
 
 

@@ -1,5 +1,3 @@
-import asyncio
-import functools
 import ipaddress
 import logging
 from collections.abc import Collection, Iterable, Mapping
@@ -221,43 +219,21 @@ class DynamicRulePlanMixin:
         user_agents = rules.blocked_user_agents
         if not user_agents:
             return None
-        from guard_core.detection_engine._validation_cache import (
-            PatternValidationCache,
-        )
-        from guard_core.detection_engine.compiler import PatternCompiler
-        from guard_core.handlers.suspatterns_handler import sus_patterns_manager_for
-        from guard_core.utils import _MAX_USER_AGENT_MATCH_LENGTH
+        from guard_core._utils.user_agent_plan import refusal_of
 
-        cache_path = getattr(
-            self.config, "detection_pattern_validation_cache_path", None
-        )
-        compiler = PatternCompiler(
-            validation_cache=(
-                PatternValidationCache(cache_path) if cache_path else None
-            ),
-            redaction_names=sus_patterns_manager_for(self.config),
-        )
-        validate = functools.partial(
-            compiler.validate_pattern_safety,
-            max_content_length=_MAX_USER_AGENT_MATCH_LENGTH,
-        )
         valid: list[str] = []
-        rejected: list[tuple[str, str]] = []
         for pattern in user_agents:
-            is_safe, reason = await asyncio.to_thread(validate, pattern)
-            if is_safe:
+            refused = refusal_of(pattern)
+            if refused is None:
                 valid.append(pattern)
-            else:
-                rejected.append((pattern, reason))
-        if rejected:
-            for pattern, _reason in rejected:
-                shown = _redact_pattern_source_of_app(pattern, self.config)
-                plan.skipped.append(
-                    f"blocked_user_agents: pattern {shown!r} failed the ReDoS validator"
-                )
+                continue
+            shown = _redact_pattern_source_of_app(pattern, self.config)
+            plan.skipped.append(
+                f"blocked_user_agents: pattern {shown!r} refused ({refused.kind})"
+            )
             plan.note(
-                f"Dynamic rule: rejected blocked_user_agents patterns failing the "
-                f"ReDoS validator: {_redact_rejected_patterns(rejected, self.config)}",
+                f"Dynamic rule: dropped blocked_user_agents pattern {shown!r} "
+                f"({refused.kind}: {refused})",
                 logging.WARNING,
             )
         return valid

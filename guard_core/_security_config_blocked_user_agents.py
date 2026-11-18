@@ -1,9 +1,12 @@
+import logging
 from collections.abc import Callable
 
 from pydantic import ValidationError
 
 from guard_core._config_field_revalidators import _validate_str_list_field_value
 from guard_core._utils.pattern_source_redaction import _SensitiveNameSets
+
+_drop_logger = logging.getLogger("guard_core.models")
 
 
 def _validate_blocked_user_agents_structure(v: object) -> list[str]:
@@ -37,22 +40,40 @@ def _redact_invalid_blocked_user_agents_input(
 def _reject_redos_unsafe_blocked_user_agents(
     patterns: list[str], redaction_names: _SensitiveNameSets | None = None
 ) -> None:
-    from guard_core._utils.detection_scan import (
-        _MAX_USER_AGENT_MATCH_LENGTH,
-        _redact_pattern_source,
-    )
-    from guard_core.detection_engine.compiler import PatternCompiler
+    from guard_core._utils.detection_scan import _redact_pattern_source
+    from guard_core._utils.user_agent_plan import refusal_of
 
-    compiler = PatternCompiler(redaction_names=redaction_names)
     for pattern in patterns:
-        is_safe, reason = compiler.validate_pattern_safety(
-            pattern, max_content_length=_MAX_USER_AGENT_MATCH_LENGTH
-        )
-        if not is_safe:
+        refused = refusal_of(pattern)
+        if refused is not None:
             raise ValueError(
-                f"blocked_user_agents pattern rejected by ReDoS validator: "
-                f"{_redact_pattern_source(pattern, redaction_names)!r} ({reason})"
+                f"blocked_user_agents pattern rejected ({refused.kind}): "
+                f"{_redact_pattern_source(pattern, redaction_names)!r} ({refused})"
             )
+
+
+def _drop_refused_blocked_user_agents(
+    patterns: list[str], redaction_names: _SensitiveNameSets | None
+) -> list[str]:
+    """The patterns the syntax accepts, with one warning for each one dropped
+    (fail_on_misconfiguration=False keeps starting without it)."""
+    from guard_core._utils.detection_scan import _redact_pattern_source
+    from guard_core._utils.user_agent_plan import refusal_of
+
+    kept: list[str] = []
+    for pattern in patterns:
+        refused = refusal_of(pattern)
+        if refused is None:
+            kept.append(pattern)
+            continue
+        _drop_logger.warning(
+            "blocked_user_agents pattern dropped (%s): %r (%s). "
+            "fail_on_misconfiguration=False keeps starting without it.",
+            refused.kind,
+            _redact_pattern_source(pattern, redaction_names),
+            refused,
+        )
+    return kept
 
 
 def _reject_redos_unsafe_blocked_user_agents_at_field(
@@ -81,8 +102,13 @@ def _reject_redos_unsafe_blocked_user_agents_at_field(
 
 
 def _validate_blocked_user_agents_value(
-    v: object, redaction_names: _SensitiveNameSets | None = None
+    v: object,
+    redaction_names: _SensitiveNameSets | None = None,
+    *,
+    drop_refused: bool = False,
 ) -> list[str]:
     patterns = _validate_blocked_user_agents_structure(v)
+    if drop_refused:
+        return _drop_refused_blocked_user_agents(patterns, redaction_names)
     _reject_redos_unsafe_blocked_user_agents(patterns, redaction_names)
     return patterns

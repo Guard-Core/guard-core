@@ -16,7 +16,7 @@ def test_a_malformed_blocked_user_agent_is_refused_when_the_config_is_built() ->
 def test_a_malformed_route_user_agent_pattern_is_refused_at_decoration() -> None:
     decorator = SecurityDecorator(SyncSecurityConfig())
 
-    with pytest.raises(ValueError, match="block_user_agents pattern rejected"):
+    with pytest.raises(ValueError, match="blocked_user_agents pattern rejected"):
         decorator.block_user_agents([_MALFORMED])
 
 

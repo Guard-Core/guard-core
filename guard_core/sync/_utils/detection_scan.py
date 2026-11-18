@@ -32,7 +32,12 @@ from guard_core.sync._utils.threat_message import (
     _build_threat_message as _build_threat_message,
 )
 from guard_core.sync._utils.threat_message import _build_threats_message
-from guard_core.sync._utils.user_agent_compiler import user_agent_compiler
+from guard_core.sync._utils.user_agent_plan import (
+    UserAgentVerdict,
+    plan_set_of,
+    user_agent_verdict,
+)
+from guard_core.sync._utils.user_agent_syntax import MAX_HEADER_OCTETS
 
 if TYPE_CHECKING:
     from guard_core.protocols.agent_protocol import JsonValue
@@ -473,58 +478,29 @@ def _warn_json_depth_cap_reached_once(client_ip: str) -> None:
     )
 
 
-_MAX_USER_AGENT_MATCH_LENGTH = 512
-_USER_AGENT_WINDOW_STRIDE = _MAX_USER_AGENT_MATCH_LENGTH // 2
+# the over_length cap: a longer header is blocked while a pattern needs a scan
+_MAX_USER_AGENT_MATCH_LENGTH = MAX_HEADER_OCTETS
 
 
-def _search_user_agent_windows(compiled: re.Pattern[str], text: str) -> re.Match | None:
-    size, stride = _MAX_USER_AGENT_MATCH_LENGTH, _USER_AGENT_WINDOW_STRIDE
-    pos = 0
-    while True:
-        end = min(pos + size, len(text))
-        final = end == len(text)
-        owned_end = end if final else pos + stride
-        probe = pos
-        while probe < owned_end:
-            found = compiled.search(text, probe, end)
-            if found is None or found.start() >= owned_end:
-                break
-            if final or found.end() < end:
-                return found
-            wider = min(len(text), found.start() + size)
-            confirmed = compiled.match(text, found.start(), wider)
-            if confirmed is not None:
-                return confirmed
-            probe = found.start() + 1
-        if final:
-            return None
-        pos += stride
+def _user_agent_verdict(
+    user_agent: str, patterns: list[str]
+) -> UserAgentVerdict | None:
+    if not patterns:
+        return None
+    return user_agent_verdict(plan_set_of(patterns), user_agent)
 
 
 def _user_agent_matches_blocked_pattern(user_agent: str, patterns: list[str]) -> bool:
-    return _first_blocked_user_agent_pattern(user_agent, patterns) is not None
-
-
-def _search_the_only_window(compiled: re.Pattern[str], text: str) -> re.Match | None:
-    # a text of at most one window: what _search_user_agent_windows answers for it,
-    # without its loop (a match that starts at the end of the text is not owned)
-    end = len(text)
-    found = compiled.search(text, 0, end)
-    return found if found is not None and found.start() < end else None
+    if not patterns:
+        return False
+    return user_agent_verdict(plan_set_of(patterns), user_agent) is not None
 
 
 def _first_blocked_user_agent_pattern(
     user_agent: str, patterns: list[str]
 ) -> str | None:
-    search = (
-        _search_the_only_window
-        if len(user_agent) <= _MAX_USER_AGENT_MATCH_LENGTH
-        else _search_user_agent_windows
-    )
-    for pattern, compiled in user_agent_compiler().compile_pattern_set_sync(patterns):
-        if search(compiled, user_agent) is not None:
-            return pattern
-    return None
+    verdict = _user_agent_verdict(user_agent, patterns)
+    return None if verdict is None else verdict.pattern
 
 
 def _fallback_pattern_check(

@@ -4,9 +4,11 @@ from typing import ClassVar
 from guard_core.models import SyncSecurityConfig
 from guard_core.protocols.response_protocol import GuardResponse
 from guard_core.sync._utils.agent_events import agent_receives_events
+from guard_core.sync._utils.detection_scan import _user_agent_verdict
 from guard_core.sync._utils.request_logging import redact_header_value_for_display
 from guard_core.sync._utils.rule_attribution import user_agent_attribution
 from guard_core.sync._utils.rule_attribution_shared import Stamp
+from guard_core.sync._utils.user_agent_syntax import KIND_OVER_LENGTH
 from guard_core.sync.core.checks._pending_ban import resolve_pending_ban
 from guard_core.sync.core.checks.base import SecurityCheck
 from guard_core.sync.core.checks.helpers import (
@@ -74,6 +76,39 @@ class UserAgentCheck(SecurityCheck):
             self.config, user_agent, self.config.blocked_user_agents
         )
 
+    def _over_length_octets(
+        self, route_config: RouteConfig | None, user_agent: str
+    ) -> int | None:
+        scopes = [self.config.blocked_user_agents]
+        if route_config and route_config.blocked_user_agents:
+            scopes.insert(0, route_config.blocked_user_agents)
+        for patterns in scopes:
+            verdict = _user_agent_verdict(user_agent, patterns)
+            if verdict is not None and verdict.over_length is not None:
+                return verdict.over_length
+        return None
+
+    def _displayed_user_agent(
+        self,
+        route_config: RouteConfig | None,
+        user_agent: str,
+        empty_user_agent: bool,
+    ) -> tuple[str, dict[str, object]]:
+        if empty_user_agent:
+            return "(empty)", {}
+        octets = self._over_length_octets(route_config, user_agent)
+        if octets is not None:
+            return f"(over_length, {octets} octets)", {
+                "violation_kind": KIND_OVER_LENGTH,
+                "user_agent_octets": octets,
+            }
+        return redact_header_value_for_display(
+            user_agent,
+            self.config.log_sensitive_params,
+            self.config.log_sensitive_body_fields,
+            self.config.log_sensitive_headers,
+        ), {}
+
     def _deny(
         self,
         request: SyncGuardRequest,
@@ -84,15 +119,8 @@ class UserAgentCheck(SecurityCheck):
         banned = resolve_pending_ban(request, "user_agent")
         if banned is not None:
             return banned
-        redacted_user_agent = (
-            "(empty)"
-            if empty_user_agent
-            else redact_header_value_for_display(
-                user_agent,
-                self.config.log_sensitive_params,
-                self.config.log_sensitive_body_fields,
-                self.config.log_sensitive_headers,
-            )
+        redacted_user_agent, kind_metadata = self._displayed_user_agent(
+            route_config, user_agent, empty_user_agent
         )
         log_activity(
             request,
@@ -121,6 +149,7 @@ class UserAgentCheck(SecurityCheck):
                 decorator_type="access_control",
                 violation_type="user_agent",
                 blocked_user_agent=redacted_user_agent,
+                **kind_metadata,
             )
         else:
             self.middleware.event_bus.send_middleware_event(
@@ -132,6 +161,7 @@ class UserAgentCheck(SecurityCheck):
                 reason=f"User agent '{redacted_user_agent}' in global blocklist",
                 user_agent=redacted_user_agent,
                 filter_type="global",
+                **kind_metadata,
                 **self._rule_attribution(user_agent, empty_user_agent),
             )
 
