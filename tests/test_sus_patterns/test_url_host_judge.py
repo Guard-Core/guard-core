@@ -404,3 +404,28 @@ def test_tokenize_host_reads_the_authority_at_a_position(
     text: str, start: int, host: str, end: int
 ) -> None:
     assert url_host.tokenize_host(text, start) == (host, end)
+
+
+@pytest.mark.parametrize(
+    "path,flagged",
+    [
+        ("..%5cprivate%5cs.crt", True),
+        ("..%5ccerts%5cs.crt", False),
+        ("..%5CPrivate%5Cs.CRT", True),
+        ("..%2fprivate%2fs.crt", True),
+    ],
+)
+def test_encoded_steps_and_separators_are_read_as_a_path(
+    path: str, flagged: bool
+) -> None:
+    finder = re.compile(path_secret.SECRET_PATH_FINDER_RE, re.IGNORECASE)
+    verdicts = [
+        path_secret.secret_path_candidate_is_sensitive(found)
+        for found in finder.finditer(path)
+    ]
+    forward = re.compile(path_secret.ENCODED_BACKSLASH_STEP_FINDER_RE, re.IGNORECASE)
+    verdicts += [
+        path_secret.encoded_backslash_step_is_sensitive(found)
+        for found in forward.finditer(path)
+    ]
+    assert any(verdicts) is flagged
