@@ -1,15 +1,7 @@
-import re
 from collections.abc import Iterator
-from datetime import datetime, timezone
-from unittest.mock import MagicMock
 
 import pytest
 
-from guard_core._utils.detection_scan import (
-    _MAX_USER_AGENT_MATCH_LENGTH,
-    _search_user_agent_windows,
-)
-from guard_core.decorators.content_filtering import ContentFilteringMixin
 from guard_core.detection_engine._redos_cost_arbiter import (
     ReachProbeTiming,
     _first_over_budget_reason,
@@ -20,12 +12,8 @@ from guard_core.detection_engine._redos_cost_arbiter import (
 from guard_core.detection_engine._redos_cpu_budget import ReachProbeCpuBudget
 from guard_core.detection_engine.compiler import PatternCompiler
 from guard_core.handlers import suspatterns_handler as sph
-from guard_core.handlers._dynamic_rule_plan import (
-    DynamicRulePlan,
-    DynamicRulePlanMixin,
-)
 from guard_core.handlers.suspatterns_handler import SusPatternsManager
-from guard_core.models import DynamicRules, SecurityConfig
+from guard_core.models import SecurityConfig
 
 _ARBITER = "guard_core.detection_engine._redos_cost_arbiter"
 _MIN_BODY_INSPECT_BYTES = 1024
@@ -212,27 +200,6 @@ def test_below_32000_the_budget_decides_at_the_cap_through_the_arbiter(
     assert "CPU time at 12000 chars" in rejected
 
 
-def _spans_handed_to(recorder: MagicMock) -> list[int]:
-    return [
-        call.args[2] - call.args[1]
-        for call in recorder.search.call_args_list + recorder.match.call_args_list
-    ]
-
-
-@pytest.mark.parametrize("length", [100, 511, 512, 513, 5000, 262144])
-@pytest.mark.parametrize("pattern", [r"a+", r"zzz", r"a{600}"])
-def test_user_agent_scan_never_hands_the_pattern_more_than_the_validated_cap(
-    pattern: str, length: int
-) -> None:
-    recorder = MagicMock(spec=re.Pattern, wraps=re.compile(pattern))
-
-    _search_user_agent_windows(recorder, "a" * length)
-
-    spans = _spans_handed_to(recorder)
-    assert spans
-    assert max(spans) <= _MAX_USER_AGENT_MATCH_LENGTH
-
-
 class _CapRecorder:
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self.caps: list[int | None] = []
@@ -248,49 +215,6 @@ class _CapRecorder:
             return True, "ok"
 
         monkeypatch.setattr(PatternCompiler, "validate_pattern_safety", record)
-
-
-class _Decorators(ContentFilteringMixin):
-    def __init__(self, config: SecurityConfig) -> None:
-        self.config = config
-
-
-def test_block_user_agents_decorator_cap_covers_the_user_agent_scan_window(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    recorder = _CapRecorder(monkeypatch)
-    config = SecurityConfig(detection_max_body_inspect_bytes=_MIN_BODY_INSPECT_BYTES)
-
-    _Decorators(config).block_user_agents(["abc"])
-
-    assert recorder.caps == [config.detection_max_body_inspect_bytes]
-    assert _MAX_USER_AGENT_MATCH_LENGTH <= _MIN_BODY_INSPECT_BYTES
-    with pytest.raises(ValueError, match="detection_max_body_inspect_bytes"):
-        SecurityConfig(detection_max_body_inspect_bytes=_MIN_BODY_INSPECT_BYTES - 1)
-
-
-class _DynamicRules(DynamicRulePlanMixin):
-    def __init__(self) -> None:
-        self.config = SecurityConfig()
-
-
-async def test_dynamic_rule_user_agent_validation_cap_covers_the_scan_window(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    recorder = _CapRecorder(monkeypatch)
-
-    valid = await _DynamicRules()._validate_user_agents(
-        DynamicRulePlan(state={}),
-        DynamicRules(
-            rule_id="r",
-            version=1,
-            timestamp=datetime.now(timezone.utc),
-            blocked_user_agents=["abc"],
-        ),
-    )
-
-    assert valid == ["abc"]
-    assert recorder.caps == [_MAX_USER_AGENT_MATCH_LENGTH]
 
 
 @pytest.fixture(params=[True, False])

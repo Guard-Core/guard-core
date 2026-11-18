@@ -869,6 +869,13 @@ def main() -> None:
             check=True,
             cwd=str(safety_script.parent),
         )
+        # The user-agent suite is chained the same way, for the same reason.
+        user_agent_script = tools / "generate_user_agent_cases.py"
+        subprocess.run(
+            [sys.executable, str(user_agent_script)],
+            check=True,
+            cwd=str(user_agent_script.parent),
+        )
 
 
 if __name__ == "__main__":

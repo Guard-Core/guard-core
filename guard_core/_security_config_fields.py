@@ -252,9 +252,11 @@ class _SecurityConfigFields(BaseModel, Generic[RequestT]):
     blocked_user_agents: list[str] = Field(
         default_factory=list,
         description=(
-            "Blocked user agents. Each pattern scans the whole User-Agent header in "
-            "512-character windows that overlap by 256, so a match of up to 256 "
-            "characters (lookahead included) gets the verdict of a full-string search"
+            "Blocked user agents. Each pattern is a chain of literals, ASCII classes "
+            "and bounded repeats joined by .* or [^X]* (any other pattern is refused "
+            "as blocked_user_agents.unsupported_syntax) and is searched over the whole "
+            "User-Agent header up to 512 octets; a longer header is blocked as "
+            "blocked_user_agents.over_length"
         ),
     )
 

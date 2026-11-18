@@ -360,6 +360,14 @@ COVERED_PRODUCERS: dict[str, frozenset[str]] = {
 }
 
 NON_REQUEST_PRODUCERS: dict[str, str] = {
+    "_security_config_blocked_user_agents.py:_drop_refused_blocked_user_agents": (
+        "one WARNING per refused pattern at configuration time: the pattern source "
+        "goes through the sensitive-name redaction, no request data is in scope"
+    ),
+    "_utils/user_agent_plan.py:build_plan_set": (
+        "one fixed-text WARNING per distinct pattern list: the refusal kind only, "
+        "no pattern source and no request data"
+    ),
     "_redis_abandoned_client.py:_drop_everything_pending_at_exit": (
         "one fixed-text WARNING at interpreter exit carrying only a count of "
         "abandoned clients: no repr, URL, exception text or request data, infra only"

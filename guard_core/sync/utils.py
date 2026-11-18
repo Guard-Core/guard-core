@@ -115,6 +115,7 @@ from guard_core.sync._utils.request_logging import (
 )
 
 __all__ = [
+    "_MAX_USER_AGENT_MATCH_LENGTH",
     "_BoundedBodyReader",
     "_CAPPED_BODY_PREFIX_STATE_ATTR",
     "_CONTENT_LENGTH_RE",
@@ -125,7 +126,6 @@ __all__ = [
     "_DEFAULT_SENSITIVE_LOG_HEADERS",
     "_GENERIC_LIST_BLOCK_REASON",
     "_MAX_STRADDLE_OVERLAP_BYTES",
-    "_MAX_USER_AGENT_MATCH_LENGTH",
     "_MONGO_OPERATOR_KEY_RE",
     "_build_detection_hit",
     "_build_detection_miss",

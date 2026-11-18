@@ -6,7 +6,6 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from guard_core.detection_engine.compiler import PatternCompiler
 from guard_core.handlers._dynamic_rule_plan import DynamicRulePlan
 from guard_core.handlers.dynamic_rule_handler import DynamicRuleManager
 from guard_core.models import DynamicRules, SecurityConfig
@@ -135,7 +134,8 @@ async def test_skips_are_listed_with_their_reasons() -> None:
             "ipinfo_token to resolve IPs to countries",
             "ip_whitelist: 127.0.0.1 (loopback)",
             "ip_blacklist: 198.51.100.9 (overridden by ip_whitelist)",
-            "blocked_user_agents: pattern '(a|aa)+$' failed the ReDoS validator",
+            "blocked_user_agents: pattern '(a|aa)+$' refused "
+            "(blocked_user_agents.unsupported_syntax)",
         ]
     )
     texts = [message for _, message in plan.messages]
@@ -151,8 +151,8 @@ async def test_skips_are_listed_with_their_reasons() -> None:
     ) in texts
     assert any(
         message.startswith(
-            "Dynamic rule: rejected blocked_user_agents patterns failing the "
-            "ReDoS validator: "
+            "Dynamic rule: dropped blocked_user_agents pattern '(a|aa)+$' "
+            "(blocked_user_agents.unsupported_syntax: "
         )
         for message in texts
     )
@@ -184,31 +184,28 @@ async def test_exempt_entry_with_host_bits_is_canonicalized() -> None:
 
 
 @pytest.mark.asyncio
-async def test_user_agent_validation_uses_the_configured_validation_cache(
+async def test_user_agent_patterns_never_write_the_validation_cache(
     tmp_path: Path,
 ) -> None:
     cache_path = tmp_path / "validation-cache.json"
     manager = _manager(detection_pattern_validation_cache_path=str(cache_path))
     await _plan(manager, _rules(blocked_user_agents=["cachedbot"]))
-    assert cache_path.exists()
+    assert not cache_path.exists()
 
 
 @pytest.mark.asyncio
-async def test_each_user_agent_pattern_is_validated_exactly_once() -> None:
+async def test_each_user_agent_pattern_is_parsed_exactly_once() -> None:
+    from guard_core._utils import user_agent_plan
+
     manager = _manager()
     calls: list[str] = []
-    original = PatternCompiler.validate_pattern_safety
+    original = user_agent_plan.refusal_of
 
-    def spy(
-        self: PatternCompiler,
-        pattern: str,
-        test_strings: list[str] | None = None,
-        max_content_length: int | None = None,
-    ) -> tuple[bool, str]:
+    def spy(pattern: str) -> object:
         calls.append(pattern)
-        return original(self, pattern, test_strings, max_content_length)
+        return original(pattern)
 
-    with patch.object(PatternCompiler, "validate_pattern_safety", spy):
+    with patch.object(user_agent_plan, "refusal_of", spy):
         await manager._apply_rules(_rules(blocked_user_agents=["onebot", "twobot"]))
     assert calls == ["onebot", "twobot"]
 

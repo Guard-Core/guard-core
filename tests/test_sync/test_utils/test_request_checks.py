@@ -1,6 +1,5 @@
 import logging
 import re
-from collections.abc import Callable
 from typing import Any
 from unittest.mock import MagicMock, Mock, patch
 
@@ -8,7 +7,6 @@ import pytest
 from pytest_mock import MockerFixture
 
 from guard_core.models import SyncSecurityConfig
-from guard_core.sync._utils import detection_scan
 from guard_core.sync.handlers.suspatterns_handler import sus_patterns_handler
 from guard_core.sync.protocols.geo_ip_protocol import SyncGeoIPHandler
 from guard_core.sync.utils import (
@@ -45,48 +43,19 @@ def test_is_user_agent_allowed(security_config: SyncSecurityConfig) -> None:
     assert not is_user_agent_allowed("badbot", security_config)
 
 
-def _search_calls(searcher: str, user_agent: str) -> tuple[bool, list[int]]:
-    calls: list[int] = []
-    original: Callable[[re.Pattern[str], str], re.Match[str] | None] = getattr(
-        detection_scan, searcher
-    )
-
-    def _spy(compiled: re.Pattern[str], text: str) -> re.Match[str] | None:
-        calls.append(len(text))
-        return original(compiled, text)
-
+def test_is_user_agent_allowed_blocks_past_512_octets_as_over_length() -> None:
     config = SyncSecurityConfig(blocked_user_agents=["badbot"])
-    with patch.object(detection_scan, searcher, _spy):
-        return is_user_agent_allowed(user_agent, config), calls
+
+    assert is_user_agent_allowed("a" * 512, config) is True
+    assert is_user_agent_allowed("a" * 513, config) is False
 
 
-def test_is_user_agent_allowed_uses_inline_safe_path() -> None:
-    result, calls = _search_calls("_search_the_only_window", "badbot/1.0")
-
-    assert result is False
-    assert calls == [len("badbot/1.0")]
-
-
-def test_a_user_agent_past_one_window_takes_the_window_loop() -> None:
-    from guard_core.sync.utils import _MAX_USER_AGENT_MATCH_LENGTH
-
-    long_agent = "a" * _MAX_USER_AGENT_MATCH_LENGTH + "badbot"
-    result, calls = _search_calls("_search_user_agent_windows", long_agent)
-
-    assert result is False
-    assert calls == [len(long_agent)]
-
-
-def test_is_user_agent_allowed_matches_past_the_old_512_character_cap() -> None:
-    from guard_core.sync.utils import _MAX_USER_AGENT_MATCH_LENGTH
-
+def test_is_user_agent_allowed_matches_within_the_512_octet_cap() -> None:
     marker = "zzq_ua_whole_marker_zzq"
-    beyond_old_cap = "a" * _MAX_USER_AGENT_MATCH_LENGTH + marker
-    within_cap = marker + "a" * 10
     config = SyncSecurityConfig(blocked_user_agents=[marker])
 
-    assert is_user_agent_allowed(beyond_old_cap, config) is False
-    assert is_user_agent_allowed(within_cap, config) is False
+    assert is_user_agent_allowed(marker + "a" * 10, config) is False
+    assert is_user_agent_allowed("a" * 489 + marker, config) is False
 
 
 def test_detect_penetration_attempt() -> None:

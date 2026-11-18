@@ -202,7 +202,7 @@ Combines blacklist, whitelist, and country checks for a route-level IP evaluatio
 
 **`check_user_agent_allowed(user_agent, route_config, config) -> bool`** (async)
 
-Checks the user agent against both route-level `blocked_user_agents` and the global `config.blocked_user_agents` list. Uses case-insensitive regex matching. Each pattern is searched across the whole `User-Agent` header in windows of 512 characters that overlap by 256 (the length the ReDoS validator proves each pattern at), searched in place so `^` matches only at the real start and `$`, `\b` and lookaheads see the real end of the header; a match of up to 256 characters (lookahead included) gives exactly the verdict a search of the full header would. Cost grows linearly with the header length.
+Checks the user agent against both route-level `blocked_user_agents` and the global `config.blocked_user_agents` list. Uses case-insensitive matching. Each pattern is searched across the whole `User-Agent` header, turned into its wire octets and folded to lower case in ASCII only. A pattern is accepted only as a chain of segments joined by `.*` or `[^X]*` (refused otherwise with `blocked_user_agents.unsupported_syntax`), and a header over 512 octets is blocked as `blocked_user_agents.over_length` while a configured pattern needs a scan, so the cost per request stays at or below v4.4.0's.
 
 ### Authentication Helpers
 

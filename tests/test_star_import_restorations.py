@@ -83,10 +83,15 @@ def test_the_stack10_wrap_validator_is_callable_by_name_and_signature() -> None:
     )
 
     assert config.blocked_user_agents == ["curl"]
-    with pytest.raises(ValidationError, match="rejected by ReDoS validator"):
+    kept = SecurityConfig[GuardRequest].reject_redos_unsafe_blocked_user_agents(
+        {"blocked_user_agents": ["(a+)+$", "curl"], "fail_on_misconfiguration": False},
+        _Construct(),
+    )
+    assert kept.blocked_user_agents == ["curl"]
+    with pytest.raises(ValidationError, match="blocked_user_agents.unsupported_syntax"):
         SecurityConfig[GuardRequest].reject_redos_unsafe_blocked_user_agents(
-            {"blocked_user_agents": ["(a+)+$"], "fail_on_misconfiguration": False},
+            {"blocked_user_agents": ["(a+)+$"], "fail_on_misconfiguration": True},
             _Construct(),
         )
-    with pytest.raises(ValidationError, match="rejected by ReDoS validator"):
-        SecurityConfig(blocked_user_agents=["(a+)+$"], fail_on_misconfiguration=False)
+    with pytest.raises(ValidationError, match="blocked_user_agents.unsupported_syntax"):
+        SecurityConfig(blocked_user_agents=["(a+)+$"], fail_on_misconfiguration=True)

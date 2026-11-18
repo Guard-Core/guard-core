@@ -338,7 +338,7 @@ async def test_block_user_agents() -> None:
 
 def test_block_user_agents_rejects_catastrophic_pattern() -> None:
     d = _decorator()
-    with pytest.raises(ValueError, match="rejected by ReDoS validator"):
+    with pytest.raises(ValueError, match="blocked_user_agents.unsupported_syntax"):
         d.block_user_agents([r"(?:a+)+$"])
 
 

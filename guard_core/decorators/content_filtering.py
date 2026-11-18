@@ -20,23 +20,17 @@ class ContentFilteringMixin(BaseSecurityMixin):
     ) -> Callable[
         [Callable[GuardedParams, GuardedReturn]], Callable[GuardedParams, GuardedReturn]
     ]:
+        from guard_core._security_config_blocked_user_agents import (
+            _drop_refused_blocked_user_agents,
+            _reject_redos_unsafe_blocked_user_agents,
+        )
         from guard_core._utils.pattern_source_redaction import _ConfigSensitiveNames
-        from guard_core.detection_engine.compiler import PatternCompiler
 
         names = _ConfigSensitiveNames(self.config)
-        compiler = PatternCompiler(redaction_names=names)
-        for pattern in patterns:
-            is_safe, reason = compiler.validate_pattern_safety(
-                pattern,
-                max_content_length=self.config.detection_max_body_inspect_bytes,
-            )
-            if not is_safe:
-                from guard_core._utils.detection_scan import _redact_pattern_source
-
-                raise ValueError(
-                    f"block_user_agents pattern rejected by ReDoS validator: "
-                    f"{_redact_pattern_source(pattern, names)!r} ({reason})"
-                )
+        if self.config.fail_on_misconfiguration:
+            _reject_redos_unsafe_blocked_user_agents(patterns, names)
+        else:
+            patterns = _drop_refused_blocked_user_agents(patterns, names)
 
         def decorator(
             func: Callable[GuardedParams, GuardedReturn],

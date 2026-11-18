@@ -57,7 +57,8 @@ from guard_core.handlers.suspatterns_handler import (
     sus_patterns_handler,
 )
 from guard_core.models import SecurityConfig
-from guard_core.utils import _MAX_USER_AGENT_MATCH_LENGTH
+
+_MAX_USER_AGENT_MATCH_LENGTH = 512
 
 _CONFIG = SecurityConfig(detection_compiler_timeout=2.0)
 _BENIGN_MATCHING_PAYLOAD = "<script>alert(1)</script>"

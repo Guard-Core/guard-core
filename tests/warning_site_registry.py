@@ -78,6 +78,10 @@ EXCLUSION_REASONS: dict[str, str] = {
 }
 
 SITES: dict[tuple[str, str], tuple[str, ...]] = {
+    ("_security_config_blocked_user_agents.py", "_drop_refused_blocked_user_agents"): (
+        "detection_signal",
+    ),
+    ("_utils/user_agent_plan.py", "build_plan_set"): ("detection_signal",),
     ("_emergency_exemptions.py", "warn_unexempted_probe_paths"): ("kinded",),
     ("_misconfiguration.py", "report_misconfiguration"): ("kinded",),
     ("_misconfiguration.py", "report_misconfigurations"): ("kinded",),

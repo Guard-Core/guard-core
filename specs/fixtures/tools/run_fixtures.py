@@ -5,7 +5,7 @@ import json
 import sys
 from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
-from typing import Literal, overload
+from typing import Any, Literal, overload
 
 from fixture_types import (
     CorpusIndex,
@@ -277,6 +277,19 @@ async def check_misconfiguration_case(
     return await replay_misconfiguration_case(suite, case)
 
 
+async def check_user_agent_case(suite: str, case: Mapping[str, Any]) -> str | None:
+    from generate_user_agent_cases import accept_case, evaluate
+
+    spec = case["input"]
+    if spec["op"] == "accept":
+        observed: dict[str, object] = accept_case(0, spec["pattern"])["expected"]
+    else:
+        observed = evaluate(spec["pattern"], spec["header"])
+    if observed != case["expected"]:
+        return f"{suite}/{case['id']}: observed {observed}, want {case['expected']}"
+    return None
+
+
 async def check_detect_case(suite: str, case: DetectCase) -> str | None:
     return await check_case(sus_patterns_handler, suite, case)
 
@@ -291,6 +304,7 @@ async def replay_corpus(*, safety: bool) -> tuple[list[str], int]:
         "redis_interop": check_redis_case,
         "pattern_safety": check_safety_case,
         "misconfiguration": check_misconfiguration_case,
+        "user_agent": check_user_agent_case,
     }
     names = [
         name

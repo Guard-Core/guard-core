@@ -1,13 +1,10 @@
 import logging
-import re
-from collections.abc import Callable
 from ipaddress import ip_address
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from guard_core.models import SyncSecurityConfig
-from guard_core.sync._utils import detection_scan
 from guard_core.sync.core.checks.helpers import (
     _check_ip_blacklist,
     _check_ip_whitelist,
@@ -393,6 +390,7 @@ def test_get_detection_disabled_reason_not_enabled() -> None:
 
 
 def test_detect_penetration_patterns_enabled() -> None:
+
     from guard_core.sync.detection_result import DetectionResult
 
     config = SyncSecurityConfig(enable_redis=False, enable_penetration_detection=True)
@@ -503,50 +501,20 @@ def test_log_exception_safely_falls_back_to_module_logger_when_logger_raises(
     assert fallback_records[0].getMessage() == "escalation failed for 9.9.9.9"
 
 
-def _route_search_calls(searcher: str, user_agent: str) -> tuple[bool, list[int]]:
-    calls: list[int] = []
-    original: Callable[[re.Pattern[str], str], re.Match[str] | None] = getattr(
-        detection_scan, searcher
-    )
-
-    def _spy(compiled: re.Pattern[str], text: str) -> re.Match[str] | None:
-        calls.append(len(text))
-        return original(compiled, text)
-
+def test_check_user_agent_allowed_route_blocklist_blocks_past_512_octets() -> None:
     rc = RouteConfig()
     rc.blocked_user_agents = ["badbot"]
     config = SyncSecurityConfig(blocked_user_agents=[])
-    with patch.object(detection_scan, searcher, _spy):
-        return check_user_agent_allowed(user_agent, rc, config), calls
 
-
-def test_check_user_agent_allowed_route_blocklist_uses_inline_safe_path() -> None:
-    result, calls = _route_search_calls("_search_the_only_window", "badbot/1.0")
-
-    assert result is False
-    assert calls == [len("badbot/1.0")]
-
-
-def test_route_blocklist_user_agent_past_one_window_takes_the_window_loop() -> None:
-    from guard_core.sync.utils import _MAX_USER_AGENT_MATCH_LENGTH
-
-    long_agent = "a" * _MAX_USER_AGENT_MATCH_LENGTH + "badbot"
-    result, calls = _route_search_calls("_search_user_agent_windows", long_agent)
-
-    assert result is False
-    assert calls == [len(long_agent)]
+    assert check_user_agent_allowed("a" * 512, rc, config) is True
+    assert check_user_agent_allowed("a" * 513, rc, config) is False
 
 
 def test_check_user_agent_allowed_route_blocklist_sees_the_whole_user_agent() -> None:
-    from guard_core.sync.utils import _MAX_USER_AGENT_MATCH_LENGTH
-
     marker = "zzq_route_ua_whole_marker_zzq"
     rc = RouteConfig()
     rc.blocked_user_agents = [marker]
     config = SyncSecurityConfig(blocked_user_agents=[])
 
-    beyond_old_cap = "a" * _MAX_USER_AGENT_MATCH_LENGTH + marker
-    within_cap = marker + "a" * 10
-
-    assert check_user_agent_allowed(beyond_old_cap, rc, config) is False
-    assert check_user_agent_allowed(within_cap, rc, config) is False
+    assert check_user_agent_allowed("a" * 400 + marker, rc, config) is False
+    assert check_user_agent_allowed(marker + "a" * 10, rc, config) is False

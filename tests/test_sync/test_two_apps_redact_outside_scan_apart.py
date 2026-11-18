@@ -20,6 +20,8 @@ ARBITER_PATTERN = r"(\b|\W+)*{name}=[a-z]{{8}}"
 VALIDATOR_PATTERN = r"(a+)+{name}=hunter2"
 PLAIN_PATTERN = r"{name}=[a-z]{{8}}"
 
+_REFUSAL_KIND = "blocked_user_agents.unsupported_syntax"
+
 
 class _Decorator(BaseSecurityDecorator, ContentFilteringMixin):
     pass
@@ -133,7 +135,7 @@ def test_the_blocked_user_agents_error_redacts_the_names_of_its_config(
 ) -> None:
     pattern = VALIDATOR_PATTERN.format(name=name)
 
-    with pytest.raises(ValueError, match="rejected by ReDoS validator") as excinfo:
+    with pytest.raises(ValueError, match=_REFUSAL_KIND) as excinfo:
         _app_b(blocked_user_agents=[pattern])
 
     assert f"{name}=hunter2" not in str(excinfo.value)
@@ -143,7 +145,7 @@ def test_the_blocked_user_agents_error_redacts_the_names_of_its_config(
 def test_the_blocked_user_agents_construction_error_keeps_its_location() -> None:
     pattern = VALIDATOR_PATTERN.format(name=APP_B_NAME)
 
-    with pytest.raises(ValidationError, match="rejected by ReDoS validator") as excinfo:
+    with pytest.raises(ValidationError, match=_REFUSAL_KIND) as excinfo:
         _app_b(blocked_user_agents=[pattern])
 
     assert excinfo.value.errors()[0]["loc"] == ("blocked_user_agents",)
@@ -155,7 +157,7 @@ def test_the_blocked_user_agents_copy_error_redacts_the_names_of_its_config() ->
     config = _app_b()
     pattern = VALIDATOR_PATTERN.format(name=APP_B_NAME)
 
-    with pytest.raises(ValueError, match="rejected by ReDoS validator") as excinfo:
+    with pytest.raises(ValueError, match=_REFUSAL_KIND) as excinfo:
         config.model_copy(update={"blocked_user_agents": [pattern]})
 
     assert f"{APP_B_NAME}=hunter2" not in str(excinfo.value)
@@ -170,7 +172,7 @@ def test_the_blocked_user_agents_batch_error_redacts_the_pending_names() -> None
         "log_sensitive_params": frozenset({APP_B_NAME}),
     }
 
-    with pytest.raises(ValueError, match="rejected by ReDoS validator") as excinfo:
+    with pytest.raises(ValueError, match=_REFUSAL_KIND) as excinfo:
         prepare_config_batch(config, values, set(values))
 
     assert f"{APP_B_NAME}=hunter2" not in str(excinfo.value)
@@ -250,7 +252,7 @@ def test_the_blocked_user_agents_reassignment_error_redacts_the_names_of_its_con
 ) -> None:
     config = _app_b()
 
-    with pytest.raises(ValueError, match="rejected by ReDoS validator") as excinfo:
+    with pytest.raises(ValueError, match=_REFUSAL_KIND) as excinfo:
         config.blocked_user_agents = [VALIDATOR_PATTERN.format(name=name)]
 
     assert f"{name}=hunter2" not in str(excinfo.value)
@@ -276,7 +278,7 @@ def test_the_block_user_agents_decorator_error_redacts_the_names_of_its_config(
 ) -> None:
     decorator = _Decorator(_app_b())
 
-    with pytest.raises(ValueError, match="rejected by ReDoS validator") as excinfo:
+    with pytest.raises(ValueError, match=_REFUSAL_KIND) as excinfo:
         decorator.block_user_agents([VALIDATOR_PATTERN.format(name=name)])
 
     assert f"{name}=hunter2" not in str(excinfo.value)
