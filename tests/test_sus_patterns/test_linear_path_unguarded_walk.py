@@ -17,7 +17,7 @@ def _walked_one_step_at_a_time(text: str, start: int) -> list[int]:
 def test_the_listed_walk_visits_the_positions_the_stepwise_walk_visits() -> None:
     rng = random.Random(1244)
     alphabet = "ab.-~%/\\ _x?"
-    for _ in range(5000):
+    for _ in range(30000):
         text = "".join(rng.choice(alphabet) for _ in range(rng.randint(0, 30)))
         start = rng.randint(0, len(text))
         assert list(linear_path.unguarded_path(text, start)) == (
