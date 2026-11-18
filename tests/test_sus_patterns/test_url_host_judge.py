@@ -1,18 +1,14 @@
-"""Unit pins for the URL host tokenizer, the host judge, the path-segment classifier
-and the mechanical guards of the design C mechanism."""
+"""Unit pins for the URL host tokenizer, the host judge and the path-segment
+classifier of the design C mechanism."""
 
-import ast
 import ipaddress
 import random
 import re
-from pathlib import Path
 
 import pytest
 
 from guard_core.handlers import _suspatterns_path_secret as path_secret
 from guard_core.handlers import _suspatterns_url_host as url_host
-
-HANDLERS = Path(url_host.__file__).parent
 
 
 @pytest.mark.parametrize(
@@ -111,6 +107,42 @@ def _stdlib_internal_ipv4(address: ipaddress.IPv4Address) -> bool:
     )
 
 
+def _embedded_ipv4_of(v6: ipaddress.IPv6Address) -> list[int]:
+    value = int(v6)
+    found = []
+    for prefix in ("::ffff:0:0/96", "::ffff:0:0:0/96", "::/96", "64:ff9b::/96"):
+        if v6 in ipaddress.ip_network(prefix):
+            found.append(value & 0xFFFFFFFF)
+    if v6 in ipaddress.ip_network("64:ff9b:1::/48"):
+        found.append(value & 0xFFFFFFFF)
+        found.append(((value >> 64) & 0xFFFF) << 16 | ((value >> 40) & 0xFFFF))
+    if v6 in ipaddress.ip_network("2002::/16"):
+        found.append((value >> 80) & 0xFFFFFFFF)
+    return found
+
+
+def _v6_samples(rng: random.Random) -> list[ipaddress.IPv6Address]:
+    """Random addresses, and random addresses inside every prefix of the judge's
+    table with the IPv4 half biased to the internal blocks."""
+    samples = [ipaddress.IPv6Address(rng.getrandbits(128)) for _ in range(1000)]
+    for prefix in (
+        "::ffff:0:0/96",
+        "::ffff:0:0:0/96",
+        "::/96",
+        "64:ff9b::/96",
+        "64:ff9b:1::/48",
+        "2002::/16",
+        "fe80::/10",
+        "fec0::/10",
+        "fc00::/7",
+    ):
+        network = ipaddress.ip_network(prefix)
+        for _ in range(300):
+            free = rng.getrandbits(128 - network.prefixlen)
+            samples.append(ipaddress.IPv6Address(int(network.network_address) | free))
+    return samples
+
+
 def test_judge_agrees_with_ipaddress_on_generated_forms() -> None:
     rng = random.Random(861)
     for _ in range(2000):
@@ -125,18 +157,15 @@ def test_judge_agrees_with_ipaddress_on_generated_forms() -> None:
             f"[::{int(address) >> 16:x}:{int(address) & 0xFFFF:x}]",
         ):
             assert url_host.host_is_internal(form) is expected, form
-    for _ in range(2000):
-        v6 = ipaddress.IPv6Address(rng.getrandbits(128))
+    for v6 in _v6_samples(rng):
         loopback_or_local = any(
             v6 in ipaddress.ip_network(c) for c in url_host._INTERNAL_IPV6_NETWORKS
         )
-        low = ipaddress.IPv4Address(int(v6) & 0xFFFFFFFF)
-        embedded = (
-            v6 in ipaddress.ip_network("::/96")
-            or v6 in ipaddress.ip_network("64:ff9b::/96")
-        ) and _stdlib_internal_ipv4(low)
-        mapped = v6.ipv4_mapped is not None and _stdlib_internal_ipv4(v6.ipv4_mapped)
-        expected = loopback_or_local or embedded or mapped
+        embedded = any(
+            _stdlib_internal_ipv4(ipaddress.IPv4Address(low))
+            for low in _embedded_ipv4_of(v6)
+        )
+        expected = loopback_or_local or embedded
         assert url_host.host_is_internal(f"[{v6}]") is expected, v6
 
 
@@ -170,130 +199,6 @@ def test_path_segment_classifier(path: str, flagged: bool) -> None:
         for found in finder.finditer(path)
     ]
     assert any(verdicts) is flagged
-
-
-def _scanned_characters(monkeypatch: pytest.MonkeyPatch, body: str) -> int:
-    seen = [0]
-    real_tokenize = url_host.hosts_of_authority
-    real_tail = path_secret._PATH_TAIL_RE
-
-    def counting_tokenize(authority: str) -> tuple[str, ...]:
-        seen[0] += len(authority)
-        return real_tokenize(authority)
-
-    class CountingTail:
-        def match(self, string: str, pos: int, endpos: int) -> re.Match[str] | None:
-            found = real_tail.match(string, pos, endpos)
-            seen[0] += len(found.group()) if found else 0
-            return found
-
-    monkeypatch.setattr(url_host, "hosts_of_authority", counting_tokenize)
-    monkeypatch.setattr(path_secret, "_PATH_TAIL_RE", CountingTail())
-    for finder, check in (
-        (url_host.URL_HOST_FINDER_RE, url_host.candidate_is_an_internal_url_host),
-        (
-            path_secret.SECRET_PATH_FINDER_RE,
-            path_secret.secret_path_candidate_is_sensitive,
-        ),
-    ):
-        for found in re.compile(finder, re.IGNORECASE).finditer(body):
-            check(found)
-    return seen[0]
-
-
-@pytest.mark.parametrize(
-    "unit",
-    [
-        "// ",
-        "http: ",
-        "../x/secret/",
-        "../a/",
-        " 10.0.0.1?",
-        " [::ffff:8.8.8.8]",
-        "//a",
-    ],
-)
-def test_validators_grow_at_most_linearly(
-    monkeypatch: pytest.MonkeyPatch, unit: str
-) -> None:
-    small = _scanned_characters(monkeypatch, unit * 2000)
-    large = _scanned_characters(monkeypatch, unit * 8000)
-    assert large <= 4.25 * small
-
-
-def _aliases_of_match_string(tree: ast.AST) -> set[str]:
-    return {
-        target.id
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Assign)
-        and isinstance(node.value, ast.Attribute)
-        and node.value.attr == "string"
-        for target in node.targets
-        if isinstance(target, ast.Name)
-    }
-
-
-def _unbounded_string_uses(tree: ast.AST) -> list[int]:
-    """Lines where ``<match>.string``, or a name assigned from it, is sliced from the
-    start or to the end, or searched without a position and an end."""
-    aliases = _aliases_of_match_string(tree)
-
-    def is_match_string(node: ast.AST) -> bool:
-        return (isinstance(node, ast.Attribute) and node.attr == "string") or (
-            isinstance(node, ast.Name) and node.id in aliases
-        )
-
-    bad: list[int] = []
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Subscript) and is_match_string(node.value):
-            window = node.slice
-            if (
-                not isinstance(window, ast.Slice)
-                or window.lower is None
-                or window.upper is None
-            ):
-                bad.append(node.lineno)
-        if (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr
-            in {"search", "match", "finditer", "findall", "fullmatch", "rfind", "find"}
-            and any(is_match_string(arg) for arg in node.args)
-            and len(node.args) < 3
-        ):
-            bad.append(node.lineno)
-        if (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr in {"rfind", "find", "index", "rindex", "count"}
-            and is_match_string(node.func.value)
-            and len(node.args) < 3
-        ):
-            bad.append(node.lineno)
-    return bad
-
-
-@pytest.mark.parametrize(
-    "module",
-    [url_host, path_secret],
-    ids=["url_host", "path_secret"],
-)
-def test_no_validator_slices_or_searches_match_string_unbounded(module: object) -> None:
-    source = Path(module.__file__).read_text()  # type: ignore[attr-defined]
-    assert _unbounded_string_uses(ast.parse(source)) == []
-
-
-def test_the_guard_refuses_the_6_1232_shape() -> None:
-    quadratic = ast.parse(
-        "def v(m):\n    return m.string[: m.start() + 1].endswith('x')\n"
-    )
-    assert _unbounded_string_uses(quadratic) == [2]
-    whole = ast.parse("def v(m):\n    return RE.search(m.string)\n")
-    assert _unbounded_string_uses(whole) == [2]
-    bounded = ast.parse(
-        "def v(m):\n    return RE.match(m.string, 1, 9), m.string[1:9]\n"
-    )
-    assert _unbounded_string_uses(bounded) == []
 
 
 def test_finder_rows_are_unique_sources() -> None:
@@ -374,21 +279,6 @@ def test_a_backslash_escaped_slash_after_the_host_is_a_host_boundary(
         url_host.candidate_is_an_internal_url_host(found)
         for found in finder.finditer(text)
     )
-
-
-def test_the_guard_sees_through_an_alias_of_match_string() -> None:
-    sliced = ast.parse(
-        "def v(m):\n    text = m.string\n    return text[: m.start() + 1]\n"
-    )
-    assert _unbounded_string_uses(sliced) == [3]
-    searched = ast.parse("def v(m):\n    text = m.string\n    return RE.search(text)\n")
-    assert _unbounded_string_uses(searched) == [3]
-    found = ast.parse("def v(m):\n    return m.string.rfind('/')\n")
-    assert _unbounded_string_uses(found) == [2]
-    bounded = ast.parse(
-        "def v(m):\n    text = m.string\n    return RE.match(text, 1, 9), text[1:9]\n"
-    )
-    assert _unbounded_string_uses(bounded) == []
 
 
 @pytest.mark.parametrize(

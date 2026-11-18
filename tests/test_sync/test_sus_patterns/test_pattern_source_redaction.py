@@ -567,7 +567,7 @@ def test_builtin_pattern_table_redaction_count() -> None:
         else:
             assert redacted == pattern
 
-    assert len(_PATTERN_DEFINITIONS) == 207
+    assert len(_PATTERN_DEFINITIONS) == 209
     assert sorted(redacted_categories) == [
         "dir_traversal",
         "http_split",

@@ -59,6 +59,7 @@ SKIP_SRC = {
 }
 
 SKIP_TESTS = {
+    "test_ssrf_cost_pins.py",
     "test_switch_lock_holds_no_log_call.py",
     "switch_lock_guard.py",
     "test_fixture_generator_only_index.py",

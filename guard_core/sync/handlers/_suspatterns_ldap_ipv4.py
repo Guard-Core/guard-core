@@ -49,6 +49,9 @@ _LEGACY_IPV4_BLOCKED_NETWORKS: tuple[ipaddress.IPv4Network, ...] = tuple(
 )
 
 
+_MAX_DECIMAL_PART_DIGITS = 10
+
+
 def _decode_legacy_ipv4_part(part: str) -> int | None:
     if part.startswith(("0x", "0X")):
         digits = part[2:]
@@ -56,6 +59,11 @@ def _decode_legacy_ipv4_part(part: str) -> int | None:
     if part.startswith("0") and len(part) > 1:
         digits = part[1:]
         return int(digits, 8) if all(ch in "01234567" for ch in digits) else None
+    # A decimal part starts with 1 to 9, so more than ten digits is past 2**32 and
+    # never an address; the cut also keeps int() under Python's digit limit (4300),
+    # where a longer run raised out of the scan.
+    if len(part) > _MAX_DECIMAL_PART_DIGITS:
+        return None
     return int(part, 10) if part.isascii() and part.isdigit() else None
 
 

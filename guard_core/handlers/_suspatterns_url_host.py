@@ -10,14 +10,12 @@ reads the text outside the match, so the cost is linear in the body.
 import re
 import unicodedata
 from functools import lru_cache
-from ipaddress import IPv4Address, IPv4Network, IPv6Address, IPv6Network, ip_address
+from ipaddress import ip_address
+from socket import AF_INET6, inet_pton
 from urllib.parse import unquote
 
-from guard_core._utils.ip_extraction import _canonicalize_ip
-from guard_core._utils.whitelist_match import unwrap_ipv4_mapped_network
 from guard_core.handlers._suspatterns_ldap_ipv4 import _decode_legacy_ipv4_host
 
-_JUDGED_LITERALS = 4096
 _JUDGED_AUTHORITIES = 4096
 _CACHED_AUTHORITY_CHARS = 128
 _BARE_LOOKAHEAD = 256
@@ -75,8 +73,6 @@ _INTERNAL_NAMES = frozenset(
         "metadata.goog",
     }
 )
-_IPV4_COMPATIBLE_NETWORK = IPv6Network("::/96")
-_NAT64_WELL_KNOWN_NETWORK = IPv6Network("64:ff9b::/96")
 _LOW_32_BITS = 0xFFFFFFFF
 
 
@@ -94,31 +90,71 @@ def ipv4_value_is_internal(value: int) -> bool:
     return any(value & mask == network for network, mask in _IPV4_BLOCKS)
 
 
-def _ipv6_literal_has_empty_zone(inner: str) -> bool:
-    _, percent, zone = inner.partition("%")
-    return bool(percent) and not zone.removeprefix("25")
+def _ipv6_grammar() -> re.Pattern[str]:
+    """The strict textual form of an IPv6 address (RFC 4291 section 2.2, the
+    written-out form in the spec): one to four hex digits per group, an embedded
+    IPv4 quad of 0 to 255 without a leading zero as the last piece, at most one
+    ``::`` standing for at least one group. Nothing here depends on the platform's
+    ``inet_pton``, which accepts a leading zero in a quad on some libc."""
+    group = "[0-9a-f]{1,4}"
+    octet = "(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])"
+    quad = rf"{octet}(?:\.{octet}){{3}}"
+    forms = [
+        rf"(?:{group}:){{6}}(?:{group}:{group}|{quad})",
+        rf"(?:{group}:){{7}}{group}",
+    ]
+    for before in range(8):
+        head = rf"{group}(?::{group}){{{before - 1}}}" if before else ""
+        tail = rf"(?:{group}(?::{group}){{0,{6 - before}}})?" if before < 7 else ""
+        forms.append(f"{head}::{tail}")
+        if before < 6:
+            forms.append(rf"{head}::(?:{group}:){{0,{5 - before}}}{quad}")
+    return re.compile("|".join(forms), re.IGNORECASE)
 
 
-@lru_cache(maxsize=_JUDGED_LITERALS)
+_IPV6_GRAMMAR_RE = _ipv6_grammar()
+_IPV6_TEXT_MAX = 45
+_IPV6_PREFIX_EMBEDDINGS = (
+    # (prefix value, prefix length, shift of the embedded IPv4): RFC 4291 mapped
+    # and compatible, RFC 2765 translated, RFC 6052 well known, RFC 8215 local use
+    # and RFC 3056 6to4.
+    (0xFFFF << 32, 96, 0),
+    (0xFFFF << 48, 96, 0),
+    (0, 96, 0),
+    (0x0064FF9B << 96, 96, 0),
+    (0x0064FF9B0001 << 80, 48, 0),
+    (0x2002 << 112, 16, 80),
+)
+_NAT64_LOCAL_USE_PREFIX = 0x0064FF9B0001
+
+
+def _zone_stripped(inner: str) -> str:
+    """The literal without its RFC 6874 zone id, in both spellings (``%25eth0`` and
+    ``%eth0``); an empty zone is not a literal, so it returns ``""``."""
+    text, percent, zone = inner.partition("%")
+    return "" if percent and not zone.removeprefix("25") else text
+
+
+def _embedded_ipv4_values(value: int) -> list[int]:
+    found = [
+        (value >> shift) & _LOW_32_BITS
+        for network, length, shift in _IPV6_PREFIX_EMBEDDINGS
+        if value >> (128 - length) == network >> (128 - length)
+    ]
+    if value >> 80 == _NAT64_LOCAL_USE_PREFIX:
+        # RFC 6052 section 2.2 for a /48: the IPv4 spans bits 48-63 and 72-87.
+        found.append((((value >> 64) & 0xFFFF) << 16) | ((value >> 40) & 0xFFFF))
+    return found
+
+
 def _ipv6_literal_is_internal(inner: str) -> bool:
-    if _ipv6_literal_has_empty_zone(inner):
+    text = _zone_stripped(inner)
+    if len(text) > _IPV6_TEXT_MAX or _IPV6_GRAMMAR_RE.fullmatch(text) is None:
         return False
-    text = inner.replace("%25", "%")
-    try:
-        parsed = ip_address(text.partition("%")[0])
-    except ValueError:
-        return False
-    if not isinstance(parsed, IPv6Address):
-        return False
-    mapped = unwrap_ipv4_mapped_network(IPv6Network(parsed))
-    if isinstance(mapped, IPv4Network):
-        return ipv4_value_is_internal(int(mapped.network_address))
-    address = ip_address(_canonicalize_ip(text))
-    if isinstance(address, IPv4Address):
-        return ipv4_value_is_internal(int(address))
-    if address in _IPV4_COMPATIBLE_NETWORK or address in _NAT64_WELL_KNOWN_NETWORK:
-        return ipv4_value_is_internal(int(address) & _LOW_32_BITS)
-    return any(int(address) & mask == network for network, mask in _IPV6_BLOCKS)
+    value = int.from_bytes(inet_pton(AF_INET6, text), "big")
+    if any(map(ipv4_value_is_internal, _embedded_ipv4_values(value))):
+        return True
+    return any(value & mask == network for network, mask in _IPV6_BLOCKS)
 
 
 def host_is_internal(host: str, legacy_numeric: bool = True) -> bool:
