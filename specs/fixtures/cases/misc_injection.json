@@ -16,7 +16,7 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}(?!\\d)|\\[[0-9a-f.:%]*:|localhost|metadata\\.go)",
+            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}|[\\[][0-9a-f.:%]*:|localhost|metadata\\.go)",
             "match": " ",
             "position": 4,
             "category": "ssrf",
@@ -40,7 +40,7 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}(?!\\d)|\\[[0-9a-f.:%]*:|localhost|metadata\\.go)",
+            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}|[\\[][0-9a-f.:%]*:|localhost|metadata\\.go)",
             "match": "http:/",
             "position": 0,
             "category": "ssrf",
@@ -64,7 +64,7 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}(?!\\d)|\\[[0-9a-f.:%]*:|localhost|metadata\\.go)",
+            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}|[\\[][0-9a-f.:%]*:|localhost|metadata\\.go)",
             "match": "http:",
             "position": 0,
             "category": "ssrf",
@@ -88,7 +88,7 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}(?!\\d)|\\[[0-9a-f.:%]*:|localhost|metadata\\.go)",
+            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}|[\\[][0-9a-f.:%]*:|localhost|metadata\\.go)",
             "match": "http://",
             "position": 0,
             "category": "ssrf",
@@ -112,7 +112,7 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}(?!\\d)|\\[[0-9a-f.:%]*:|localhost|metadata\\.go)",
+            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}|[\\[][0-9a-f.:%]*:|localhost|metadata\\.go)",
             "match": "//",
             "position": 0,
             "category": "ssrf",
@@ -136,7 +136,7 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}(?!\\d)|\\[[0-9a-f.:%]*:|localhost|metadata\\.go)",
+            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}|[\\[][0-9a-f.:%]*:|localhost|metadata\\.go)",
             "match": "http:\\/\\/",
             "position": 6,
             "category": "ssrf",
@@ -168,7 +168,7 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}(?!\\d)|\\[[0-9a-f.:%]*:|localhost|metadata\\.go)",
+            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}|[\\[][0-9a-f.:%]*:|localhost|metadata\\.go)",
             "match": "http://",
             "position": 0,
             "category": "ssrf",
@@ -207,7 +207,7 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}(?!\\d)|\\[[0-9a-f.:%]*:|localhost|metadata\\.go)",
+            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}|[\\[][0-9a-f.:%]*:|localhost|metadata\\.go)",
             "match": "http://",
             "position": 0,
             "category": "ssrf",
@@ -231,7 +231,7 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}(?!\\d)|\\[[0-9a-f.:%]*:|localhost|metadata\\.go)",
+            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}|[\\[][0-9a-f.:%]*:|localhost|metadata\\.go)",
             "match": "http://",
             "position": 0,
             "category": "ssrf",
@@ -255,7 +255,7 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}(?!\\d)|\\[[0-9a-f.:%]*:|localhost|metadata\\.go)",
+            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}|[\\[][0-9a-f.:%]*:|localhost|metadata\\.go)",
             "match": "http://",
             "position": 0,
             "category": "ssrf",
@@ -279,7 +279,7 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}(?!\\d)|\\[[0-9a-f.:%]*:|localhost|metadata\\.go)",
+            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}|[\\[][0-9a-f.:%]*:|localhost|metadata\\.go)",
             "match": " ",
             "position": 12,
             "category": "ssrf",
@@ -349,7 +349,7 @@
           },
           {
             "type": "regex",
-            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}(?!\\d)|\\[[0-9a-f.:%]*:|localhost|metadata\\.go)",
+            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}|[\\[][0-9a-f.:%]*:|localhost|metadata\\.go)",
             "match": "://",
             "position": 11,
             "category": "ssrf",
@@ -397,7 +397,7 @@
           },
           {
             "type": "regex",
-            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}(?!\\d)|\\[[0-9a-f.:%]*:|localhost|metadata\\.go)",
+            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}|[\\[][0-9a-f.:%]*:|localhost|metadata\\.go)",
             "match": "://",
             "position": 29,
             "category": "ssrf",
@@ -469,7 +469,7 @@
           },
           {
             "type": "regex",
-            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}(?!\\d)|\\[[0-9a-f.:%]*:|localhost|metadata\\.go)",
+            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}|[\\[][0-9a-f.:%]*:|localhost|metadata\\.go)",
             "match": "://",
             "position": 12,
             "category": "ssrf",
@@ -509,7 +509,7 @@
           },
           {
             "type": "regex",
-            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}(?!\\d)|\\[[0-9a-f.:%]*:|localhost|metadata\\.go)",
+            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}|[\\[][0-9a-f.:%]*:|localhost|metadata\\.go)",
             "match": "://",
             "position": 23,
             "category": "ssrf",
@@ -1067,7 +1067,7 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}(?!\\d)|\\[[0-9a-f.:%]*:|localhost|metadata\\.go)",
+            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}|[\\[][0-9a-f.:%]*:|localhost|metadata\\.go)",
             "match": "http://",
             "position": 32,
             "category": "ssrf",

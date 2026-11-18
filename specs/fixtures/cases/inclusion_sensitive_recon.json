@@ -144,7 +144,7 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}(?!\\d)|\\[[0-9a-f.:%]*:|localhost|metadata\\.go)",
+            "pattern": "(?:https?|wss?|ftp):[/\\\\\\t\\r\\n]*|:?\\\\?/\\\\?/|%2f%2f|(?:^|[\\s/])(?=\\d{1,3}(?:\\.\\d{1,3}){3}|[\\[][0-9a-f.:%]*:|localhost|metadata\\.go)",
             "match": "http://",
             "position": 0,
             "category": "ssrf",

@@ -1380,10 +1380,10 @@
         "reason_class": "over_budget"
       },
       "reference": {
-        "extrapolated_seconds": 732.673,
+        "extrapolated_seconds": 732.73,
         "budget_seconds": 0.05,
-        "margin": 14653.5,
-        "load_average_at_generation": 13.1
+        "margin": 14654.6,
+        "load_average_at_generation": 5.5
       }
     },
     {
@@ -1435,7 +1435,7 @@
         "kill_seconds": 2.0,
         "margin_over_threshold": 6.0,
         "margin_under_kill": 6.7,
-        "load_average_at_generation": 13.1
+        "load_average_at_generation": 5.5
       }
     }
   ]

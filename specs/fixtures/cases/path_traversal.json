@@ -320,9 +320,9 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "\\.\\.[/\\\\](?=[\\w.\\\\/-]{0,255}?(?:\\.cer|\\.crt|\\.env|\\.htpasswd|\\.jks|\\.key|\\.keystore|\\.netrc|\\.p12|\\.pem|\\.pfx|\\.pgpass|credential|credentials|id_dsa|id_ecdsa|id_ed25519|id_rsa|password|passwords|secret|secrets|shadow))",
-            "match": "../",
-            "position": 0,
+            "pattern": "(?:\\.cer|\\.crt|\\.env|\\.htpasswd|\\.jks|\\.key|\\.keystore|\\.netrc|\\.p12|\\.pem|\\.pfx|\\.pgpass|credential|credentials|id_dsa|id_ecdsa|id_ed25519|id_rsa|password|passwords|secret|secrets|shadow)",
+            "match": "secret",
+            "position": 10,
             "category": "dir_traversal",
             "weight": 1.0
           }
@@ -359,9 +359,9 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "\\.\\.[/\\\\](?=[\\w.\\\\/-]{0,255}?(?:\\.cer|\\.crt|\\.env|\\.htpasswd|\\.jks|\\.key|\\.keystore|\\.netrc|\\.p12|\\.pem|\\.pfx|\\.pgpass|credential|credentials|id_dsa|id_ecdsa|id_ed25519|id_rsa|password|passwords|secret|secrets|shadow))",
-            "match": "../",
-            "position": 0,
+            "pattern": "(?:\\.cer|\\.crt|\\.env|\\.htpasswd|\\.jks|\\.key|\\.keystore|\\.netrc|\\.p12|\\.pem|\\.pfx|\\.pgpass|credential|credentials|id_dsa|id_ecdsa|id_ed25519|id_rsa|password|passwords|secret|secrets|shadow)",
+            "match": ".crt",
+            "position": 21,
             "category": "dir_traversal",
             "weight": 1.0
           }
@@ -383,9 +383,9 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "\\.\\.[/\\\\](?=[\\w.\\\\/-]{0,255}?(?:\\.cer|\\.crt|\\.env|\\.htpasswd|\\.jks|\\.key|\\.keystore|\\.netrc|\\.p12|\\.pem|\\.pfx|\\.pgpass|credential|credentials|id_dsa|id_ecdsa|id_ed25519|id_rsa|password|passwords|secret|secrets|shadow))",
-            "match": "../",
-            "position": 0,
+            "pattern": "(?:\\.cer|\\.crt|\\.env|\\.htpasswd|\\.jks|\\.key|\\.keystore|\\.netrc|\\.p12|\\.pem|\\.pfx|\\.pgpass|credential|credentials|id_dsa|id_ecdsa|id_ed25519|id_rsa|password|passwords|secret|secrets|shadow)",
+            "match": ".crt",
+            "position": 20,
             "category": "dir_traversal",
             "weight": 1.0
           }
