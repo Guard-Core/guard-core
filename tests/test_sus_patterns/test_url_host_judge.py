@@ -9,6 +9,9 @@ import pytest
 
 from guard_core.handlers import _suspatterns_path_secret as path_secret
 from guard_core.handlers import _suspatterns_url_host as url_host
+from guard_core.handlers._suspatterns_ldap_ipv4 import (
+    _decode_legacy_ipv4_part,
+)
 
 
 @pytest.mark.parametrize(
@@ -107,6 +110,24 @@ def _stdlib_internal_ipv4(address: ipaddress.IPv4Address) -> bool:
     )
 
 
+def _rfc6052_nat64_readings(packed: bytes) -> list[int]:
+    """RFC 6052 section 2.2 read by bytes inside 64:ff9b:1::/48: /48, /56 and /64
+    keep their IPv4 around the u octet (byte 8) when the u octet and the suffix
+    are zero; /96 is the last four bytes. A reading in 0.0.0.0/8 is no destination."""
+    layouts = (
+        (packed[6:8] + packed[9:11], packed[8], packed[11:16]),
+        (packed[7:8] + packed[9:12], packed[8], packed[12:16]),
+        (packed[9:13], packed[8], packed[13:16]),
+    )
+    readings = [
+        int.from_bytes(ipv4, "big")
+        for ipv4, u_octet, suffix in layouts
+        if u_octet == 0 and not any(suffix)
+    ]
+    readings.append(int.from_bytes(packed[12:16], "big"))
+    return [reading for reading in readings if reading >> 24]
+
+
 def _embedded_ipv4_of(v6: ipaddress.IPv6Address) -> list[int]:
     value = int(v6)
     found = []
@@ -114,8 +135,7 @@ def _embedded_ipv4_of(v6: ipaddress.IPv6Address) -> list[int]:
         if v6 in ipaddress.ip_network(prefix):
             found.append(value & 0xFFFFFFFF)
     if v6 in ipaddress.ip_network("64:ff9b:1::/48"):
-        found.append(value & 0xFFFFFFFF)
-        found.append(((value >> 64) & 0xFFFF) << 16 | ((value >> 40) & 0xFFFF))
+        found.extend(_rfc6052_nat64_readings(v6.packed))
     if v6 in ipaddress.ip_network("2002::/16"):
         found.append((value >> 80) & 0xFFFFFFFF)
     return found
@@ -319,3 +339,62 @@ def test_encoded_steps_and_separators_are_read_as_a_path(
         for found in forward.finditer(path)
     ]
     assert any(verdicts) is flagged
+
+
+# Round 4 pins (6.1258): a hex part is 0x or 0X and ASCII hex digits only, with a
+# leading zero run accepted the way inet_aton accepts it, and no more than eight
+# hex digits after the zeros (a longer run is never a 32-bit address). The old
+# decoder ran int(digits, 16) on any text after 0x and raised ValueError out of
+# detection on 0xg, 0x_..., 0x+..., 0x-..., an inner underscore and non-ASCII
+# digits, and flagged the 0x+ forms v4.4.0 never matched.
+ODD_HEX_PARTS = (
+    "0xg",
+    "0xzz",
+    "0x-1",
+    "0x+1",
+    "0x 1",
+    "0x_1",
+    "0x1_0",
+    "0x",
+    "0X",
+    "0x0x1",
+    "0x.1",
+    "0x٧",
+    "0x۷",
+    "0x７",
+    "0x⓪",
+    "0x7f.0x0.0x0.0x_1",
+    "0x7f_000001",
+    "0xａ",
+    "0x1²",
+    "0xé1",
+    "0x%zz",
+)
+
+
+def test_a_hex_part_takes_hex_digits_only() -> None:
+    for part in ODD_HEX_PARTS:
+        assert _decode_legacy_ipv4_part(part) is None, part
+
+
+def test_a_hex_part_keeps_v440s_grammar_beyond_the_odd_forms() -> None:
+    assert _decode_legacy_ipv4_part("0x7f000001") == 0x7F000001
+    assert _decode_legacy_ipv4_part("0X7F000001") == 0x7F000001
+    assert _decode_legacy_ipv4_part("0x" + "0" * 50000 + "7f000001") == 0x7F000001
+    assert _decode_legacy_ipv4_part("0x00007f000001") == 0x7F000001
+    assert _decode_legacy_ipv4_part("0x0") == 0
+    assert _decode_legacy_ipv4_part("0x" + "f" * 50000) is None
+    assert _decode_legacy_ipv4_part("0x" + "0" * 9 + "f") == 0xF
+
+
+@pytest.mark.parametrize("host", ODD_HEX_PARTS)
+def test_an_odd_hex_authority_never_reaches_int_out_of_detect(host: str) -> None:
+    finder = re.compile(url_host.URL_HOST_FINDER_RE, re.IGNORECASE)
+    for text in (f"http://{host}/", f"http://u@{host}:80/", f"http://127.{host}/"):
+        for found in finder.finditer(text):
+            url_host.candidate_is_an_internal_url_host(found)
+
+
+def test_the_judged_host_of_a_fullwidth_hex_form_stays_flagged() -> None:
+    # NFKC runs before the judge (_decoded_once), so ０ｘ７ｆ... keeps v4.4.0's flag.
+    assert url_host.hosts_of_authority("0x７f000001") == ("0x7f000001",)

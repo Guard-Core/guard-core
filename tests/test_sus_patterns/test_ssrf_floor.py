@@ -442,3 +442,53 @@ async def test_a_decimal_run_past_the_int_digit_limit_is_clean_not_an_error(
     body = ("://" + "1" * digits).encode()
     result = await detect_penetration_attempt(_Request(body), config)
     assert not _is_flagged(result)
+
+
+# Round 4 (6.1259): for a request the floor alone flags, the threats list equals
+# v4.4.0's (category and matched text, critic-r3 ev rows), and so does the
+# processed_length unless the text carries a comment marker. The three marker texts
+# keep their "--" or "/*x*/" in the processed text on f5e81ca9 as well, so that
+# difference is not the floor's and is handed back, not pinned as equal.
+V440_FLOOR_ONLY_EVENTS: dict[str, tuple[int, str]] = {
+    "--10.0.0.256": (10, "10.0.0.256"),
+    "/*x*/10.0.0.256": (12, " 10.0.0.256"),
+    "10.0.0.256 ": (10, "10.0.0.256"),
+    "10.0.0.256 10.0.0.257 10.0.0.258": (32, "10.0.0.256 "),
+    "10.0.0.256 SGVsbG8gMTAuMC4wLjI1NiAgIA==": (27, "10.0.0.256 "),
+    "10.0.0.256%20": (10, "10.0.0.256"),
+    "172.20.0.300/": (13, "172.20.0.300/"),
+    "SGVsbG8gMTAuMC4wLjI1NiAgIA==": (16, " 10.0.0.256"),
+    "a --10.0.0.256 b": (14, " 10.0.0.256 "),
+    "a%2010.0.0.256%20b": (14, " 10.0.0.256 "),
+    "%31%30.0.0.256 ": (10, "10.0.0.256"),
+    "http://192.168.0.999/x": (22, "/192.168.0.999/"),
+    "x 172.16.0.256": (14, " 172.16.0.256"),
+}
+COMMENT_MARKER_TEXTS = frozenset(
+    {"--10.0.0.256", "/*x*/10.0.0.256", "a --10.0.0.256 b"}
+)
+
+
+@pytest.mark.parametrize("context", CONTEXTS)
+@pytest.mark.parametrize("text,recorded", sorted(V440_FLOOR_ONLY_EVENTS.items()))
+async def test_a_floor_only_request_reports_v440s_event(
+    default_manager: SusPatternsManager,
+    monkeypatch: pytest.MonkeyPatch,
+    text: str,
+    recorded: tuple[int, str],
+    context: str,
+) -> None:
+    monkeypatch.setattr(
+        views_module._SusPatternsViewsMixin,
+        "_ssrf_floor_threats",
+        lambda self, *args, **kwargs: ([], []),
+    )
+    without_floor = await default_manager.detect(text, "203.0.113.9", context)
+    assert not without_floor["is_threat"]
+    monkeypatch.undo()
+    result = await default_manager.detect(text, "203.0.113.9", context)
+    assert [(t["category"], t["match"]) for t in result["threats"]] == [
+        ("ssrf", recorded[1])
+    ]
+    if text not in COMMENT_MARKER_TEXTS:
+        assert result["processed_length"] == recorded[0]

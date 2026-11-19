@@ -122,7 +122,6 @@ _IPV6_PREFIX_EMBEDDINGS = (
     (0xFFFF << 48, 96, 0),
     (0, 96, 0),
     (0x0064FF9B << 96, 96, 0),
-    (0x0064FF9B0001 << 80, 48, 0),
     (0x2002 << 112, 16, 80),
 )
 _NAT64_LOCAL_USE_PREFIX = 0x0064FF9B0001
@@ -135,6 +134,26 @@ def _zone_stripped(inner: str) -> str:
     return "" if percent and not zone.removeprefix("25") else text
 
 
+def _rfc6052_readings(value: int) -> list[int]:
+    """Every RFC 6052 section 2.2 reading inside 64:ff9b:1::/48. The /48, /56 and
+    /64 layouts straddle the u octet (address bits 64-71, integer bits 56-63) and
+    keep only a zero u octet and zero suffix bits above their IPv4; /96 reads the
+    low 32 bits with no u octet. A reading in 0.0.0.0/8 is never a destination."""
+    readings = (
+        # (IPv4 bits of the layout, mask of the suffix bits that must be zero)
+        ((((value >> 64) & 0xFFFF) << 16) | ((value >> 40) & 0xFFFF), (1 << 40) - 1),
+        ((((value >> 64) & 0xFF) << 24) | ((value >> 32) & 0xFFFFFF), _LOW_32_BITS),
+        # /64: the u octet is address bits 64-71 and the IPv4 follows it (72-103).
+        ((value >> 24) & _LOW_32_BITS, (1 << 24) - 1),
+    )
+    u_octet = (value >> 56) & 0xFF
+    kept = [
+        reading for reading, suffix in readings if u_octet == 0 and not value & suffix
+    ]
+    kept.append(value & _LOW_32_BITS)
+    return [reading for reading in kept if reading >> 24]
+
+
 def _embedded_ipv4_values(value: int) -> list[int]:
     found = [
         (value >> shift) & _LOW_32_BITS
@@ -142,8 +161,7 @@ def _embedded_ipv4_values(value: int) -> list[int]:
         if value >> (128 - length) == network >> (128 - length)
     ]
     if value >> 80 == _NAT64_LOCAL_USE_PREFIX:
-        # RFC 6052 section 2.2 for a /48: the IPv4 spans bits 48-63 and 72-87.
-        found.append((((value >> 64) & 0xFFFF) << 16) | ((value >> 40) & 0xFFFF))
+        found.extend(_rfc6052_readings(value))
     return found
 
 

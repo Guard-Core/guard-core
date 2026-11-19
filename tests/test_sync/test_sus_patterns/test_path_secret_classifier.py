@@ -5,6 +5,7 @@ and the work stays linear however many candidates share a run."""
 import re
 import sys
 from collections.abc import Callable, Iterator
+from pathlib import Path
 from types import FrameType
 
 import pytest
@@ -142,3 +143,18 @@ def test_a_step_inside_a_run_that_was_not_sensitive_is_skipped() -> None:
         path_secret.encoded_backslash_step_is_sensitive(m)
         for m in forward.finditer(secret)
     )
+
+
+# Round 4 pin (6.1260): the encoded backslash row, _split_path's replacements and
+# the walk's separator row all read _STEPS, so one new step is one entry everywhere.
+def test_a_new_step_changes_the_finder_row_and_the_split() -> None:
+    source = Path(path_secret.__file__).read_text()
+    line = '_STEPS = ("../", "..\\\\", "..%2f", "..%5c")'
+    assert line in source
+    grown = source.replace(line, line[:-1] + ', "..%255c")')
+    namespace: dict = {"__name__": "path_secret_steps"}
+    exec(compile(grown, path_secret.__file__, "exec"), namespace)
+    assert namespace["ENCODED_BACKSLASH_STEP_FINDER_RE"] == r"\.\.%5c|\.\.%255c"
+    assert namespace["_split_path"]("a%255cb") == ["a", "b"]
+    assert namespace["_split_path"]("a%5cb") == ["a", "b"]
+    assert path_secret.ENCODED_BACKSLASH_STEP_FINDER_RE == r"\.\.%5c"

@@ -12,19 +12,31 @@ secret-named directory (a public certificate link stays clean).
 import re
 import threading
 from functools import lru_cache
+from urllib.parse import unquote
 
 # A run of path characters, ``;`` and ``=`` included so a path parameter
 # (``..;/``, ``/;jsessionid=1/``) never ends it.
 _BACKWARD_RUN_RE = re.compile(r"[\w.%\\/;=-]*")
 _FORWARD_RUN_RE = re.compile(r"[\w.%\\/;=-]+")
 _NOT_PATH_CHAR_RE = re.compile(r"[^\w.%\\/;=-]")
-# A step is two dots and a separator; the walk reads both from this one list.
+# A step is two dots and a separator; the walk's separators, the encoded backslash
+# step row and _split_path's replacements all read this one list.
 _STEPS = ("../", "..\\", "..%2f", "..%5c")
 _STEP_DOTS = ".."
+_STEP_SEPARATORS = tuple(step[len(_STEP_DOTS) :] for step in _STEPS)
 _SEPARATOR_RE = re.compile(
-    "|".join(re.escape(step[len(_STEP_DOTS) :]) for step in _STEPS), re.IGNORECASE
+    "|".join(re.escape(separator) for separator in _STEP_SEPARATORS),
+    re.IGNORECASE,
 )
-ENCODED_BACKSLASH_STEP_FINDER_RE = r"\.\.%5c"
+_ENCODED_STEP_SEPARATORS = tuple(
+    separator for separator in _STEP_SEPARATORS if separator.startswith("%")
+)
+# An encoded step is a backslash step unless its separator decodes to a slash.
+ENCODED_BACKSLASH_STEP_FINDER_RE = "|".join(
+    re.escape(_STEP_DOTS + separator)
+    for separator in _ENCODED_STEP_SEPARATORS
+    if unquote(separator) != "/"
+)
 _SECRET_FILE_NAMES = frozenset(
     {
         "secret",
@@ -113,7 +125,9 @@ def _is_secret_file(name: str) -> bool:
 
 
 def _split_path(path: str) -> list[str]:
-    folded = path.lower().replace("%5c", "/").replace("%2f", "/")
+    folded = path.lower()
+    for separator in _ENCODED_STEP_SEPARATORS:
+        folded = folded.replace(separator.lower(), "/")
     segments = folded.replace("\\", "/").split("/")
     return [segment.partition(";")[0] for segment in segments]
 

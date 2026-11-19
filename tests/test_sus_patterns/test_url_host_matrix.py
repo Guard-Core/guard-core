@@ -129,6 +129,40 @@ MATRIX: list[tuple[str, str, str]] = [
     ("http:\\/\\/169.254.169.254\\/a", "----", "TTTT"),
     ('{"u":"http:\\/\\/169.254.169.254\\/a"}', "----", "TTTT"),
     ("//169.254.169.254\\/a", "TTTT", "TTTT"),
+    # Round 4: the hex part grammar (6.1258). v4.4.0 never matched these
+    # authorities (its part grammar stops at the first non hex digit), so they
+    # stay clean; the forms that raised on the previous tree are pinned
+    # exception free by the judge tests.
+    ("http://0xg/", "----", "----"),
+    ("http://0x_7f000001/", "----", "----"),
+    ("http://0x+1/", "----", "----"),
+    ("http://0x+7f.0.0.1/", "----", "----"),
+    ("http://0x+7f000001/", "----", "----"),
+    ("http://0x7f.0x0.0x0.0x1g/", "----", "----"),
+    ("http://0x7f_000001/", "----", "----"),
+    ("http://0x٧f000001/", "----", "----"),
+    ("http://0x7f.0x0.0x0.0x_1/", "----", "----"),
+    ("http://0x-1/", "----", "----"),
+    ("http://0x-7f000001/", "----", "----"),
+    ("http://0x" + "f" * 50000 + "/", "----", "----"),
+    ("http://0x7f000001/", "TTTT", "TTTT"),
+    ("http://0x7f.0x0.0x0.0x1/", "TTTT", "TTTT"),
+    ("http://0X7F000001/", "TTTT", "TTTT"),
+    ("http://0x７f000001/", "TTTT", "TTTT"),
+    ("http://0x7F.0X0.0.1/", "TTTT", "TTTT"),
+    ("http://0x00007f000001/", "TTTT", "TTTT"),
+    ("http://0x" + "0" * 50000 + "7f000001/", "TTTT", "TTTT"),
+    # Round 4: the RFC 6052 readings inside 64:ff9b:1::/48 (6.1261). A reading is
+    # kept only with a zero u octet and zero suffix bits, and a NAT64 reading in
+    # 0.0.0.0/8 is no destination. IPv4 mapped keeps 0/8 flagged.
+    ("http://[64:ff9b:1::808:808]/", "----", "----"),
+    ("http://[64:ff9b:1:808:8:800::]/", "----", "----"),
+    ("http://[64:ff9b:1:a00::808:808]/", "----", "----"),
+    ("http://[64:ff9b:1::100:0]/", "----", "----"),
+    ("http://[64:ff9b:1::7f00:1]/", "----", "TTTT"),
+    ("http://[64:ff9b:1:7f00:0:100::]/", "----", "TTTT"),
+    ("http://[64:ff9b:1:a9fe:a9:fe00::]/", "----", "TTTT"),
+    ("http://[::ffff:0.0.0.0]/", "----", "TTTT"),
 ]
 
 
