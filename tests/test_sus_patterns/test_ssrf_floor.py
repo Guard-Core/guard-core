@@ -135,9 +135,11 @@ async def _letters(manager: SusPatternsManager, text: str) -> str:
 
 def test_the_floor_rows_are_v440s_five_rows_with_its_flags() -> None:
     assert [row.pattern for row, _numeric in floor.FLOOR_ROWS] == list(V440_ROWS)
-    assert {
-        row.flags & (re.IGNORECASE | re.MULTILINE) for row, _ in floor.FLOOR_ROWS
-    } == {re.IGNORECASE | re.MULTILINE}
+    # The file-scheme row is the import table's object (IGNORECASE, no anchors); the
+    # rest are compiled with v4.4.0's IGNORECASE | MULTILINE.
+    both = re.IGNORECASE | re.MULTILINE
+    flags = [row.flags & both for row, _ in floor.FLOOR_ROWS]
+    assert flags == [both, both, re.IGNORECASE, both, both]
     assert [numeric for _row, numeric in floor.FLOOR_ROWS] == [
         False,
         True,
@@ -492,3 +494,39 @@ async def test_a_floor_only_request_reports_v440s_event(
     ]
     if text not in COMMENT_MARKER_TEXTS:
         assert result["processed_length"] == recorded[0]
+
+
+# Round 6 (D-358): a regression pin, green on 343faee9 and on the head, no red-first
+# run. The threats are 343faee9's (logs/r5/ev2-base-3.10.jsonl) in every context.
+D358_SAMPLE = "10.0.0.256 file://x/y http://a@b@c/ ://metadata/"
+D358_THREATS = [
+    ("file_inclusion", "file://x/y"),
+    ("ssrf", "://metadata"),
+    ("ssrf", "file://x/y"),
+    ("ssrf", "://a@b@"),
+    ("ssrf", "://metadata/"),
+]
+
+
+@pytest.mark.parametrize(
+    "context", ("header", "query_param", "request_body", "url_path")
+)
+async def test_the_d358_sample_keeps_343faee9s_threats(
+    default_manager: SusPatternsManager, context: str
+) -> None:
+    result = await default_manager.detect(D358_SAMPLE, "203.0.113.9", context)
+    assert result["is_threat"] is True
+    assert [(t["category"], t["match"]) for t in result["threats"]] == D358_THREATS
+
+
+# Round 5 (6.1273): the floor and the import table share one object for the file row.
+def test_the_floor_shares_the_import_tables_file_scheme_row() -> None:
+    from guard_core import _builtin_import_table as table
+    from guard_core.sync.handlers import _suspatterns_ssrf_floor as sync_floor
+
+    source = r"(?:file|dict|gopher|jar|tftp)://[^\s]+"
+    table_row = table.IMPORT_COMPILED_TABLE[source]
+    async_row = next(p for p, _ in floor.FLOOR_ROWS if p.pattern == source)
+    sync_row = next(p for p, _ in sync_floor.FLOOR_ROWS if p.pattern == source)
+    assert async_row is table_row
+    assert sync_row is table_row
