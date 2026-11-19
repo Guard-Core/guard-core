@@ -1004,16 +1004,33 @@ class SusPatternsManager(_SusPatternsViewsMixin):
             regex_threats = regex_threats + [exhaustion_threat]
             matched_patterns = matched_patterns + [_DECODE_BUDGET_EXHAUSTED_PATTERN]
 
+        floor_views: list[str] = []
         (
             short_base64_threats,
             short_base64_matched,
             short_base64_timeouts,
         ) = self._check_short_base64_additive_view_patterns(
-            content, ip_address, context, correlation_id, enabled_categories, state
+            content,
+            ip_address,
+            context,
+            correlation_id,
+            enabled_categories,
+            state,
+            floor_views,
         )
         regex_threats = regex_threats + short_base64_threats
         matched_patterns = matched_patterns + short_base64_matched
         timeouts = timeouts + short_base64_timeouts
+
+        regex_threats, matched_patterns = self._with_ssrf_floor(
+            regex_threats,
+            matched_patterns,
+            floor_views,
+            (precomputed_decoded, processed_content),
+            context,
+            enabled_categories,
+            state,
+        )
 
         semantic_threats = self._semantic_threats_of_views(
             context, processed_content, dropped_view, original_content, state

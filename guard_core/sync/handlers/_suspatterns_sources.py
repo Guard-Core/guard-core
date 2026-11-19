@@ -12,6 +12,10 @@ from guard_core._detection_constants import (
     ALL_DETECTION_CATEGORIES as ALL_DETECTION_CATEGORIES,
 )
 from guard_core._lazy_patterns import LazyPatterns, module_attribute_lookup
+from guard_core.sync.handlers._suspatterns_path_secret import (
+    ENCODED_BACKSLASH_STEP_FINDER_RE,
+    SECRET_PATH_FINDER_RE,
+)
 
 if TYPE_CHECKING:
     from guard_core.models import SyncSecurityConfig
@@ -323,13 +327,13 @@ _FILE_INCLUSION_JSON_VALUE_RE = (
     r"phar|jsp|aspx?|cgi|pl|py|sh|txt|inc)(?![a-zA-Z0-9])[\"']"
 )
 
-_SSRF_QUERY_OR_FRAGMENT_TAIL_RE = re.compile(r"(?:\?|#|%3f|%23)\Z", re.IGNORECASE)
-
 
 def internal_host_boundary_is_a_url_host(match: re.Match[str]) -> bool:
-    if _SSRF_QUERY_OR_FRAGMENT_TAIL_RE.search(match.group()) is None:
-        return True
-    return match.string[: match.start() + 1].endswith("://")
+    from guard_core.sync.handlers._suspatterns_url_host import (
+        candidate_is_an_internal_url_host,
+    )
+
+    return candidate_is_an_internal_url_host(match)
 
 
 _SSRF_BARE_METADATA_ALIAS_RE = (
@@ -470,14 +474,8 @@ _DIR_TRAVERSAL_ETC_SENSITIVE_RE = (
     + r"etc/(?:passwd|shadow|group|hosts|motd|issue|mysql/my\.cnf|ssh/ssh_config)"
     + _SINGLE_LINE_SUFFIX_RE
 )
-_DIR_TRAVERSAL_SINGLE_STEP_SENSITIVE_RE = (
-    r"\.\.[/\\](?:[\w.-]{1,64}[/\\]){0,4}"
-    r"(?:(?:secrets?|credentials?|passwords?|shadow|\.env|\.htpasswd|\.netrc"
-    r"|\.pgpass|id_(?:rsa|dsa|ecdsa|ed25519))"
-    r"|[\w.-]{1,64}\.(?:pem|key|p12|pfx|jks|keystore))"
-    r"(?:\.(?:ya?ml|json|txt|ini|conf|cfg|toml|xml|properties|bak|env))?"
-    r"(?![\w.\\/-])"
-)
+_DIR_TRAVERSAL_SINGLE_STEP_SENSITIVE_RE = SECRET_PATH_FINDER_RE
+_DIR_TRAVERSAL_ENCODED_BACKSLASH_STEP_RE = ENCODED_BACKSLASH_STEP_FINDER_RE
 _DIR_TRAVERSAL_WINDOWS_INI_RE = (
     _SINGLE_LINE_PREFIX_RE
     + r"(?:boot\.ini|win\.ini|system\.ini|config\.sys)"

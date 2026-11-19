@@ -112,6 +112,7 @@ from guard_core.sync.handlers._suspatterns_sources import (
     _DESERIALIZATION_PICKLE_GLOBAL_GENERIC_RE,
     _DESERIALIZATION_PICKLE_OS_GLOBAL_RE,
     _DESERIALIZATION_RUBY_B64_RE,
+    _DIR_TRAVERSAL_ENCODED_BACKSLASH_STEP_RE,
     _DIR_TRAVERSAL_ETC_SENSITIVE_RE,
     _DIR_TRAVERSAL_PROC_ENVIRON_RE,
     _DIR_TRAVERSAL_SINGLE_STEP_SENSITIVE_RE,
@@ -171,6 +172,10 @@ from guard_core.sync.handlers._suspatterns_sources import (
 )
 from guard_core.sync.handlers._suspatterns_state import (
     _HTML_EVENT_HANDLER_ALTERNATION,
+)
+from guard_core.sync.handlers._suspatterns_url_host import (
+    URL_HOST_BACKSLASH_FINDER_RE,
+    URL_HOST_FINDER_RE,
 )
 
 _UPLOAD_DIRECTORY_RE = r"(?:uploads?|files|images|media|tmp)"
@@ -279,14 +284,7 @@ BARE_UNION_SELECT_ROW = (
     + r"(?:/\*(?:[^*]|\*(?!/))*)?\Z"
 )
 
-_INTERNAL_HOST_ROW_RE = (
-    r"(?:^|\s|/)(?:(?<=://)[^\s/@]*@)?(?:localhost\.?|127\.0\.0\.1|0\.0\.0\.0|"
-    r"\[::(?:\d*)\]|\[::ffff:127\.0\.0\.1\]|169\.254(?:\.\d{1,3}){2}|"
-    r"192\.168(?:\.\d{1,3}){2}|"
-    r"10(?:\.\d{1,3}){3}|172\.(?:1[6-9]|2[0-9]|3[01])(?:\.\d{1,3}){2}|"
-    r"metadata\.google\.internal|metadata\.goog|100\.100\.100\.200)"
-    r"(?::\d+)?(?:\s|$|/|\?|#|%3f|%23)"
-)
+_INTERNAL_HOST_ROW_RE = URL_HOST_FINDER_RE
 
 _PATTERN_DEFINITIONS: list[tuple[str, frozenset[str], str]] = [
     (r"<script[^>]*>[^<]*<\/script\s*>", _CTX_XSS, "xss"),
@@ -416,6 +414,11 @@ _PATTERN_DEFINITIONS: list[tuple[str, frozenset[str], str]] = [
     (_DIR_TRAVERSAL_ETC_SENSITIVE_RE, _CTX_DIR_TRAVERSAL, "dir_traversal"),
     (
         _DIR_TRAVERSAL_SINGLE_STEP_SENSITIVE_RE,
+        _CTX_DIR_TRAVERSAL_VALUE,
+        "dir_traversal",
+    ),
+    (
+        _DIR_TRAVERSAL_ENCODED_BACKSLASH_STEP_RE,
         _CTX_DIR_TRAVERSAL_VALUE,
         "dir_traversal",
     ),
@@ -599,6 +602,7 @@ _PATTERN_DEFINITIONS: list[tuple[str, frozenset[str], str]] = [
         _CTX_SSRF,
         "ssrf",
     ),
+    (URL_HOST_BACKSLASH_FINDER_RE, _CTX_SSRF, "ssrf"),
     (_LEGACY_IPV4_HOST_RE, _CTX_SSRF, "ssrf"),
     (_SSRF_WILDCARD_DNS_RE, _CTX_SSRF, "ssrf"),
     (_SSRF_FRAGMENT_USERINFO_RE, _CTX_SSRF, "ssrf"),

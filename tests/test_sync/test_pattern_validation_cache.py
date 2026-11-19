@@ -208,7 +208,7 @@ def test_save_failure_is_logged_and_never_raised(
 ) -> None:
     cache = PatternValidationCache(tmp_path / "cache.json")
 
-    def broken_replace(src: object, dst: object) -> None:
+    def broken_replace(_src: object, _dst: object) -> None:
         raise OSError("disk full")
 
     monkeypatch.setattr(_validation_cache.os, "replace", broken_replace)
@@ -247,7 +247,7 @@ def test_interrupted_write_cleans_the_tmp_file(
     path = tmp_path / "cache.json"
     cache = PatternValidationCache(path)
 
-    def interrupted_replace(src: object, dst: object) -> None:
+    def interrupted_replace(_src: object, _dst: object) -> None:
         raise KeyboardInterrupt
 
     monkeypatch.setattr(_validation_cache.os, "replace", interrupted_replace)
@@ -272,7 +272,7 @@ def test_interrupted_write_tolerates_tmp_cleanup_failure(
     path = tmp_path / "cache.json"
     cache = PatternValidationCache(path)
 
-    def interrupted_replace(src: object, dst: object) -> None:
+    def interrupted_replace(_src: object, _dst: object) -> None:
         raise KeyboardInterrupt
 
     def failing_unlink(name: object) -> None:

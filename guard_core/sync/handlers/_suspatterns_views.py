@@ -1,6 +1,10 @@
 import re
 import time
 
+from guard_core.sync._utils.detection_scan import (
+    _scan_time_budget_exhausted,
+    _whole_value_rows_only,
+)
 from guard_core.sync.detection_engine import ContentPreprocessor, truncation
 from guard_core.sync.detection_engine.binary_prefix import (
     build_binary_prefix,
@@ -13,16 +17,27 @@ from guard_core.sync.detection_engine.encoding_decoders import (
     repair_lost_overlong_bytes,
 )
 from guard_core.sync.handlers._suspatterns_regex import (
+    _build_regex_threat,
     _resolve_pattern_weight,
     _sanitize_for_reporting,
     _SusPatternsRegexMixin,
+    _validator_context,
 )
 from guard_core.sync.handlers._suspatterns_sources import (
     _DEFAULT_MAX_SCAN_LENGTH,
     _PATH_TRAVERSAL_DECODED_SHAPE_RE,
     _count_path_traversal_shapes,
+    _regex_anomaly,
+)
+from guard_core.sync.handlers._suspatterns_ssrf_floor import (
+    FLOOR_CATEGORY,
+    FLOOR_ROWS,
+    floor_matches,
 )
 from guard_core.sync.handlers._suspatterns_state import _DetectionState
+from guard_core.sync.handlers._suspatterns_whole_value_rows import (
+    row_needs_the_whole_value,
+)
 
 _LEGACY_PATH_TRAVERSAL_DECODE_MAX_ITERATIONS = 8
 _LEGACY_PATH_TRAVERSAL_PREPROCESSOR = ContentPreprocessor()
@@ -235,6 +250,24 @@ class _SusPatternsViewsMixin(_SusPatternsRegexMixin):
             precomputed_decoded, processed_content
         )
 
+    def _v440_scan_view(
+        self,
+        precomputed_decoded: str | None,
+        processed_content: str,
+        state: _DetectionState,
+    ) -> str:
+        """The text 4.4.0 scanned: ``processed_content`` unless the decoded text has
+        a comment marker, which 4.4.0 rewrote before it collapsed whitespace."""
+        preprocessor = state.preprocessor
+        if not preprocessor or precomputed_decoded is None:
+            return processed_content
+        view = preprocessor.preprocess_comment_dropped_view_yielding(
+            precomputed_decoded,
+            processed_content,
+            preprocessor.rewrite_sql_comments_as_v440,
+        )
+        return processed_content if view is None else view
+
     def _check_comment_dropped_view_patterns(
         self,
         dropped_view: str | None,
@@ -267,6 +300,7 @@ class _SusPatternsViewsMixin(_SusPatternsRegexMixin):
         correlation_id: str | None,
         enabled_categories: set[str] | None,
         state: _DetectionState,
+        floor_views: list[str],
     ) -> tuple[list[dict], list[str], list[str]]:
         preprocessor = state.preprocessor
         if not preprocessor:
@@ -278,6 +312,7 @@ class _SusPatternsViewsMixin(_SusPatternsRegexMixin):
         if not additive_view_content:
             return [], [], []
 
+        floor_views.append(additive_view_content)
         return self._check_regex_patterns(
             additive_view_content,
             ip_address,
@@ -286,3 +321,63 @@ class _SusPatternsViewsMixin(_SusPatternsRegexMixin):
             enabled_categories,
             state=state,
         )
+
+    def _with_ssrf_floor(
+        self,
+        regex_threats: list[dict],
+        matched_patterns: list[str],
+        floor_views: list[str],
+        built_text: tuple[str | None, str],
+        context: str,
+        enabled_categories: set[str] | None,
+        state: _DetectionState,
+    ) -> tuple[list[dict], list[str]]:
+        """``regex_threats`` and ``matched_patterns`` plus the floor's, unless the
+        request is flagged already. 4.4.0 searched its SSRF rows on the text it
+        built (``built_text``: the decoded text and the processed one), never on the
+        unstripped view this engine adds."""
+        if _regex_anomaly(regex_threats) >= state.threat_score_threshold:
+            return regex_threats, matched_patterns
+        decoded, processed = built_text
+        floor_views.insert(0, self._v440_scan_view(decoded, processed, state))
+        threats, matched = self._ssrf_floor_threats(
+            floor_views, context, enabled_categories
+        )
+        return regex_threats + threats, matched_patterns + matched
+
+    def _ssrf_floor_threats(
+        self,
+        views: list[str],
+        context: str,
+        enabled_categories: set[str] | None,
+    ) -> tuple[list[dict], list[str]]:
+        """The threats v4.4.0's five SSRF rows find on ``views``, one per row and
+        view, in v4.4.0's order. A category filter that drops ``ssrf`` (a Referer
+        under an internal Host, an operator-listed header) drops the floor too, and
+        a unit pass of the whole-value rows runs only the rows anchored to a value."""
+        if enabled_categories is not None and FLOOR_CATEGORY not in enabled_categories:
+            return [], []
+        validator_context = _validator_context(
+            context, self._normalize_context(context)
+        )
+        whole_value_only = _whole_value_rows_only.get()
+        start = time.monotonic()
+        threats: list[dict] = []
+        matched: list[str] = []
+        for view in views:
+            for row in FLOOR_ROWS:
+                if whole_value_only and not row_needs_the_whole_value(
+                    row[0].pattern, frozenset()
+                ):
+                    continue
+                if _scan_time_budget_exhausted():
+                    return threats, matched
+                for match in floor_matches(row, view):
+                    threat = _build_regex_threat(
+                        row[0], match, FLOOR_CATEGORY, start, validator_context
+                    )
+                    if threat:
+                        threats.append(threat)
+                        matched.append(row[0].pattern)
+                        break
+        return threats, matched

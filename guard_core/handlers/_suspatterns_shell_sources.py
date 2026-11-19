@@ -24,6 +24,9 @@ from guard_core.handlers._suspatterns_matchers import (
     _template_hash_brace_scan_matches,
     _template_percent_keyword_scan_matches,
 )
+from guard_core.handlers._suspatterns_path_secret import (
+    ENCODED_BACKSLASH_STEP_FINDER_RE,
+)
 from guard_core.handlers._suspatterns_recall_rows import (
     _CMD_NEWLINE_COMMAND_DECODED_RE,
     _CMD_NEWLINE_COMMAND_RE,
@@ -56,6 +59,7 @@ from guard_core.handlers._suspatterns_sources import (
     _SSTI_HASH_BRACE_SHAPE_RE,
     _XSS_JS_SCHEME_CTRL_CHAR_RE,
 )
+from guard_core.handlers._suspatterns_url_host import URL_HOST_BACKSLASH_FINDER_RE
 
 _PATTERN_SCAN_WINDOW_MATCHERS: dict[
     str, Callable[[str, re.Pattern], list[re.Match]]
@@ -97,6 +101,8 @@ DETECTION_RAW_VIEW_PATTERN_SOURCES: frozenset[str] = frozenset(
         _FILE_UPLOAD_TRUNCATION_RE,
         _FILE_UPLOAD_DOUBLE_EXTENSION_RE,
         _XSS_JS_SCHEME_CTRL_CHAR_RE,
+        URL_HOST_BACKSLASH_FINDER_RE,
+        ENCODED_BACKSLASH_STEP_FINDER_RE,
     }
 )
 

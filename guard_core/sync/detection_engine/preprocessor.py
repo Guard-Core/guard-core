@@ -1,5 +1,6 @@
 import re
 import unicodedata
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from guard_core.sync.detection_engine import (
@@ -387,10 +388,20 @@ class ContentPreprocessor:
         view = self.truncate_safely(view)
         return None if view == processed else view
 
+    def rewrite_sql_comments_as_v440(self, content: str) -> str | None:
+        """The text 4.4.0 scanned: block comments opened up and every ``--`` and
+        ``#`` turned into a space. ``None`` when the text has no comment marker."""
+        if not any(marker in content for marker in self._SQL_COMMENT_MARKERS):
+            return None
+        return self._strip_sql_comments(content)
+
     def preprocess_comment_dropped_view_yielding(
-        self, decoded: str, processed: str
+        self,
+        decoded: str,
+        processed: str,
+        rewrite: Callable[[str], str | None] | None = None,
     ) -> str | None:
-        dropped = self.drop_sql_comments(decoded)
+        dropped = (rewrite or self.drop_sql_comments)(decoded)
         if dropped is None:
             return None
         view = self.remove_null_bytes(dropped)

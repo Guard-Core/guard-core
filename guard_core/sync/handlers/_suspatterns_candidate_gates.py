@@ -28,6 +28,10 @@ from guard_core.sync.handlers._suspatterns_path_code_execution import (
 from guard_core.sync.handlers._suspatterns_path_row_clearing import (
     path_row_match_is_cleared,
 )
+from guard_core.sync.handlers._suspatterns_path_secret import (
+    encoded_backslash_step_is_sensitive,
+    secret_path_candidate_is_sensitive,
+)
 from guard_core.sync.handlers._suspatterns_pattern_table import (
     _ABSOLUTE_PATH_VALUE_RE,
     _CMD_PATH_CODE_EXECUTION_RE,
@@ -58,6 +62,8 @@ from guard_core.sync.handlers._suspatterns_shell_validators import (
 )
 from guard_core.sync.handlers._suspatterns_sources import (
     _DESERIALIZATION_PICKLE_GLOBAL_GENERIC_RE,
+    _DIR_TRAVERSAL_ENCODED_BACKSLASH_STEP_RE,
+    _DIR_TRAVERSAL_SINGLE_STEP_SENSITIVE_RE,
     _LDAP_PAREN_BREAKOUT_RE,
     _LDAP_PAREN_CONJUNCTION_RE,
     _LDAP_WILDCARD_CHAIN_RE,
@@ -70,6 +76,7 @@ from guard_core.sync.handlers._suspatterns_sources import (
     internal_host_boundary_is_a_url_host,
     path_only_extension_tail_is_valid,
 )
+from guard_core.sync.handlers._suspatterns_url_host import URL_HOST_BACKSLASH_FINDER_RE
 
 _CANDIDATE_REJECTION_VALIDATORS: tuple[
     tuple[str, Callable[[re.Match, str], bool]], ...
@@ -79,6 +86,18 @@ _CANDIDATE_REJECTION_VALIDATORS: tuple[
         for source in NAMED_FLOOR_TOKEN_SOURCES
     ),
     (_INTERNAL_HOST_ROW_RE, lambda m, _c: internal_host_boundary_is_a_url_host(m)),
+    (
+        _DIR_TRAVERSAL_SINGLE_STEP_SENSITIVE_RE,
+        lambda m, _c: secret_path_candidate_is_sensitive(m),
+    ),
+    (
+        _DIR_TRAVERSAL_ENCODED_BACKSLASH_STEP_RE,
+        lambda m, _c: encoded_backslash_step_is_sensitive(m),
+    ),
+    (
+        URL_HOST_BACKSLASH_FINDER_RE,
+        lambda m, _c: internal_host_boundary_is_a_url_host(m),
+    ),
     (_LEGACY_IPV4_HOST_RE, lambda m, _c: _legacy_ipv4_match_is_blocked(m)),
     (_LDAP_WILDCARD_CHAIN_RE, lambda m, _c: _ldap_wildcard_chain_is_injection(m)),
     (_LDAP_WILDCARD_EQUALS_RE, lambda m, _c: _ldap_wildcard_chain_is_injection(m)),
@@ -141,6 +160,15 @@ _CANDIDATE_REJECTION_VALIDATORS: tuple[
 )
 
 
+_VALIDATORS_BY_SOURCE: dict[str, tuple[Callable[[re.Match, str], bool], ...]] = {
+    source: tuple(
+        validator
+        for candidate, validator in _CANDIDATE_REJECTION_VALIDATORS
+        if candidate == source
+    )
+    for source, _validator in _CANDIDATE_REJECTION_VALIDATORS
+}
+
 _CONTEXT_SENSITIVE_ROW_SOURCES = frozenset(
     source for source, _validator in _CANDIDATE_REJECTION_VALIDATORS
 )
@@ -149,8 +177,8 @@ _CONTEXT_SENSITIVE_ROW_SOURCES = frozenset(
 def _candidate_passes_the_route_gates(
     pattern: re.Pattern, match: re.Match, context: str
 ) -> bool:
-    for candidate, is_valid_threat in _CANDIDATE_REJECTION_VALIDATORS:
-        if pattern.pattern == candidate and not is_valid_threat(match, context):
+    for is_valid_threat in _VALIDATORS_BY_SOURCE.get(pattern.pattern, ()):
+        if not is_valid_threat(match, context):
             return False
     return not path_row_match_is_cleared(pattern, match, context)
 

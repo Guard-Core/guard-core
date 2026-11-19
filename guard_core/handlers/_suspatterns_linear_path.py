@@ -1,3 +1,4 @@
+import itertools
 import re
 from array import array
 from collections.abc import Callable, Iterator
@@ -33,6 +34,29 @@ _BUCKET_MIN_CHARS = 2000
 _UNSET = -2
 _NO_END = -1
 _STEP = SEGMENT_STEP_RE.match
+_FLAT_RUN = re.compile(f"{FLAT_CHAIN_CLASS}*").finditer
+_DOUBLE_SEPARATOR = re.compile(r"[/\\][/\\]").search
+_EVERY_STEP = SEGMENT_STEP_RE.finditer
+_PATH_SEPARATOR_TUPLE = tuple(PATH_SEPARATORS)
+
+
+def unguarded_path(text: str, start: int) -> array:
+    """Every position a chain of steps reaches from ``start``, with no per-step call.
+    The run of path characters is found once (a single-character class, so the regex
+    keeps no state per step) and cut after the last separator of its first stretch
+    without a doubled separator: every segment inside is then closed by a separator,
+    so no step search can run on to the end of a long run and fail there."""
+    if text.startswith(_PATH_SEPARATOR_TUPLE, start):
+        return array("i", (start,))
+    limit = next(_FLAT_RUN(text, start)).end()
+    doubled = _DOUBLE_SEPARATOR(text, start, limit)
+    if doubled:
+        limit = doubled.start() + 1
+    closed = max(text.rfind("/", start, limit), text.rfind("\\", start, limit)) + 1
+    if closed <= start:
+        return array("i", (start,))
+    steps = _EVERY_STEP(text, start, closed)
+    return array("i", itertools.chain((start,), map(re.Match.end, steps)))
 
 
 def tail_source_and_parts(piece: str) -> tuple[str, AlternationParts | None]:
@@ -100,6 +124,8 @@ class _LinearPathRow:
         self, text: str, chain: int, start: int, memo: array | None
     ) -> tuple[array, int]:
         guard = self._guards[chain]
+        if guard is None and memo is None:
+            return unguarded_path(text, start), _NO_END
         guard_match = None if guard is None else guard.match
         path = array("i")
         position = start
