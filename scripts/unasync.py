@@ -244,6 +244,7 @@ HAND_MAINTAINED = {
     TEST_SYNC_DIR / "test_behavior_tracker_concurrency.py",
     TEST_SYNC_DIR / "test_sync_bypass_and_threads.py",
     TEST_SYNC_DIR / "test_core" / "test_check_rate_limit_by_ip_concurrency.py",
+    TEST_SYNC_DIR / "test_detection" / "test_multipart_scan_state_threads.py",
 }
 
 _ASYNC_SAFE_READ_SRC = (

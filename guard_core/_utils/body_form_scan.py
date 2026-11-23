@@ -7,11 +7,13 @@ from email.message import Message
 from email.utils import collapse_rfc2231_value
 from typing import TYPE_CHECKING, Protocol
 
+from guard_core._utils.detection_config import _DEFAULT_MAX_SCAN_VALUES
 from guard_core._utils.detection_scan import (
     _binary_island_min_run_length,
     _body_field_category_skips,
     _body_field_scan_categories,
     _scan_component_name,
+    _scan_value_budget,
     _skip_counter,
 )
 from guard_core._utils.form_pairs import iter_form_pairs
@@ -372,7 +374,7 @@ async def _scan_multipart_part(
     return None
 
 
-async def _scan_multipart_body(
+async def _scan_multipart_body_in_budget(
     raw_body: str | bytes,
     content_type: str,
     excluded_body_fields: set[str],
@@ -434,3 +436,32 @@ async def _scan_multipart_body(
         _body_remainder_display(sensitive_params, sensitive_body_fields),
         patterns=patterns,
     )
+
+
+async def _scan_multipart_body(
+    raw_body: str | bytes,
+    content_type: str,
+    excluded_body_fields: set[str],
+    enabled_categories: set[str] | None,
+    client_ip: str,
+    correlation_id: str,
+    log_level: str | None,
+    sensitive_body_fields: frozenset[str] = frozenset(),
+    sensitive_params: frozenset[str] = frozenset(),
+    *,
+    patterns: "SusPatternsManager | None" = None,
+) -> tuple[bool, str, list[dict]]:
+    """A direct call is bounded by its own default scan budget."""
+    with _scan_value_budget(_DEFAULT_MAX_SCAN_VALUES, patterns=patterns):
+        return await _scan_multipart_body_in_budget(
+            raw_body,
+            content_type,
+            excluded_body_fields,
+            enabled_categories,
+            client_ip,
+            correlation_id,
+            log_level,
+            sensitive_body_fields,
+            sensitive_params,
+            patterns=patterns,
+        )

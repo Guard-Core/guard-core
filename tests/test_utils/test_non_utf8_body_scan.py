@@ -120,7 +120,7 @@ async def test_body_decode_boundary_uses_surrogateescape_not_replace(
         return False, "", []
 
     mocker.patch(
-        "guard_core._utils.penetration_detection._scan_request_body",
+        "guard_core._utils.penetration_detection._scan_request_body_in_budget",
         side_effect=_capture_raw_body,
     )
 

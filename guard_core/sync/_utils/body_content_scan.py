@@ -9,6 +9,7 @@ from guard_core.sync._utils.body_form_scan import (
     _multipart_text_parts,
     _scan_form_body,
     _scan_multipart_body,
+    _scan_multipart_body_in_budget,
     _scan_multipart_part,
 )
 from guard_core.sync._utils.body_json_scan import (
@@ -23,6 +24,7 @@ from guard_core.sync._utils.body_json_scan import (
     _scan_json_value,
 )
 from guard_core.sync._utils.detection_config import (
+    _DEFAULT_MAX_SCAN_VALUES,
     _excluded_header_effective_categories,
     _host_header_names_an_internal_host,
     _param_scan_categories,
@@ -37,6 +39,7 @@ from guard_core.sync._utils.detection_scan import (
     _log_detected_component,
     _resolve_preview,
     _scan_component_name,
+    _scan_value_budget,
     _skip_counter,
     _skipping_whole_value_path_rows,
 )
@@ -81,11 +84,13 @@ __all__ = [
     "_scan_json_entry_frame",
     "_scan_json_value",
     "_scan_multipart_body",
+    "_scan_multipart_body_in_budget",
     "_scan_multipart_part",
     "_scan_normal_header_component",
     "_scan_query_param_value",
     "_scan_query_params",
     "_scan_request_body",
+    "_scan_request_body_in_budget",
     "_scan_sensitive_header",
 ]
 
@@ -736,7 +741,7 @@ def _scan_blob_body(
     return False, "", []
 
 
-def _scan_request_body(
+def _scan_request_body_in_budget(
     raw_body: str | bytes,
     content_type: str,
     excluded_body_fields: set[str],
@@ -752,7 +757,7 @@ def _scan_request_body(
     lowered = content_type.lower()
     is_form = "application/x-www-form-urlencoded" in lowered
     if not is_form and "multipart/form-data" in lowered:
-        return _scan_multipart_body(
+        return _scan_multipart_body_in_budget(
             raw_body,
             content_type,
             excluded_body_fields,
@@ -803,3 +808,32 @@ def _scan_request_body(
         excluded_body_fields=frozenset(excluded_body_fields),
         patterns=patterns,
     )
+
+
+def _scan_request_body(
+    raw_body: str | bytes,
+    content_type: str,
+    excluded_body_fields: set[str],
+    enabled_categories: set[str] | None,
+    client_ip: str,
+    correlation_id: str,
+    log_level: str | None,
+    sensitive_body_fields: frozenset[str] = frozenset(),
+    sensitive_params: frozenset[str] = frozenset(),
+    *,
+    patterns: "SusPatternsManager | None" = None,
+) -> tuple[bool, str, list[dict]]:
+    """A direct call is bounded by its own default scan budget."""
+    with _scan_value_budget(_DEFAULT_MAX_SCAN_VALUES, patterns=patterns):
+        return _scan_request_body_in_budget(
+            raw_body,
+            content_type,
+            excluded_body_fields,
+            enabled_categories,
+            client_ip,
+            correlation_id,
+            log_level,
+            sensitive_body_fields,
+            sensitive_params,
+            patterns=patterns,
+        )

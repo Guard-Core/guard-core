@@ -7,7 +7,7 @@ from guard_core._utils.body_content_scan import (
     _scan_headers,
     _scan_query_param_value,
     _scan_query_params,
-    _scan_request_body,
+    _scan_request_body_in_budget,
 )
 from guard_core._utils.body_reader import (
     _read_capped_body_or_raise,
@@ -367,7 +367,7 @@ async def _scan_body_surface(
     scanned_body = _BODY_FOR_SCAN["multipart/form-data" in content_type.lower()](
         body_bytes
     )
-    detected, trigger, threats = await _scan_request_body(
+    detected, trigger, threats = await _scan_request_body_in_budget(
         scanned_body,
         content_type,
         excluded_body_fields,
