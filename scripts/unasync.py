@@ -53,12 +53,14 @@ SKIP_SRC = {
     "_lazy_patterns.py",
     "_detection_constants.py",
     "_builtin_import_table.py",
+    "_ssrf_floor_sources.py",
     "_parked_records.py",
     "_agent_init.py",
     "_cloud_store_assignment.py",
 }
 
 SKIP_TESTS = {
+    "test_import_floor_rows.py",
     "test_ssrf_cost_pins.py",
     "test_switch_lock_holds_no_log_call.py",
     "switch_lock_guard.py",
