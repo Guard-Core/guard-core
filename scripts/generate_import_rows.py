@@ -11,8 +11,10 @@ of source characters that keeps the import at or below v4.4.0.
 """
 
 import asyncio
+import importlib.util
 import json
 import logging
+import re
 import sys
 import warnings
 from collections import Counter
@@ -102,7 +104,30 @@ async def _rows_each_first_scan_needs(texts: list[str]) -> Counter[str]:
     return needed
 
 
+def _table_floor_sources() -> tuple[str, ...]:
+    # The floor module indexes the table at import, so read its sources file alone.
+    path = ROOT / "guard_core" / "_ssrf_floor_sources.py"
+    spec = importlib.util.spec_from_file_location("_ssrf_floor_sources", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    sources: tuple[str, ...] = module.TABLE_FLOOR_SOURCES
+    return sources
+
+
+def _seed_table_with_floor_sources() -> None:
+    # A stale table may lack a floor source; the floor indexes the table when it is
+    # imported, which the scan below does, so give it the rows it will be given.
+    from guard_core import _builtin_import_table as table
+
+    for source in _table_floor_sources():
+        table.IMPORT_COMPILED_TABLE.setdefault(
+            source, re.compile(source, table.BUILTIN_PATTERN_COMPILE_FLAGS)
+        )
+
+
 def chosen_rows(budget: int = IMPORT_ROW_BUDGET_CHARS) -> tuple[str, ...]:
+    _seed_table_with_floor_sources()
     from guard_core.handlers._suspatterns_pattern_table import _PATTERN_DEFINITIONS
 
     warnings.simplefilter("ignore")
@@ -113,9 +138,11 @@ def chosen_rows(budget: int = IMPORT_ROW_BUDGET_CHARS) -> tuple[str, ...]:
         source: index for index, (source, _c, _k) in enumerate(_PATTERN_DEFINITIONS)
     }
     ordered = sorted(needed, key=lambda source: (-needed[source], position[source]))
-    chosen: list[str] = []
-    spent = 0
+    chosen = list(_table_floor_sources())
+    spent = sum(len(source) for source in chosen)
     for source in ordered:
+        if source in chosen:
+            continue
         if spent + len(source) > budget:
             continue
         chosen.append(source)
