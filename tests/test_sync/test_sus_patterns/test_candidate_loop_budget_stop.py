@@ -21,7 +21,8 @@ from guard_core.sync.handlers.suspatterns_handler import (
 )
 
 _DOLLAR_ROW = re.compile(_GLUED_DOLLAR_SUBSTITUTION_CANDIDATE_RE)
-_CANDIDATES = 30
+# the candidate loop checks the slice, which charges the budget, once per 16 candidates
+_CANDIDATES = 100
 _REJECTED_CANDIDATES = "$(a) " * _CANDIDATES
 
 

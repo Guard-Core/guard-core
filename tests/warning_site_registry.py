@@ -689,6 +689,14 @@ SITES: dict[tuple[str, str], tuple[str, ...]] = {
         "handlers/_suspatterns_regex.py",
         "_SusPatternsRegexMixin._check_pattern_with_timeout",
     ): ("detection_signal", "detection_signal", "detection_signal"),
+    (
+        "handlers/_suspatterns_regex.py",
+        "_SusPatternsRegexMixin._check_regex_pattern_with_retry",
+    ): ("detection_signal",),
+    (
+        "handlers/_suspatterns_regex.py",
+        "_SusPatternsRegexMixin._matches_in_one_regex_call",
+    ): ("detection_signal", "detection_signal"),
     ("handlers/_suspatterns_regex.py", "_SusPatternsRegexMixin._check_regex_pattern"): (
         "detection_signal",
     ),

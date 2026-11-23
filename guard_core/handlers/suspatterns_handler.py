@@ -757,6 +757,9 @@ def _merge_raw_view_results(
     # The raw view rescans rows that already ran on the processed views, so a
     # row matching both views on the same text must be reported once.
     raw_threats, raw_matched, raw_timeouts = raw_results
+    if not raw_threats:
+        # a view without a threat adds nothing (its timeouts come with a threat)
+        return threats, matched_patterns, timeouts
     raw_threats, raw_matched = _drop_view_duplicate_threats(
         threats, raw_threats, raw_matched
     )
@@ -915,7 +918,6 @@ class SusPatternsManager(_SusPatternsViewsMixin):
         Raises ``BodyReadFailedError`` when a scan gets no regex worker within
         ``detection_compiler_timeout``: the content was not fully scanned.
         """
-        original_content = content
         execution_start = time.monotonic()
         state = self._resolve_state(None)
         _warn_if_legacy_detection(state.compiler)
@@ -936,22 +938,35 @@ class SusPatternsManager(_SusPatternsViewsMixin):
             raw_view_only=False if state.preprocessor else None,
         )
 
-        raw_view_results = await self._check_raw_view_patterns(
-            content, ip_address, context, correlation_id, enabled_categories, state
-        )
-        regex_threats, matched_patterns, timeouts = _merge_raw_view_results(
-            regex_threats, matched_patterns, timeouts, raw_view_results
-        )
+        if state.preprocessor:
+            raw_view_results = await self._check_raw_view_patterns(
+                content,
+                ip_address,
+                context,
+                correlation_id,
+                enabled_categories,
+                state,
+                state.preprocessor,
+            )
+            regex_threats, matched_patterns, timeouts = _merge_raw_view_results(
+                regex_threats, matched_patterns, timeouts, raw_view_results
+            )
 
         dropped_view = await self._comment_dropped_view(
             precomputed_decoded, processed_content, state
         )
-        dropped_view_results = await self._check_comment_dropped_view_patterns(
-            dropped_view, ip_address, context, correlation_id, enabled_categories, state
-        )
-        regex_threats, matched_patterns, timeouts = _merge_raw_view_results(
-            regex_threats, matched_patterns, timeouts, dropped_view_results
-        )
+        if dropped_view is not None:
+            dropped_view_results = await self._check_comment_dropped_view_patterns(
+                dropped_view,
+                ip_address,
+                context,
+                correlation_id,
+                enabled_categories,
+                state,
+            )
+            regex_threats, matched_patterns, timeouts = _merge_raw_view_results(
+                regex_threats, matched_patterns, timeouts, dropped_view_results
+            )
 
         decoded_view_threat = await self._check_decoded_view_path_traversal(
             processed_content, content, context, enabled_categories, state
@@ -997,12 +1012,12 @@ class SusPatternsManager(_SusPatternsViewsMixin):
         matched_patterns = matched_patterns + url_decoded_matched
         timeouts = timeouts + url_decoded_timeouts
 
-        if decode_budget_exhausted or url_decoded_budget_exhausted:
+        if decode_budget_exhausted | url_decoded_budget_exhausted:
             exhaustion_threat = _decode_budget_exhausted_threat()
             regex_threats = regex_threats + [exhaustion_threat]
             matched_patterns = matched_patterns + [_DECODE_BUDGET_EXHAUSTED_PATTERN]
 
-        floor_views: list[str] = []
+        floor_views = [processed_content]
         (
             short_base64_threats,
             short_base64_matched,
@@ -1023,22 +1038,25 @@ class SusPatternsManager(_SusPatternsViewsMixin):
         regex_threats, matched_patterns = await self._with_ssrf_floor(
             regex_threats,
             matched_patterns,
+            timeouts,
             floor_views,
-            (precomputed_decoded, processed_content),
+            precomputed_decoded,
+            processed_content,
+            ip_address,
+            correlation_id,
             context,
             enabled_categories,
             state,
         )
 
         semantic_threats = await self._semantic_threats_of_views(
-            context, processed_content, dropped_view, original_content, state
+            context, processed_content, dropped_view, content, state
         )
 
         threats = regex_threats + semantic_threats
         is_threat = (
             _regex_anomaly(regex_threats) >= state.threat_score_threshold
-            or len(semantic_threats) > 0
-        )
+        ) | bool(semantic_threats)
 
         threat_score = await self._calculate_threat_score(
             regex_threats, semantic_threats
@@ -1081,8 +1099,8 @@ class SusPatternsManager(_SusPatternsViewsMixin):
             "threat_score": threat_score,
             "threats": threats,
             "context": context,
-            "original_length": len(original_content),
-            "processed_length": len(processed_content),
+            "original_length": len(content),
+            "processed_length": len(floor_views[0]),
             "execution_time": total_execution_time,
             "detection_method": detection_method,
             "timeouts": timeouts,

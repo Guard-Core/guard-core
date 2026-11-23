@@ -16,6 +16,11 @@ from guard_core.sync.detection_engine.encoding_decoders import (
     percent_decode,
     repair_lost_overlong_bytes,
 )
+from guard_core.sync.handlers._suspatterns_applicable import (
+    BACKUP_TILDE_RAW_VIEW,
+    _category_disabled,
+    backup_tilde_raw_view_applies,
+)
 from guard_core.sync.handlers._suspatterns_regex import (
     _build_regex_threat,
     _resolve_pattern_weight,
@@ -95,6 +100,16 @@ def _traversal_shape_beyond_raw(
     return None
 
 
+def _backup_tilde_row_can_match(view: str, enabled_categories: set[str] | None) -> bool:
+    """The backup-tilde row matches a whole value, a path with no space inside: a view
+    without a ``~``, or with a space between its ends, cannot match it."""
+    return (
+        "~" in view
+        and " " not in view.strip()
+        and not _category_disabled("sensitive_file", enabled_categories)
+    )
+
+
 class _SusPatternsViewsMixin(_SusPatternsRegexMixin):
     def _check_raw_view_patterns(
         self,
@@ -104,11 +119,10 @@ class _SusPatternsViewsMixin(_SusPatternsRegexMixin):
         correlation_id: str | None,
         enabled_categories: set[str] | None,
         state: _DetectionState,
+        preprocessor: ContentPreprocessor,
     ) -> tuple[list[dict], list[str], list[str]]:
-        preprocessor = state.preprocessor
-        if not preprocessor:
-            return [], [], []
-
+        """The raw view's pass (the caller has the ``preprocessor``: legacy detection
+        has no raw view)."""
         raw_view_content = preprocessor.preprocess_signal_preserving_yielding(content)
         return self._check_regex_patterns(
             raw_view_content,
@@ -117,7 +131,15 @@ class _SusPatternsViewsMixin(_SusPatternsRegexMixin):
             context,
             enabled_categories,
             state=state,
-            raw_view_only=True,
+            # the cheap tests first: a value without a backslash and a `~` (nearly
+            # every value) costs two `in` tests, and both are necessary for applies
+            raw_view_only=(
+                BACKUP_TILDE_RAW_VIEW
+                if "\\" in raw_view_content
+                and "~" in raw_view_content
+                and backup_tilde_raw_view_applies(raw_view_content)
+                else True
+            ),
             nul_tail_rows=(
                 not _DELETED_CONTROL_CHARS.isdisjoint(raw_view_content)
                 or any(map(raw_view_content.__contains__, _NUL_TEXT_MARKERS))
@@ -270,15 +292,13 @@ class _SusPatternsViewsMixin(_SusPatternsRegexMixin):
 
     def _check_comment_dropped_view_patterns(
         self,
-        dropped_view: str | None,
+        dropped_view: str,
         ip_address: str,
         context: str,
         correlation_id: str | None,
         enabled_categories: set[str] | None,
         state: _DetectionState,
     ) -> tuple[list[dict], list[str], list[str]]:
-        if dropped_view is None:
-            return [], [], []
         if enabled_categories is not None and "sqli" not in enabled_categories:
             return [], [], []
 
@@ -290,6 +310,48 @@ class _SusPatternsViewsMixin(_SusPatternsRegexMixin):
             {"sqli"},
             state=state,
             raw_view_only=False,
+        )
+
+    def _check_backup_tilde_in_view(
+        self,
+        regex_threats: list[dict],
+        matched_patterns: list[str],
+        timeouts: list[str],
+        view: str,
+        ip_address: str,
+        correlation_id: str | None,
+        context: str,
+        enabled_categories: set[str] | None,
+        state: _DetectionState,
+    ) -> tuple[list[dict], list[str]]:
+        """``regex_threats`` and ``matched_patterns`` plus the backup-tilde row's on
+        the text 4.4.0 scanned, once its comment rewrite changed the text:
+        ``#100.64.0.1~`` is flagged as on 4.4.0, and no other row reads that view. A
+        match the request already holds is not added again; the row's timeouts join
+        ``timeouts`` in place."""
+        if not _backup_tilde_row_can_match(view, enabled_categories):
+            return regex_threats, matched_patterns
+        threats, matched, new_timeouts = self._check_regex_patterns(
+            view,
+            ip_address,
+            correlation_id,
+            context,
+            {"sensitive_file"},
+            state=state,
+            raw_view_only=BACKUP_TILDE_RAW_VIEW,
+        )
+        held = {
+            (threat.get("pattern"), threat.get("match")) for threat in regex_threats
+        }
+        fresh = [
+            (threat, pattern)
+            for threat, pattern in zip(threats, matched, strict=True)
+            if (threat.get("pattern"), threat.get("match")) not in held
+        ]
+        timeouts.extend(t for t in new_timeouts if t not in timeouts)
+        return (
+            regex_threats + [threat for threat, _ in fresh],
+            matched_patterns + [pattern for _, pattern in fresh],
         )
 
     def _check_short_base64_additive_view_patterns(
@@ -326,20 +388,39 @@ class _SusPatternsViewsMixin(_SusPatternsRegexMixin):
         self,
         regex_threats: list[dict],
         matched_patterns: list[str],
+        timeouts: list[str],
         floor_views: list[str],
-        built_text: tuple[str | None, str],
+        decoded: str | None,
+        processed: str,
+        ip_address: str,
+        correlation_id: str | None,
         context: str,
         enabled_categories: set[str] | None,
         state: _DetectionState,
     ) -> tuple[list[dict], list[str]]:
         """``regex_threats`` and ``matched_patterns`` plus the floor's, unless the
-        request is flagged already. 4.4.0 searched its SSRF rows on the text it
-        built (``built_text``: the decoded text and the processed one), never on the
-        unstripped view this engine adds."""
+        request is flagged already. The text 4.4.0 scanned, built once per request, is
+        ``floor_views[0]`` (the caller starts it as the processed text; it is also the
+        length ``processed_length`` reports). 4.4.0 searched its SSRF rows on that
+        text, never on the unstripped view this engine adds. When its comment rewrite
+        changed the text, the backup-tilde row also reads it (``#100.64.0.1~`` is
+        flagged as on 4.4.0) and ``timeouts`` takes its own."""
+        view = self._v440_scan_view(decoded, processed, state)
+        if view is not processed:
+            floor_views[0] = view
+            regex_threats, matched_patterns = self._check_backup_tilde_in_view(
+                regex_threats,
+                matched_patterns,
+                timeouts,
+                view,
+                ip_address,
+                correlation_id,
+                context,
+                enabled_categories,
+                state,
+            )
         if _regex_anomaly(regex_threats) >= state.threat_score_threshold:
             return regex_threats, matched_patterns
-        decoded, processed = built_text
-        floor_views.insert(0, self._v440_scan_view(decoded, processed, state))
         threats, matched = self._ssrf_floor_threats(
             floor_views, context, enabled_categories
         )

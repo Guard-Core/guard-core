@@ -52,6 +52,10 @@ _CMD_INJECTION_ASSIGNMENT_PREFIX_RE = re.compile(r"\n[^\S\r\n]*")
 def _cmd_injection_shell_dash_c_finditer(
     text: str, compiled: re.Pattern
 ) -> Iterator[re.Match]:
+    # Every match contains "-c" in either case (the row's `\s+-c\b`), so a text
+    # without it has none: the newline-prefix walk below is skipped (6.1262).
+    if "-" not in text or ("-c" not in text and "-C" not in text):
+        return
     last_end = 0
     for prefix_match in _CMD_INJECTION_ASSIGNMENT_PREFIX_RE.finditer(text):
         start = prefix_match.start()
@@ -304,6 +308,7 @@ _PATTERNS = LazyPatterns(
         ),
         "_PICKLE_GLOBAL_NON_MODULE_CHAR_RE": (r"[^A-Za-z0-9_.]", re.IGNORECASE),
         "_PICKLE_GLOBAL_IDENT_START_RE": (r"[A-Za-z_]", re.IGNORECASE),
+        "_PICKLE_GLOBAL_OPENER_RE": (r"c", re.IGNORECASE),
     }
 )
 __getattr__ = module_attribute_lookup(
@@ -359,6 +364,10 @@ def _pickle_global_run_start(
 def _pickle_global_generic_finditer(
     text: str, compiled: re.Pattern
 ) -> Iterator[re.Match]:
+    # Every match starts with a "c" (case-insensitive): a text without one has none, so
+    # the position lists below are not built for it (6.1262).
+    if _PATTERNS["_PICKLE_GLOBAL_OPENER_RE"].search(text) is None:
+        return
     newline_positions = [m.start() for m in _PICKLE_GLOBAL_NEWLINE_RE.finditer(text)]
     if len(newline_positions) < 2:
         return

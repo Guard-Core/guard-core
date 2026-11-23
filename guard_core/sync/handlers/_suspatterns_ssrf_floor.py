@@ -13,45 +13,19 @@ import re
 from collections.abc import Iterator
 
 from guard_core._builtin_import_table import IMPORT_COMPILED_TABLE
+from guard_core._ssrf_floor_sources import FLOOR_SOURCES
 from guard_core.sync.handlers._suspatterns_ldap_ipv4 import (
     _legacy_ipv4_match_is_blocked,
 )
 
 FLOOR_CATEGORY = "ssrf"
-# The import table compiles this row already (IGNORECASE); it has no ^ or $, so the
-# floor's MULTILINE changes nothing and the floor shares the table's object.
-_FILE_SCHEME_ROW = r"(?:file|dict|gopher|jar|tftp)://[^\s]+"
-
-_INTERNAL_HOST_ROW = (
-    r"(?:^|\s|/)(?:(?<=://)[^\s/@]*@)?(?:localhost\.?|127\.0\.0\.1|0\.0\.0\.0"
-    r"|\[::(?:\d*)\]|\[::ffff:127\.0\.0\.1\]|169\.254(?:\.\d{1,3}){2}"
-    r"|192\.168(?:\.\d{1,3}){2}|10(?:\.\d{1,3}){3}"
-    r"|172\.(?:1[6-9]|2[0-9]|3[01])(?:\.\d{1,3}){2}|metadata\.google\.internal"
-    r"|metadata\.goog|100\.100\.100\.200)(?::\d+)?(?:\s|$|/)"
-)
-_LEGACY_PART = r"(?:0[xX][0-9a-fA-F]+|0[0-7]+|[1-9]\d*|0)"
-_LEGACY_NUMERIC_HOST_ROW = (
-    r"://(?:[^/@\s]*@)?(" + _LEGACY_PART + r"(?:\." + _LEGACY_PART + r"){0,3})"
-    r"(?=[:/\s]|$)"
-)
-
-# (source, whether the match must also be a blocked legacy IPv4 literal)
-_FLOOR_SOURCES: tuple[tuple[str, bool], ...] = (
-    (_INTERNAL_HOST_ROW, False),
-    (_LEGACY_NUMERIC_HOST_ROW, True),
-    (_FILE_SCHEME_ROW, False),
-    (r"://[^/\s@]*@[^/\s@]*@", False),
-    (r"://(?:metadata|instance-data)(?::\d+)?(?:/|\s|$)", False),
-)
 _FLAGS = re.IGNORECASE | re.MULTILINE
 FLOOR_ROWS: tuple[tuple[re.Pattern[str], bool], ...] = tuple(
     (
-        IMPORT_COMPILED_TABLE[source]
-        if source == _FILE_SCHEME_ROW
-        else re.compile(source, _FLAGS),
+        IMPORT_COMPILED_TABLE[source] if shared else re.compile(source, _FLAGS),
         numeric,
     )
-    for source, numeric in _FLOOR_SOURCES
+    for source, numeric, shared in FLOOR_SOURCES
 )
 
 

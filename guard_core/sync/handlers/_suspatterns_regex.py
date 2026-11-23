@@ -1,6 +1,8 @@
 import concurrent.futures
+import contextlib
 import logging
 import re
+import threading
 import time
 from collections.abc import Callable, Iterator, Sequence
 from typing import TYPE_CHECKING
@@ -51,6 +53,7 @@ from guard_core.sync.detection_engine.compiler import (
     wall_backstop,
 )
 from guard_core.sync.handlers._suspatterns_applicable import (
+    RawViewOnly,
     _applicable_patterns,
     _tail_was_skipped,
 )
@@ -185,6 +188,153 @@ def _validator_context(context: str, normalized: str) -> str:
     return normalized
 
 
+# A judgment is about 40 opcodes, so the loops below check the slice once per this many
+# of them and stay well inside the 2 ms slice: a dense row does not read the clock
+# once per match.
+_JUDGMENTS_PER_SLICE_CHECK = 256
+_CANDIDATES_PER_SLICE_CHECK = 16
+_SLOW_LAST_SEARCH = "slow_last_search"
+_WALL_TIMEOUT = "wall_timeout"
+
+
+class _RowScan:
+    """A row's scan as its worker reports it. The worker appends matches in text
+    order and wakes the caller through one future per caller wait (`wake`), set at
+    most once per wait (`signalled`). The caller reads the list between waits."""
+
+    def __init__(self) -> None:
+        self.matches: list[re.Match] = []
+        self.search_started: float | None = None
+        self.slow = False
+        self.cancelled = False
+        self.signalled = False
+        self.wake: concurrent.futures.Future[None] = concurrent.futures.Future()
+        self.lock = threading.Lock()
+
+    def notify_caller(self) -> None:
+        """Wakes the caller's current wait: after each append, at the worker's start
+        and when the row ends. A wait already woken takes no second wake."""
+        with self.lock:
+            if self.signalled:
+                return
+            self.signalled = True
+            with contextlib.suppress(concurrent.futures.InvalidStateError):
+                self.wake.set_result(None)
+
+    def arm_wake(self) -> concurrent.futures.Future[None]:
+        with self.lock:
+            self.wake = concurrent.futures.Future()
+            self.signalled = False
+            return self.wake
+
+    def end(self) -> None:
+        """The caller has returned: the worker stops at its next search boundary and
+        a wake to a caller that left is dropped, not raised."""
+        with self.lock:
+            self.cancelled = True
+            self.wake.cancel()
+
+
+def _scan_row_in_worker(
+    pattern: re.Pattern, content: str, scan: _RowScan, timeout: float
+) -> None:
+    """Runs the per-candidate loop's next-start rule (441ad1fb :413-415, v4.4.0
+    _suspatterns_regex.py:523-524) one search at a time. Stops at a slow search (a
+    timeout, as v4.4.0's per-candidate wait), when the caller cancels, and once the
+    search start passes the end of the text (an empty match there would repeat)."""
+    scan.notify_caller()
+    search_from = 0
+    while not scan.cancelled and search_from <= len(content):
+        scan.search_started = time.monotonic()
+        mark = time.thread_time()
+        match = pattern.search(content, search_from)
+        scan.search_started = None
+        if match is None:
+            scan.slow = time.thread_time() - mark >= 0.9 * timeout
+            return
+        scan.matches.append(match)
+        scan.notify_caller()
+        start, end = match.span()
+        search_from = end + 1 if end == start else end
+
+
+def _row_wait_seconds(
+    started: list[float],
+    scan: _RowScan,
+    timeout: float,
+    backstop: float,
+    queued_since: float,
+) -> float:
+    """The budget left to the row's current wait: the queue wait of the row before a
+    worker starts, then the running search's wall backstop (441ad1fb's
+    wall_backstop, compiler.py:141). A search that completes with a match is judged
+    as a threat whatever its CPU, and one that completes without a match is a timeout
+    only when its own CPU reached 0.9 x timeout, so the caller waits for it to end.
+    A search that has not yet stamped its start gets the full budget; the caller
+    re-checks once it wakes."""
+    now = time.monotonic()
+    if not started:
+        return max(timeout - (now - queued_since), 0.0)
+    if scan.search_started is None:
+        return backstop
+    return max(backstop - (now - scan.search_started), 0.0)
+
+
+def _row_budget_spent(
+    future: concurrent.futures.Future, started: list[float], wait: float
+) -> bool:
+    """True once the running search has used its wall backstop (``wait`` is the
+    budget left to the row's wait), or the row never started within its queue wait
+    (RegexQueueWaitExpired). The worker is then told to stop."""
+    if wait > 0.0:
+        return False
+    if started:
+        return True
+    if future.cancel():
+        raise RegexQueueWaitExpired()
+    return False
+
+
+def _judge_row_while_it_runs(
+    future: concurrent.futures.Future,
+    started: list[float],
+    scan: _RowScan,
+    timeout: float,
+    backstop: float,
+    judge: Callable[[re.Match], "dict[str, JsonValue] | None"],
+) -> tuple["dict[str, JsonValue] | None", str | None]:
+    """The first accepted match in text order, judged as the worker appends it. The
+    caller waits for the worker's next wake or for the running search's budget, never
+    on a timer: a row that finishes in time is judged once, and a later slow search
+    cannot cost an accepted candidate (its earlier matches are judged first)."""
+    queued_since = time.monotonic()
+    judged = 0
+    slice_start, request_scoped = _pass_slice_start()
+    time_cap = _scan_time_cap.get()
+    while True:
+        wake = scan.arm_wake()
+        done = future.done()
+        while judged < len(scan.matches):
+            threat = judge(scan.matches[judged])
+            if threat:
+                scan.cancelled = True
+                return threat, None
+            judged += 1
+            if not judged % _JUDGMENTS_PER_SLICE_CHECK:
+                slice_start = _yield_once_slice_elapsed(slice_start, request_scoped)
+            if time_cap is not None and _scan_time_budget_exhausted():
+                raise ScanBudgetSpent
+        if done:
+            break
+        wait = _row_wait_seconds(started, scan, timeout, backstop, queued_since)
+        if _row_budget_spent(future, started, wait):
+            scan.cancelled = True
+            return None, _SLOW_LAST_SEARCH
+        concurrent.futures.wait([wake], timeout=wait)
+    future.result()
+    return None, (_SLOW_LAST_SEARCH if scan.slow else None)
+
+
 def _threat_after_timeout(
     threat: dict[str, "JsonValue"] | None,
     timeout_occurred: bool,
@@ -223,12 +373,16 @@ def _first_accepted_regex_threat(
 ) -> dict[str, "JsonValue"] | None:
     slice_start, request_scoped = _pass_slice_start()
     time_cap = _scan_time_cap.get()
+    until_slice_check = _CANDIDATES_PER_SLICE_CHECK
     for match in matches:
         if threat := _build_regex_threat(
             pattern, match, category, pattern_start, context, binary_prefix
         ):
             return threat
-        slice_start = _yield_once_slice_elapsed(slice_start, request_scoped)
+        until_slice_check -= 1
+        if not until_slice_check:
+            until_slice_check = _CANDIDATES_PER_SLICE_CHECK
+            slice_start = _yield_once_slice_elapsed(slice_start, request_scoped)
         if time_cap is not None and _scan_time_budget_exhausted():
             raise ScanBudgetSpent
     return None
@@ -395,28 +549,73 @@ class _SusPatternsRegexMixin(_SusPatternsRegistryMixin, _SusPatternsEnhancedMixi
         context: str = "unknown",
         binary_prefix: BinaryPrefix | None = None,
     ) -> tuple[dict | None, bool]:
-        search_from = 0
-        timeout_occurred = False
-
-        while True:
-            match, occurred = self._check_pattern_with_timeout(
-                pattern, content, ip_address, pattern_start, search_from
-            )
-            timeout_occurred = timeout_occurred or occurred
-            if match is None or occurred:
-                break
-
-            threat = _build_regex_threat(
+        def judge(match: re.Match) -> dict | None:
+            return _build_regex_threat(
                 pattern, match, category, pattern_start, context, binary_prefix
             )
-            if threat:
-                return threat, timeout_occurred
 
-            search_from = (
-                match.end() + 1 if match.end() == match.start() else match.end()
+        threat, outcome = self._matches_in_one_regex_call(
+            pattern, content, ip_address, judge
+        )
+        if outcome == _WALL_TIMEOUT:
+            return None, True
+        if threat is None and outcome == _SLOW_LAST_SEARCH:
+            logger.warning(
+                "Pattern timeout: "
+                f"{_redact_pattern_source(pattern.pattern, self)[:50]}..."
             )
+            return None, True
+        return threat, False
 
-        return None, timeout_occurred
+    def _matches_in_one_regex_call(
+        self,
+        pattern: re.Pattern,
+        content: str,
+        ip_address: str,
+        judge: Callable[[re.Match], dict | None],
+    ) -> tuple[dict | None, str | None]:
+        timeout = getattr(
+            self._scan_config(), "detection_compiler_timeout", _DEFAULT_COMPILER_TIMEOUT
+        )
+        scan = _RowScan()
+        worker_cpu: list[float] = []
+        future, started = submit_to_regex_executor(
+            _timed_in_worker(
+                lambda: _scan_row_in_worker(pattern, content, scan, timeout), worker_cpu
+            ),
+            shared_regex_executor(),
+        )
+        future.add_done_callback(lambda _done: scan.notify_caller())
+        try:
+            threat, outcome = _suspended(
+                _judge_row_while_it_runs(
+                    future, started, scan, timeout, wall_backstop(timeout), judge
+                )
+            )
+            report_scan_success()
+            _record_scan_time(sum(worker_cpu))
+            return threat, outcome
+        except RegexQueueWaitExpired as exc:
+            report_scan_timeout()
+            raise no_regex_worker_time(timeout) from exc
+        except concurrent.futures.TimeoutError:
+            _record_scan_time(timeout)
+            logger.warning(
+                f"Regex timeout exceeded for pattern: "
+                f"{_redact_pattern_source(pattern.pattern, self)[:50]}... "
+                f"Potential ReDoS attack blocked. IP: {ip_address}"
+            )
+            future.cancel()
+            report_scan_timeout()
+            return None, _WALL_TIMEOUT
+        except Exception as e:
+            logger.error(
+                f"Error in regex search for pattern "
+                f"{_redact_pattern_source(pattern.pattern, self)[:50]}...: {e}"
+            )
+            raise PatternScanError from e
+        finally:
+            scan.end()
 
     def _check_pattern_with_timeout(
         self,
@@ -502,7 +701,7 @@ class _SusPatternsRegexMixin(_SusPatternsRegistryMixin, _SusPatternsEnhancedMixi
         enabled_categories: set[str] | None = None,
         *,
         state: _DetectionState | None = None,
-        raw_view_only: bool | None = None,
+        raw_view_only: RawViewOnly = None,
         url_decoded_view_only: bool | None = None,
         nul_tail_rows: bool = False,
     ) -> tuple[list[dict], list[str], list[str]]:

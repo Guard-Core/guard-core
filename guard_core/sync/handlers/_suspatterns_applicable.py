@@ -1,7 +1,11 @@
+import re
 from collections.abc import Sequence
+from typing import Literal
+from urllib.parse import unquote
 
 from guard_core.sync.handlers._suspatterns_lazy_rows import PatternRow, PatternSource
 from guard_core.sync.handlers._suspatterns_pattern_table import (
+    _EDITOR_BACKUP_TILDE_ROW,
     DETECTION_NUL_TAIL_RAW_VIEW_PATTERN_SOURCES,
     DETECTION_RECON_RAW_VIEW_PATTERN_SOURCES,
 )
@@ -9,6 +13,28 @@ from guard_core.sync.handlers._suspatterns_shell_sources import (
     DETECTION_RAW_VIEW_PATTERN_SOURCES,
     DETECTION_URL_DECODED_VIEW_PATTERN_SOURCES,
 )
+
+_RAW_COMMENT_MARKER_RE = re.compile(r"--|#")
+
+# `raw_view_only` for the raw pass that also runs the backup-tilde row (a cache key of
+# its own, so the pass costs no extra argument)
+BACKUP_TILDE_RAW_VIEW: Literal["backup_tilde"] = "backup_tilde"
+RawViewOnly = bool | Literal["backup_tilde"] | None
+
+
+def backup_tilde_raw_view_applies(content: str) -> bool:
+    """Whether the raw view runs the backup-tilde row. v4.4.0 read a backslash backup
+    value in its processed view, which its comment strip (_strip_sql_comments, `--` and
+    `#` become spaces, after decoding) and trim leave whole only when no space is left
+    inside the value."""
+    if "\\" not in content or "~" not in content:
+        return False
+    stripped = _RAW_COMMENT_MARKER_RE.sub(" ", unquote(content)).strip()
+    return " " not in stripped
+
+
+def backup_tilde_raw_view_for(raw_view_only: bool | None, content: str) -> bool:
+    return raw_view_only is True and backup_tilde_raw_view_applies(content)
 
 
 def _excluded_from_raw_only(
@@ -19,7 +45,7 @@ def _excluded_from_raw_only(
 
 def _pattern_excluded_from_view(
     pattern: PatternSource,
-    raw_view_only: bool | None,
+    raw_view_only: RawViewOnly,
     url_decoded_view_only: bool | None = None,
     nul_tail_rows: bool = False,
 ) -> bool:
@@ -30,9 +56,13 @@ def _pattern_excluded_from_view(
     is_recon_raw_view_pattern = (
         pattern.pattern in DETECTION_RECON_RAW_VIEW_PATTERN_SOURCES
     )
-    if raw_view_only is True:
+    if raw_view_only:
         return _excluded_from_raw_only(
-            is_raw_view_pattern,
+            is_raw_view_pattern
+            or (
+                raw_view_only == BACKUP_TILDE_RAW_VIEW
+                and pattern.pattern == _EDITOR_BACKUP_TILDE_ROW
+            ),
             is_url_decoded_view_pattern,
             is_recon_raw_view_pattern,
             nul_tail_rows
@@ -58,7 +88,7 @@ def _pattern_should_be_skipped(
     contexts: frozenset[str],
     category: str,
     *,
-    raw_view_only: bool | None,
+    raw_view_only: RawViewOnly,
     skip_filter: bool,
     normalized_context: str,
     enabled_categories: set[str] | None,
@@ -86,7 +116,7 @@ _applicable_pattern_cache: dict[
 
 
 def _applicable_cache_key(
-    raw_view_only: bool | None,
+    raw_view_only: RawViewOnly,
     url_decoded_view_only: bool | None,
     skip_filter: bool,
     normalized_context: str,
@@ -115,7 +145,7 @@ def _tail_was_skipped(
 def _applicable_patterns(
     all_patterns: Sequence[PatternRow],
     *,
-    raw_view_only: bool | None,
+    raw_view_only: RawViewOnly,
     url_decoded_view_only: bool | None,
     skip_filter: bool,
     normalized_context: str,

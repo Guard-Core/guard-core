@@ -21,7 +21,8 @@ from guard_core.models import SecurityConfig
 from guard_core.protocols.agent_protocol import JsonValue
 
 _DOLLAR_ROW = re.compile(_GLUED_DOLLAR_SUBSTITUTION_CANDIDATE_RE)
-_CANDIDATES = 30
+# the candidate loop checks the slice, which charges the budget, once per 16 candidates
+_CANDIDATES = 100
 _REJECTED_CANDIDATES = "$(a) " * _CANDIDATES
 
 
