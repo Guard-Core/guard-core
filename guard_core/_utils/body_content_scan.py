@@ -1,6 +1,9 @@
+import re
 from collections import Counter
 from collections.abc import Collection, Iterator, Mapping
-from typing import TYPE_CHECKING
+from contextlib import contextmanager
+from operator import itemgetter
+from typing import TYPE_CHECKING, cast
 from urllib.parse import parse_qsl
 
 from guard_core._utils.body_form_scan import (
@@ -8,6 +11,7 @@ from guard_core._utils.body_form_scan import (
     _multipart_text_parts,
     _scan_form_body,
     _scan_multipart_body,
+    _scan_multipart_body_in_budget,
     _scan_multipart_part,
 )
 from guard_core._utils.body_json_scan import (
@@ -22,6 +26,7 @@ from guard_core._utils.body_json_scan import (
     _scan_json_value,
 )
 from guard_core._utils.detection_config import (
+    _DEFAULT_MAX_SCAN_VALUES,
     _excluded_header_effective_categories,
     _host_header_names_an_internal_host,
     _param_scan_categories,
@@ -35,7 +40,11 @@ from guard_core._utils.detection_scan import (
     _check_request_component,
     _log_detected_component,
     _resolve_preview,
+    _scan_budget_exhausted,
     _scan_component_name,
+    _scan_request_scope,
+    _scan_value_budget,
+    _semantic_excluded_headers,
     _skip_counter,
     _skipping_whole_value_path_rows,
 )
@@ -80,11 +89,13 @@ __all__ = [
     "_scan_json_entry_frame",
     "_scan_json_value",
     "_scan_multipart_body",
+    "_scan_multipart_body_in_budget",
     "_scan_multipart_part",
     "_scan_normal_header_component",
     "_scan_query_param_value",
     "_scan_query_params",
     "_scan_request_body",
+    "_scan_request_body_in_budget",
     "_scan_sensitive_header",
 ]
 
@@ -365,18 +376,22 @@ async def _scan_normal_header_component(
     *,
     patterns: "SusPatternsManager | None" = None,
 ) -> tuple[bool, str, list[dict]] | None:
-    detected, trigger, threats = await _scan_component_name(
-        key,
-        f"header:{key}",
-        f"header name '{key}'",
-        enabled_categories,
-        client_ip,
-        correlation_id,
-        log_level,
-        patterns=patterns,
-    )
-    if detected:
-        return True, f"Header name '{key}': {trigger}", threats
+    if value.__class__ is _CookieTail:
+        # the name was scanned with the first pair; the cap still counts it as before
+        _scan_budget_exhausted(client_ip, key)
+    else:
+        detected, trigger, threats = await _scan_component_name(
+            key,
+            f"header:{key}",
+            f"header name '{key}'",
+            enabled_categories,
+            client_ip,
+            correlation_id,
+            log_level,
+            patterns=patterns,
+        )
+        if detected:
+            return True, f"Header name '{key}': {trigger}", threats
     json_redact_all = None
     if content_preview is None:
         content_preview = _lazy_display(
@@ -446,14 +461,91 @@ async def _scan_sensitive_header(
     return hit
 
 
-def _header_items_to_scan(headers: GuardRequestHeaders) -> Iterator[tuple[str, str]]:
+class _CookieTail(str):
+    """A Cookie value after the first one of its request: the header name was already
+    scanned with the first, so this one skips the name scan."""
+
+    __slots__ = ()
+
+
+# The default record of the later Cookie pairs is an empty tuple: `+=` extends the
+# caller's list in place and only rebinds the tuple, so a call that passes no list
+# keeps nothing and no per-request None test is paid.
+_NO_RECORD = cast("list[str]", ())
+
+
+def _header_items_to_scan(
+    headers: GuardRequestHeaders, later_cookie_pairs: list[str] = _NO_RECORD
+) -> Iterator[tuple[str, str]]:
+    first_cookie_pair_seen = False
     for key, value in headers.items():
         if key.strip().lower() != "cookie":
             yield key, value
             continue
         for pair in value.split(";"):
-            if stripped := pair.strip(" "):
+            if not (stripped := pair.strip(" ")):
+                continue
+            if first_cookie_pair_seen:
+                yield key, _CookieTail(stripped)
+                later_cookie_pairs += (stripped,)
+            else:
                 yield key, stripped
+                first_cookie_pair_seen = True
+
+
+# a trailing index of at most 9 digits: int() of a longer run could hit the digit limit
+_TRAILING_INDEX = re.compile(r"(.*?)(\d{1,9})").fullmatch
+
+
+def _chunk_family_joins(pairs: list[str], values: list[str]) -> list[str]:
+    # a chunk family: 2+ cookies, one stem, a trailing index (part1/part2, C1/C2, id.0);
+    # joined in index order when that differs from header order or another cookie sits
+    # between members (the header join is then not the family's text); one grouping pass
+    families: dict[str, list[tuple[int, int, str]]] = {}
+    for position, (pair, value) in enumerate(zip(pairs, values, strict=True)):
+        if indexed := _TRAILING_INDEX(pair.partition("=")[0].strip()):
+            families.setdefault(indexed[1], []).append(
+                (int(indexed[2]), position, value)
+            )
+    joins = []
+    for members in families.values():
+        if len(members) < 2:
+            continue
+        in_index_order = "".join(
+            value for _, _, value in sorted(members, key=itemgetter(0))
+        )
+        in_header_order = "".join(value for _, _, value in members)
+        first, last = members[0][1], members[-1][1]
+        if in_index_order != in_header_order or last - first >= len(members):
+            joins.append(in_index_order)
+    return joins
+
+
+def _cookie_values_rejoined(items: list[tuple[str, str]]) -> list[str]:
+    # An app that rejoins chunked cookies sees the values with no names and no
+    # separator. A pair with no "=" is a value (Django's parser reads it so). Each
+    # join is its own value to scan: the header order, then each out-of-order family.
+    pairs = [value for key, value in items if key.strip().lower() == "cookie"]
+    values = []
+    for pair in pairs:
+        name, sep, value = pair.partition("=")
+        values.append(value if sep else name)
+    return ["".join(values), *_chunk_family_joins(pairs, values)]
+
+
+@contextmanager
+def _signature_rows_only_for_cookie() -> Iterator[None]:
+    # The semantic scorer over-fired on ordinary multi-cookie headers, so the
+    # rejoined values meet the signature rows alone, in the walk and in the
+    # remainder block (which names its excluded context from the second variable).
+    excluded, event_request = _scan_request_scope.get()
+    scope_token = _scan_request_scope.set((excluded | {"cookie"}, event_request))
+    names_token = _semantic_excluded_headers.set(excluded | {"cookie"})
+    try:
+        yield
+    finally:
+        _semantic_excluded_headers.reset(names_token)
+        _scan_request_scope.reset(scope_token)
 
 
 async def _scan_header_item(
@@ -469,6 +561,7 @@ async def _scan_header_item(
     sensitive_body_fields: frozenset[str],
     excluded_body_fields: frozenset[str],
     sensitive_params: frozenset[str],
+    lowered_key: str,
     *,
     patterns: "SusPatternsManager | None" = None,
 ) -> tuple[bool, str, list[dict]] | None:
@@ -485,7 +578,7 @@ async def _scan_header_item(
             excluded_body_fields,
             patterns=patterns,
         )
-    if key.strip().lower() in excluded_headers:
+    if lowered_key in excluded_headers:
         return await _scan_excluded_header_component(
             key,
             value,
@@ -515,6 +608,64 @@ async def _scan_header_item(
     )
 
 
+async def _scan_cookie_joins(
+    items: list[tuple[str, str]],
+    remainder: _SurfaceRemainder,
+    internal_host: bool,
+    excluded_headers: set[str],
+    enabled_categories: set[str] | None,
+    client_ip: str,
+    correlation_id: str,
+    log_level: str | None,
+    sensitive_headers: frozenset[str],
+    sensitive_body_fields: frozenset[str],
+    excluded_body_fields: frozenset[str],
+    sensitive_params: frozenset[str],
+    *,
+    patterns: "SusPatternsManager | None" = None,
+) -> tuple[bool, str, list[dict]] | None:
+    # Scanned before the pairs, so padding cannot spend the budget first. A join the
+    # budget skips goes into the remainder block like any header value.
+    skips = _skip_counter()
+    # the first Cookie field's own spelling of the name, as the pair scan logs it
+    key = next(name for name, _ in items if name.strip().lower() == "cookie")
+    for rejoined in _cookie_values_rejoined(items):
+        skipped = skips.count
+        with _signature_rows_only_for_cookie():
+            hit = await _scan_header_item(
+                key,
+                _CookieTail(rejoined),
+                internal_host,
+                excluded_headers,
+                enabled_categories,
+                client_ip,
+                correlation_id,
+                log_level,
+                sensitive_headers,
+                sensitive_body_fields,
+                excluded_body_fields,
+                sensitive_params,
+                "cookie",
+                patterns=patterns,
+            )
+        if hit is not None:
+            return hit
+        if skips.count != skipped:
+            remainder.add(
+                f"{key}: {rejoined}\r\n",
+                name_is_sensitive(key, sensitive_headers),
+                (key, rejoined),
+            )
+    return None
+
+
+def _names_an_internal_host(items: list[tuple[str, str]]) -> bool:
+    for key, value in items:
+        if key.strip().lower() == "host" and _host_header_names_an_internal_host(value):
+            return True
+    return False
+
+
 async def _scan_headers(
     request: GuardRequest,
     excluded_headers: set[str],
@@ -530,20 +681,15 @@ async def _scan_headers(
     *,
     patterns: "SusPatternsManager | None" = None,
 ) -> tuple[bool, str, list[dict]]:
-    items = list(_header_items_to_scan(request.headers))
-    internal_host = any(
-        key.strip().lower() == "host" and _host_header_names_an_internal_host(value)
-        for key, value in items
-    )
-    remainder = _SurfaceRemainder()
-    skips = _skip_counter()
-    for key, value in items:
-        if key.strip().lower() in operator_excluded_headers:
-            continue
-        skipped_before = skips.count
-        hit = await _scan_header_item(
-            key,
-            value,
+    later_cookie_pairs: list[str] = []
+    items = list(_header_items_to_scan(request.headers, later_cookie_pairs))
+    internal_host = _names_an_internal_host(items)
+    remainder: _SurfaceRemainder | None = None
+    if later_cookie_pairs and "cookie" not in operator_excluded_headers:
+        remainder = _SurfaceRemainder()
+        hit = await _scan_cookie_joins(
+            items,
+            remainder,
             internal_host,
             excluded_headers,
             enabled_categories,
@@ -558,7 +704,34 @@ async def _scan_headers(
         )
         if hit is not None:
             return hit
-        if skips.count != skipped_before:
+    skips = _skip_counter()
+    skipped = skips.count
+    for key, value in items:
+        lowered_key = key.strip().lower()
+        if lowered_key in operator_excluded_headers:
+            continue
+        hit = await _scan_header_item(
+            key,
+            value,
+            internal_host,
+            excluded_headers,
+            enabled_categories,
+            client_ip,
+            correlation_id,
+            log_level,
+            sensitive_headers,
+            sensitive_body_fields,
+            excluded_body_fields,
+            sensitive_params,
+            lowered_key,
+            patterns=patterns,
+        )
+        if hit is not None:
+            return hit
+        if skips.count != skipped:
+            skipped = skips.count
+            if remainder is None:
+                remainder = _SurfaceRemainder()
             remainder.add(
                 f"{key}: {value}\r\n",
                 name_is_sensitive(key, sensitive_headers),
@@ -566,19 +739,20 @@ async def _scan_headers(
             )
     if not remainder:
         return False, "", []
-    return await _scan_surface_remainder(
-        remainder,
-        "",
-        "header",
-        "Remaining headers",
-        client_ip,
-        correlation_id,
-        log_level,
-        lambda piece: redact_blob_preview_for_display(
-            piece, sensitive_params, sensitive_body_fields, sensitive_headers
-        ),
-        patterns=patterns,
-    )
+    with _signature_rows_only_for_cookie():
+        return await _scan_surface_remainder(
+            remainder,
+            "",
+            "header",
+            "Remaining headers",
+            client_ip,
+            correlation_id,
+            log_level,
+            lambda piece: redact_blob_preview_for_display(
+                piece, sensitive_params, sensitive_body_fields, sensitive_headers
+            ),
+            patterns=patterns,
+        )
 
 
 def _field_log_value(
@@ -735,7 +909,7 @@ async def _scan_blob_body(
     return False, "", []
 
 
-async def _scan_request_body(
+async def _scan_request_body_in_budget(
     raw_body: str | bytes,
     content_type: str,
     excluded_body_fields: set[str],
@@ -751,7 +925,7 @@ async def _scan_request_body(
     lowered = content_type.lower()
     is_form = "application/x-www-form-urlencoded" in lowered
     if not is_form and "multipart/form-data" in lowered:
-        return await _scan_multipart_body(
+        return await _scan_multipart_body_in_budget(
             raw_body,
             content_type,
             excluded_body_fields,
@@ -802,3 +976,32 @@ async def _scan_request_body(
         excluded_body_fields=frozenset(excluded_body_fields),
         patterns=patterns,
     )
+
+
+async def _scan_request_body(
+    raw_body: str | bytes,
+    content_type: str,
+    excluded_body_fields: set[str],
+    enabled_categories: set[str] | None,
+    client_ip: str,
+    correlation_id: str,
+    log_level: str | None,
+    sensitive_body_fields: frozenset[str] = frozenset(),
+    sensitive_params: frozenset[str] = frozenset(),
+    *,
+    patterns: "SusPatternsManager | None" = None,
+) -> tuple[bool, str, list[dict]]:
+    """A direct call is bounded by its own default scan budget."""
+    with _scan_value_budget(_DEFAULT_MAX_SCAN_VALUES, patterns=patterns):
+        return await _scan_request_body_in_budget(
+            raw_body,
+            content_type,
+            excluded_body_fields,
+            enabled_categories,
+            client_ip,
+            correlation_id,
+            log_level,
+            sensitive_body_fields,
+            sensitive_params,
+            patterns=patterns,
+        )
