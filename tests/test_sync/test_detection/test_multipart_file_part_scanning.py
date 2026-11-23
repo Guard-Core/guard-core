@@ -1,8 +1,8 @@
 import base64
+import email.feedparser
 import email.message
 import email.parser
 import os
-from typing import TextIO
 from unittest.mock import patch
 
 import pytest
@@ -349,19 +349,17 @@ def test_multipart_text_parts_no_name_file_part_has_no_exclusion_key() -> None:
 
 
 def test_multipart_text_parts_skips_non_string_payload() -> None:
-    original_parse = email.parser.Parser.parse
+    original_close = email.feedparser.FeedParser.close
 
-    def fake_parse(
-        self: email.parser.Parser, fp: TextIO, headersonly: bool = False
-    ) -> email.message.Message:
-        message = original_parse(self, fp, headersonly)
+    def fake_close(self: email.feedparser.FeedParser) -> email.message.Message:
+        message = original_close(self)
         for part in message.walk():
             if not part.is_multipart():
                 object.__setattr__(part, "_payload", None)
         return message
 
     file_body = _file_part_body("shell.php.jpg", "payload-bytes").decode()
-    with patch.object(email.parser.Parser, "parse", fake_parse):
+    with patch.object(email.feedparser.FeedParser, "close", fake_close):
         file_parts = _multipart_text_parts(file_body, _CONTENT_TYPE)
     assert file_parts == [
         ("file", "file", 'filename="shell.php.jpg"'),
@@ -374,7 +372,7 @@ def test_multipart_text_parts_skips_non_string_payload() -> None:
     ]
 
     text_body = _text_field_body("field", "value").decode()
-    with patch.object(email.parser.Parser, "parse", fake_parse):
+    with patch.object(email.feedparser.FeedParser, "close", fake_close):
         text_parts = _multipart_text_parts(text_body, _CONTENT_TYPE)
     assert text_parts == [
         ("field", "field", 'Content-Disposition: form-data; name="field"'),
