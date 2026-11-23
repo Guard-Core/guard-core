@@ -519,12 +519,17 @@ NON_REQUEST_PRODUCERS: dict[str, str] = {
         "provider name from the fixed provider table and the downloader's or the "
         "store's own exception text; no request is in scope"
     ),
+    "handlers/_cloud_followers.py:tell_the_followers_of_the_move": (
+        "line 52: a check that follows its app to another cloud manager raised, "
+        "logged after the first failure of the same move: the repr of the "
+        "follower's own exception; no request is in scope"
+    ),
     "handlers/_cloud_switched_read.py:SwitchedReads._note_switched_read_failure": (
-        "line 105: the read of a switched store failed, once per outage: the "
+        "line 300: the read of a switched store failed, once per outage: the "
         "store's own exception text; no request is in scope"
     ),
     "handlers/_cloud_switched_read.py:SwitchedReads._note_switched_read_recovered": (
-        "line 114: one fixed INFO with the number of failed attempts; no value "
+        "line 303: one fixed INFO with the number of failed attempts; no value "
         "from a request is interpolated"
     ),
     "_agent_init.py:initialize_agent_handler": (
@@ -664,7 +669,8 @@ NON_REQUEST_PRODUCERS: dict[str, str] = {
         "only ever pass the static string 'escalate_identity_violation "
         "failed for %s' plus client_ip - never request content"
     ),
-    "core/checks/implementations/cloud_provider.py:CloudProviderCheck.check": (
+    "core/checks/implementations/cloud_provider.py:"
+    "CloudProviderCheck._block_the_cloud_client": (
         "reason is f'Blocked cloud provider IP: {client_ip}' plus the "
         "provider name and network CIDR from the cloud range tables, and "
         "send_cloud_detection_events forwards only client_ip/provider/"
@@ -1264,7 +1270,7 @@ NON_REQUEST_PRODUCERS: dict[str, str] = {
         "client_ip is outside the secret matrix"
     ),
     "handlers/cloud_handler.py:CloudManager.is_cloud_ip": (
-        "line 345: logs an invalid-IP ValueError for the ip argument - "
+        "logs an invalid-IP ValueError for the ip argument - "
         "client_ip is outside the secret matrix"
     ),
     "handlers/cloud_handler.py:CloudManager.schedule_refresh._run_refresh": (
@@ -1484,13 +1490,13 @@ NON_REQUEST_PRODUCERS: dict[str, str] = {
         "caller-supplied label and error is the Redis client's own "
         "exception, never request content"
     ),
-    "handlers/_behavior_throttle.py:_log_throttle_recovery": (
+    "handlers/_behavior_throttle.py:_log_the_throttle_recovery": (
         "line 50: static recovery line after a Redis outage, no interpolation"
     ),
-    "handlers/ratelimit_handler.py:_redis_rate_limiting_answered": (
+    "handlers/ratelimit_handler.py:_log_the_recovery": (
         "line 87: static recovery line after a Redis outage, no interpolation"
     ),
-    "handlers/_behavior_throttle.py:_warn_throttle_fail_open": (
+    "handlers/_behavior_throttle.py:_log_the_throttle_fail_open_warning": (
         "line 36: static warning about the in-memory throttle fallback, "
         "no interpolation"
     ),
@@ -1511,7 +1517,7 @@ NON_REQUEST_PRODUCERS: dict[str, str] = {
         "raises itself (a fixed message) and a static fail-secure line, never "
         "request content"
     ),
-    "handlers/ratelimit_handler.py:_warn_redis_fail_open_in_memory_fallback": (
+    "handlers/ratelimit_handler.py:_log_the_fail_open_warning": (
         "line 31: static warning about the in-memory fallback mode, no interpolation"
     ),
     "handlers/redis_handler.py:RedisManager._safe_aclose": (

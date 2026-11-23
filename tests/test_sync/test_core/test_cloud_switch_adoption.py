@@ -382,7 +382,10 @@ def test_a_replaced_store_failing_late_leaves_the_new_store_backoff(
     ]
     assert manager._switch_retry_store is new
     assert new.gets == reads_of_the_new_store
-    assert errors == ["Failed to read the switched cloud IP store: new store down"]
+    assert len(errors) == 1
+    assert errors[0].startswith(
+        "Failed to read the switched cloud IP store: new store down (outage "
+    )
 
 
 def test_a_replaced_store_failing_late_leaves_the_ranges_untouched(
@@ -868,7 +871,7 @@ def test_a_handler_calling_back_on_the_unusable_cache_warning_never_deadlocks(
     assert not manager._switch_lock.locked()
 
 
-def test_the_booked_lines_are_written_in_the_order_they_were_booked(
+def test_a_closing_line_booked_by_another_thread_carries_the_opening_lines_id(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     manager = CloudManager._fresh()
@@ -881,10 +884,10 @@ def test_the_booked_lines_are_written_in_the_order_they_were_booked(
     held, go = threading.Event(), threading.Event()
     real_failure_line = manager._note_switched_read_failure
 
-    def slow_failure_line(error: Exception | None) -> None:
+    def slow_failure_line(error: Exception | None, outage: str) -> None:
         held.set()
         assert go.wait(10)
-        real_failure_line(error)
+        real_failure_line(error, outage)
 
     monkeypatch.setattr(manager, "_note_switched_read_failure", slow_failure_line)
     failing = threading.Thread(
@@ -902,7 +905,9 @@ def test_the_booked_lines_are_written_in_the_order_they_were_booked(
     failing.join(10)
     manager.logger.removeHandler(recorded)
 
-    assert [level for level, _ in recorded.lines] == ["ERROR", "INFO"]
+    assert sorted(level for level, _ in recorded.lines) == ["ERROR", "INFO"]
+    ids = {line.split("(outage ")[1].split(",")[0] for _, line in recorded.lines}
+    assert len(ids) == 1
 
 
 def test_a_recovery_line_never_counts_the_failures_of_a_replaced_store(

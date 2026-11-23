@@ -35,19 +35,27 @@ _logger = logging.getLogger("guard_core.sync.handlers.behavior")
 _throttle_outage = OutageWatch("behavior_throttle")
 
 
-def _warn_throttle_fail_open(config: object) -> None:
-    if not _throttle_outage.opened(config):
-        return
+def _log_the_throttle_fail_open_warning(outage_id: str) -> None:
     _logger.warning(
         "Redis unavailable for behavior throttle rules; using the in-memory "
         "window (redis_fail_open=True); with several workers the effective "
-        "limit is workers x threshold"
+        f"limit is workers x threshold (outage {outage_id})"
     )
 
 
+def _log_the_throttle_recovery(outage_id: str) -> None:
+    _logger.info(
+        "Redis behavior throttling recovered; the shared window is back "
+        f"(outage {outage_id})"
+    )
+
+
+def _warn_throttle_fail_open(config: object) -> None:
+    _throttle_outage.report_open(config, _log_the_throttle_fail_open_warning)
+
+
 def _log_throttle_recovery(config: object) -> None:
-    if _throttle_outage.ended(config):
-        _logger.info("Redis behavior throttling recovered; the shared window is back")
+    _throttle_outage.report_end(config, _log_the_throttle_recovery)
 
 
 def behavior_client_identity(config: SyncSecurityConfig, client_ip: str) -> str:

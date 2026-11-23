@@ -129,10 +129,10 @@ def test_the_fail_open_warning_names_the_effective_limit(
         _warn_redis_fail_open_in_memory_fallback(config)
 
     (record,) = caplog.records
-    assert record.getMessage() == (
+    assert record.getMessage().startswith(
         "Redis unavailable for rate limiting; using the in-memory window "
         "(redis_fail_open=True); with several workers the effective limit "
-        "is workers x rate_limit"
+        "is workers x rate_limit (outage "
     )
 
 

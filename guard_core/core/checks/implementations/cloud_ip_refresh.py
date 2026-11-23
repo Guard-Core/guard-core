@@ -2,6 +2,7 @@ import time
 from collections.abc import Collection
 from typing import TYPE_CHECKING, ClassVar
 
+from guard_core.core.checks._cloud_manager_follower import CloudManagerFollower
 from guard_core.core.checks.base import SecurityCheck
 from guard_core.core.checks.helpers import route_config_applies
 from guard_core.decorators.base import RouteConfig
@@ -13,28 +14,13 @@ if TYPE_CHECKING:
     from guard_core.protocols.middleware_protocol import GuardMiddlewareProtocol
 
 
-class CloudIpRefreshCheck(SecurityCheck):
+class CloudIpRefreshCheck(CloudManagerFollower, SecurityCheck):
     requires: ClassVar[tuple[str, ...]] = ("cloud",)
     container_fields: ClassVar[tuple[str, ...]] = ("block_cloud_providers",)
 
     def __init__(self, middleware: "GuardMiddlewareProtocol") -> None:
         super().__init__(middleware)
         self._follow_the_cloud_manager()
-
-    def _follow_its_app_to_another_cloud_manager(self) -> None:
-        # A handler assigned on the check by hand is never replaced.
-        if self.cloud_handler is self._followed:
-            self._follow_the_cloud_manager()
-        else:
-            self._cloud_moves = self._moves.count
-
-    def _follow_the_cloud_manager(self) -> None:
-        # An assigned cloud_ip_store can move the app onto another manager.
-        from guard_core.handlers.cloud_handler import cloud_handler_for, cloud_moves_of
-
-        self.cloud_handler = self._followed = cloud_handler_for(self.config)
-        self._moves = cloud_moves_of(self.config)
-        self._cloud_moves = self._moves.count
 
     @property
     def check_name(self) -> str:
@@ -51,8 +37,6 @@ class CloudIpRefreshCheck(SecurityCheck):
         )
 
     async def check(self, request: GuardRequest) -> GuardResponse | None:
-        if self._cloud_moves != self._moves.count:
-            self._follow_its_app_to_another_cloud_manager()
         route_config = getattr(request.state, "route_config", None)
         cloud_providers_to_check = (
             self.middleware.route_resolver.get_cloud_providers_to_check(route_config)

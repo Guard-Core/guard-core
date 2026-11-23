@@ -1,7 +1,13 @@
 import ipaddress
+import re
 from collections.abc import Collection
+from functools import lru_cache
+from itertools import repeat
+from operator import itemgetter
 
 _ALL_PROVIDERS = set({"AWS", "GCP", "Azure", "DigitalOcean", "Linode", "Vultr"})
+_FIRST = itemgetter(0)
+_CARVE_OUT = re.compile(r":![\s\S]").search
 
 
 def _parse_cloud_selectors(
@@ -15,6 +21,25 @@ def _parse_cloud_selectors(
         if marker and region:
             carveouts.setdefault(provider, set()).add(region)
     return blocked, carveouts
+
+
+@lru_cache(maxsize=256)
+def _parsed_cloud_selectors(
+    selectors: frozenset[str],
+) -> tuple[frozenset[str], frozenset[str], frozenset[str]]:
+    """The blocked provider names, the selectors that carve a region out of one, and
+    the providers that have such a selector.
+
+    A request asks for the same selectors every time, so the answer is kept per
+    selector set. Every part is frozen and built before they are returned, so a
+    clear that races an insert costs a recompute and nothing else. The parse runs in
+    C (``map``, ``filter``): a region is carved out of a provider when the selector
+    ``"<provider>:!<region>"`` is in the second part."""
+    return (
+        frozenset(map(_FIRST, map(str.partition, selectors, repeat(":!")))),
+        carved := frozenset(filter(_CARVE_OUT, selectors)),
+        carved and frozenset(map(_FIRST, map(str.partition, carved, repeat(":!")))),
+    )
 
 
 def merge_cloud_selectors(*sources: Collection[str] | None) -> set[str]:

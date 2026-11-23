@@ -6,6 +6,7 @@ import weakref
 from collections import defaultdict, deque
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import datetime, timezone
+from functools import partial
 from typing import TYPE_CHECKING, NamedTuple, TypedDict
 
 from guard_core._redis_enablement import configured_redis_url, redis_is_configured
@@ -58,14 +59,16 @@ _RATE_LIMIT_HANDLER_NAME = "rate_limit"
 _rate_limit_outage = OutageWatch("rate_limit")
 
 
-def _warn_redis_fail_open_in_memory_fallback(config: object) -> None:
-    if not _rate_limit_outage.opened(config):
-        return
+def _log_the_fail_open_warning(outage_id: str) -> None:
     _by_ip_logger.warning(
         "Redis unavailable for rate limiting; using the in-memory window "
         "(redis_fail_open=True); with several workers the effective limit "
-        "is workers x rate_limit"
+        f"is workers x rate_limit (outage {outage_id})"
     )
+
+
+def _warn_redis_fail_open_in_memory_fallback(config: object) -> None:
+    _rate_limit_outage.report_open(config, _log_the_fail_open_warning)
 
 
 def _resolve_redis_rate_limit_failure(
@@ -82,9 +85,15 @@ def _resolve_redis_rate_limit_failure(
     raise GuardRedisError(503, "Redis rate limiting unavailable") from error
 
 
+def _log_the_recovery(logger: logging.Logger, outage_id: str) -> None:
+    logger.info(
+        "Redis rate limiting recovered; the shared window is in use again "
+        f"(outage {outage_id})"
+    )
+
+
 def _redis_rate_limiting_answered(config: object, logger: logging.Logger) -> None:
-    if _rate_limit_outage.ended(config):
-        logger.info("Redis rate limiting recovered; the shared window is in use again")
+    _rate_limit_outage.report_end(config, partial(_log_the_recovery, logger))
 
 
 # the optional keyword the block report adds to the event call when it has one
