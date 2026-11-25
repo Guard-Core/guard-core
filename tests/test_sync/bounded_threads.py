@@ -95,13 +95,14 @@ class FastSwitchGate:
         )
 
 
-def assert_task_finished(task: object) -> None:
-    """After a bounded wait (wait_for on a task, join on a thread)."""
+def assert_task_finished(task: object, waited: float = BARRIER_TIMEOUT_S) -> None:
+    """After a bounded wait (wait_for on a task, join on a thread or a process);
+    ``waited`` is the bound that wait had, for the message."""
     is_alive = getattr(task, "is_alive", None)
     done = getattr(task, "done", None)
     if callable(is_alive):
-        assert not is_alive(), f"{task!r} still running after {BARRIER_TIMEOUT_S}s"
+        assert not is_alive(), f"{task!r} still running after {waited}s"
     elif callable(done):
-        assert done(), f"{task!r} not finished after {BARRIER_TIMEOUT_S}s"
+        assert done(), f"{task!r} not finished after {waited}s"
     else:
         raise TypeError(f"not a thread or a task: {task!r}")

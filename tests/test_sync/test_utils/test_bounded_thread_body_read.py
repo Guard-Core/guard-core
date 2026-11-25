@@ -24,7 +24,11 @@ from guard_core.sync.core.checks.implementations.suspicious_activity import (
     SuspiciousActivityCheck,
 )
 from guard_core.sync.protocols.request_protocol import SyncGuardRequest
-from tests.bounded_threads import BARRIER_TIMEOUT_S, BoundedWorkers
+from tests.bounded_threads import (
+    BARRIER_TIMEOUT_S,
+    BoundedWorkers,
+    assert_task_finished,
+)
 from tests.test_sync.conftest import SyncMockGuardRequest
 
 GUARD_THREAD_NAMES = {"guard-body-read"}
@@ -103,6 +107,7 @@ def test_the_sync_slot_field_bounds_the_reads_in_flight() -> None:
     release.set()
     for holder in holders:
         holder.join(timeout=2)
+        assert_task_finished(holder, 2)
     assert _read_capped_body_or_raise(_honest(b"free"), config) == b"free"
 
 
@@ -115,6 +120,7 @@ def test_the_sync_default_is_64_slots_and_the_async_field_is_not_read() -> None:
     holders = _hold_slots(config, 3, release)
     for holder in holders:
         holder.join(timeout=2)
+        assert_task_finished(holder, 2)
     assert _read_capped_body_or_raise(_honest(b"fine"), config) == b"fine"
 
 
@@ -150,6 +156,7 @@ def test_a_slot_wait_that_expires_answers_408_through_the_check() -> None:
     release.set()
     for holder in holders:
         holder.join(timeout=2)
+        assert_task_finished(holder, 2)
 
 
 def test_a_slot_is_released_after_a_stall_a_failure_and_a_success() -> None:
@@ -284,6 +291,7 @@ def test_the_response_side_slot_wait_gives_up_and_logs(
     assert "concurrency limit" in caplog.text.lower()
     release.set()
     holder.join(timeout=2)
+    assert_task_finished(holder, 2)
 
 
 def test_forty_concurrent_ordinary_reads_skip_zero_even_with_a_small_limit() -> None:

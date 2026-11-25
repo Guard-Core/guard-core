@@ -12,7 +12,7 @@ import guard_core
 from guard_core import models
 from guard_core.models import SecurityConfig
 from guard_core.sync.protocols.request_protocol import SyncGuardRequest
-from tests.bounded_threads import BARRIER_TIMEOUT_S
+from tests.bounded_threads import BARRIER_TIMEOUT_S, assert_task_finished
 
 REPO_ROOT = Path(guard_core.__file__).resolve().parent.parent
 # What `from guard_core.models import *` exported at 7025a112, plus the six names
@@ -174,6 +174,7 @@ def test_a_spawned_child_unpickles_a_sync_config_instance() -> None:
     child.start()
     answer = queue.get(timeout=120)
     child.join(timeout=60)
+    assert_task_finished(child, 60)
 
     assert answer == ("SecurityConfig[SyncGuardRequest]", 7)
 

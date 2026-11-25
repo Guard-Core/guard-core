@@ -20,6 +20,7 @@ from guard_core.handlers import redis_handler as redis_handler_module
 from guard_core.handlers._redis_attempt import RedisAttemptSlot
 from guard_core.handlers.redis_handler import RedisManager
 from guard_core.models import SecurityConfig
+from tests.bounded_threads import assert_task_finished
 from tests.conftest import REDIS_URL, suite_redis_prefix
 from tests.redis_outage_standins import HungListener
 
@@ -72,6 +73,7 @@ class LoopThread:
         self.run(self._let_scheduled_work_finish())
         self.loop.call_soon_threadsafe(self.loop.stop)
         self._thread.join(5)
+        assert_task_finished(self._thread, 5)
         self.loop.close()
 
 

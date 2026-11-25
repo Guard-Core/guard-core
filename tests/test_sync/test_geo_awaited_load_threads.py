@@ -9,6 +9,7 @@ from guard_core.exceptions import GeoDatabaseLoadError
 from guard_core.models import SyncSecurityConfig
 from guard_core.sync._utils.access_control import check_ip_country
 from guard_core.sync.handlers.ipinfo_handler import IPInfoManager
+from tests.bounded_threads import assert_task_finished
 from tests.geo_fixture import CLIENT_IP, country_database_bytes
 
 
@@ -51,6 +52,7 @@ def test_concurrent_first_requests_join_one_load_without_a_timeout(
         release.set()
         for thread in requests:
             thread.join(timeout=5)
+            assert_task_finished(thread, 5)
 
     assert verdicts == [True] * 5
     assert len(downloads) == 1
@@ -93,6 +95,7 @@ def test_concurrent_first_requests_all_fail_on_one_raising_load(
         release.set()
         for thread in requests:
             thread.join(timeout=5)
+            assert_task_finished(thread, 5)
 
     assert [type(outcome) for outcome in outcomes] == [GeoDatabaseLoadError] * 5
     assert len({id(outcome) for outcome in outcomes}) == 5
@@ -128,4 +131,5 @@ def test_an_in_flight_retry_keeps_the_previous_failure_visible(
         manager._raise_last_load_error()
     release.set()
     retry.join(timeout=5)
+    assert_task_finished(retry, 5)
     assert manager._last_load_error is None

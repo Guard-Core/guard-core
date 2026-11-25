@@ -7,6 +7,7 @@ import pytest
 
 from guard_core.handlers import ratelimit_handler
 from guard_core.models import SecurityConfig
+from tests.bounded_threads import assert_task_finished
 
 
 class _HoldsTheFirstWarning(logging.Handler):
@@ -116,6 +117,7 @@ def test_a_raising_handler_raises_to_its_own_caller_and_the_recovery_is_written(
     _recover(config)
     handler.go.set()
     opener.join(10)
+    assert_task_finished(opener, 10)
 
     assert handler.levels == ["WARNING", "INFO"]
     assert [str(e) for e in errors] == ["handler bug"]

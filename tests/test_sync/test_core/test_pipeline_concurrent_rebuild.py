@@ -6,6 +6,7 @@ from guard_core.protocols.response_protocol import GuardResponse
 from guard_core.sync.core.checks.base import SecurityCheck
 from guard_core.sync.core.checks.pipeline import SecurityCheckPipeline
 from guard_core.sync.protocols.request_protocol import SyncGuardRequest
+from tests.bounded_threads import assert_task_finished
 
 
 class _StubCheck(SecurityCheck):
@@ -73,6 +74,8 @@ def test_concurrent_rebuild_self_heals_a_lost_check() -> None:
 
     release_slow_build.set()
     slow_thread.join(timeout=5)
+    assert_task_finished(slow_thread, 5)
+    assert_task_finished(fast_thread, 5)
 
     missing_after_race = "cloud_provider" not in pipeline.get_check_names()
     believes_current_after_race = pipeline._built_revision == config.revision

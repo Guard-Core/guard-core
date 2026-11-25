@@ -6,6 +6,7 @@ from guard_core.sync.core.checks.implementations.cloud_ip_refresh import (
     CloudIpRefreshCheck,
 )
 from guard_core.sync.handlers.cloud_handler import cloud_handler
+from tests.bounded_threads import assert_task_finished
 
 
 def test_lazy_init_does_not_trigger_sync_refresh_in_check() -> None:
@@ -192,5 +193,6 @@ def test_handler_initializer_user_store_wired_before_lazy_task() -> None:
         initializer.initialize_redis_handlers()
         assert initializer._lazy_init_task is not None
         initializer._lazy_init_task.join(timeout=1.0)
+        assert_task_finished(initializer._lazy_init_task, 1.0)
         cloud.set_store.assert_called_once_with(custom_store)
         assert call_order == ["set_store", "initialize_redis"]

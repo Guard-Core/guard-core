@@ -15,6 +15,7 @@ from guard_core.handlers.ipinfo_handler import IPInfoManager
 from guard_core.models import SecurityConfig
 from guard_core.protocols.request_protocol import GuardRequest
 from guard_core.protocols.response_protocol import GuardResponse
+from tests.bounded_threads import assert_task_finished
 from tests.geo_fixture import CLIENT_IP, country_database_bytes
 
 
@@ -322,6 +323,7 @@ async def test_a_failed_stale_refresh_is_not_retried_inside_the_backoff(
         task = manager._background_task
         assert task is not None
         await asyncio.wait_for(task, timeout=5)
+        assert_task_finished(task, 5)
         manager.get_country(CLIENT_IP)
 
     assert download.await_count == 1

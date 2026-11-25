@@ -12,6 +12,7 @@ from guard_core.exceptions import GeoDatabaseLoadError
 from guard_core.handlers.ipinfo_handler import IPInfoManager
 from guard_core.models import SecurityConfig
 from guard_core.protocols.redis_protocol import RedisHandlerProtocol
+from tests.bounded_threads import assert_task_finished
 from tests.geo_fixture import CLIENT_IP, country_database_bytes
 
 
@@ -333,6 +334,7 @@ def test_a_request_never_awaits_a_load_that_runs_on_another_loop(
         ).result(timeout=5)
         other_loop.call_soon_threadsafe(other_loop.stop)
         other_thread.join(timeout=5)
+        assert_task_finished(other_thread, 5)
         other_loop.close()
 
     assert blocked is True

@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import pytest
 
 from guard_core.sync.handlers.cloud_handler import _download_azure_service_tags
+from tests.bounded_threads import assert_task_finished
 
 LEGIT_PAYLOAD = {"values": [{"properties": {"addressPrefixes": ["20.20.0.0/16"]}}]}
 ATTACKER_PAYLOAD = {"values": [{"properties": {"addressPrefixes": ["203.0.113.0/24"]}}]}
@@ -61,6 +62,7 @@ class _RealHttpServer:
     def stop(self) -> None:
         self.server.shutdown()
         self.thread.join(timeout=5)
+        assert_task_finished(self.thread, 5)
         self.server.server_close()
 
     @property
