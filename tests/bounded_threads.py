@@ -1,3 +1,5 @@
+import math
+import sys
 import threading
 import traceback
 from collections.abc import Callable, Sequence
@@ -52,4 +54,42 @@ class BoundedWorkers:
         assert not never_started, f"workers died before their body ran: {never_started}"
         assert not self._failures, "workers raised:\n" + "\n".join(
             f"{name}: {detail}" for name, detail in self._failures
+        )
+
+
+class FastSwitchGate:
+    """A start gate that sets a tiny switch interval only once every party is parked.
+
+    Under the coverage tracer on Python 3.10 a thread switch inside threading's
+    start-up (``sys.settrace`` in ``_bootstrap_inner``) raises RuntimeError and
+    the thread dies before its body. Every party, workers and a main thread
+    that takes part, calls ``wait`` first: the barrier's action sets the
+    interval after all parties are past start-up and before any is released.
+    Each party then records the interval it sees, so ``assert_in_effect``
+    proves the race ran under it.
+    """
+
+    def __init__(self, parties: int, interval: float = 1e-6) -> None:
+        self.interval = interval
+        self._previous = sys.getswitchinterval()
+        self.barrier = threading.Barrier(
+            parties, self._switch_fast, timeout=BARRIER_TIMEOUT_S
+        )
+        self._seen: list[float] = []
+
+    def _switch_fast(self) -> None:
+        sys.setswitchinterval(self.interval)
+
+    def wait(self) -> None:
+        self.barrier.wait(BARRIER_TIMEOUT_S)
+        self._seen.append(sys.getswitchinterval())
+
+    def restore(self) -> None:
+        sys.setswitchinterval(self._previous)
+
+    def assert_in_effect(self, parties: int) -> None:
+        in_effect = [math.isclose(seen, self.interval) for seen in self._seen]
+        assert in_effect == [True] * parties, (
+            f"switch interval {self.interval} not in effect for every party: "
+            f"{self._seen}"
         )
