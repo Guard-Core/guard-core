@@ -27,6 +27,7 @@ from tests.user_agent_cost_cells import (
     ANCHORED_WORST_HEADER,
     NAMES,
     cells,
+    headers_of,
     opcode_count,
     patterns_of,
 )
@@ -56,6 +57,26 @@ async def test_the_request_cell_is_at_or_below_v440(
     ours = opcode_count(lambda: _user_agent_matches_blocked_pattern(header, patterns))
 
     assert ours <= _v440_row()[len(patterns)], (cell, ours)
+
+
+@pytest.mark.parametrize(("repeat", "twin"), [("z{1,3}", "z"), ("x{2,4}", "xx")])
+@pytest.mark.parametrize("count", [1, 10, 50])
+@pytest.mark.parametrize("shape", list(headers_of(512)))
+async def test_a_repeat_of_one_character_as_the_last_segment_costs_its_twin(
+    repeat: str, twin: str, count: int, shape: str
+) -> None:
+    # The twin spells the repeat's required characters as a plain literal, a form the
+    # syntax accepted before the repeat was; the two plans differ only in the final
+    # segment's pattern, so the Python opcodes of a request are equal.
+    patterns = [f"{name}.*{repeat}" for name in NAMES[:count]]
+    twins = [f"{name}.*{twin}" for name in NAMES[:count]]
+    header = headers_of(512)[shape]
+
+    ours = opcode_count(lambda: _user_agent_matches_blocked_pattern(header, patterns))
+    theirs = opcode_count(lambda: _user_agent_matches_blocked_pattern(header, twins))
+
+    assert all(refusal_of(p) is None for p in patterns + twins)
+    assert ours <= theirs, (shape, ours, theirs)
 
 
 async def test_the_worst_accepted_anchored_pattern_at_maxlen_is_at_or_below_v440() -> (

@@ -3,6 +3,8 @@ whole-header `re.search` verdict (ASCII folding, `$` is the real end), every ref
 one the named kind. The cases are the self-attack list, the design's own pins, the
 WP851 failure inventory and the 6.1154 to 6.1228 row cases."""
 
+import logging
+import random
 import re
 
 import pytest
@@ -97,6 +99,25 @@ def whole_header(pattern: str, header: str, flags: int = 0) -> bool:
         (r"bot/\d{1,3}", "BOT/42", True),
         (r"bot/\d{1,3}", "bot/٣", False),
         (r"bot.*crawler", "x\nbot" + "q" * 400 + "crawler", True),
+        ("bot.*z{1,3}", "bot z", True),
+        ("bot.*z{1,3}", "botzzzz", True),
+        ("bot.*z{1,3}", "bot", False),
+        ("bot.*z{1,3}", "zbot", False),
+        ("bot.*x{2,4}", "bot xx", True),
+        ("bot.*x{2,4}", "bot x", False),
+        ("bot.*x{2,4}", "bot xxxxxx", True),
+        ("bot.*x{2,4}", "xx bot", False),
+        ("bot.*z{2,4}$", "bot zzz", True),
+        ("bot.*z{2,4}$", "bot zzzy", False),
+        ("^bot.*z{1,2}", "bot-z", True),
+        ("^bot.*z{1,2}", "a bot-z", False),
+        ("bot.*Z{1,3}", "bot z", True),
+        ("bot.*zz{0,2}", "bot", False),
+        ("bot.*zz{0,2}", "bot zz", True),
+        ("//[^/]*x", "///x", True),
+        ("&&[^&]*y", "&&&y", True),
+        ("//[^/]*x", "//ax", True),
+        ("&&[^&]*y", "&&&&y", True),
     ],
 )
 def test_the_verdict_is_the_whole_header_verdict(
@@ -138,6 +159,20 @@ def test_the_verdict_is_the_whole_header_verdict(
         "",
         r".*",
         r"^.*$",
+        r"bot.*z{0,3}",
+        r"bot.*[ab]{1,2}",
+        r"bot.*[ab]{0,2}",
+        r"[ab]{1,2}",
+        r"^",
+        r"$",
+        r"\A",
+        r"\Z",
+        r"^^",
+        r"$$",
+        r"^()",
+        r"^|$",
+        r"^.*",
+        r".*$",
         r"[ab]+x",
         r"a" + r".*a" * 6,
         "a.*" * 1200,
@@ -175,6 +210,15 @@ def test_a_refused_pattern_names_its_kind_and_a_nearest_form(pattern: str) -> No
         "x" + ".*x" * 5,
         r"(?is)a.*b",
         r"(?i)bot",
+        "^$",
+        r"\A\Z",
+        "^bot",
+        "bot$",
+        "x{0,8}bot",
+        "bot.*z{1,3}",
+        "bot.*x{2,4}",
+        "z{1,3}",
+        "bot.*zz{0,2}",
     ],
 )
 def test_an_accepted_pattern_has_no_refusal(pattern: str) -> None:
@@ -204,3 +248,83 @@ def test_the_repeat_and_product_caps_keep_every_segment_bounded(
     assert refusal_of(pattern) is None
     assert blocked(pattern, "a" * 8 + "-" + "1" * 8 + "-xxxx") is True
     assert blocked("^" + pattern + "$", "q" * length) is False
+
+
+@pytest.mark.parametrize(
+    "pattern", ["^", "$", r"\A", r"\Z", "^()", "^|$", "^.*", ".*$"]
+)
+def test_a_pattern_that_matches_every_user_agent_is_refused_with_what_was_meant(
+    pattern: str,
+) -> None:
+    refused = refusal_of(pattern)
+
+    assert refused is not None
+    assert KIND_UNSUPPORTED_SYNTAX in str(refused)
+    assert "a pattern that matches every user agent" in str(refused)
+    assert "Nearest accepted form: use ^$ to block only an empty User-Agent" in str(
+        refused
+    )
+    assert "block_empty_user_agent" in str(refused)
+
+
+@pytest.mark.parametrize("pattern", ["^$", "^bot", "bot$", "x{0,8}bot", r"\A\Z"])
+def test_the_anchored_forms_next_to_the_refused_bare_anchors_keep_their_verdicts(
+    pattern: str,
+) -> None:
+    corpus = ["", "hello", "bot", "bots", "xbot", "x" * 8 + "bot", "Mozilla/5.0", " "]
+    for header in corpus:
+        assert blocked(pattern, header) is whole_header(pattern, header), (
+            pattern,
+            header,
+        )
+    assert blocked("^$", "") is True
+    assert blocked("^$", "hello") is False
+
+
+def test_a_refused_bare_anchor_is_dropped_with_a_warning_when_the_flag_is_off(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.WARNING):
+        config = SyncSecurityConfig(
+            enable_redis=False,
+            blocked_user_agents=["$", "curl"],
+            fail_on_misconfiguration=False,
+        )
+
+    assert config.blocked_user_agents == ["curl"]
+    assert any(
+        KIND_UNSUPPORTED_SYNTAX in r.getMessage()
+        and "matches every user agent" in r.getMessage()
+        for r in caplog.records
+    )
+
+
+def test_an_optional_repeat_of_a_character_has_no_literal_and_names_the_spelling() -> (
+    None
+):
+    refused = refusal_of("bot.*z{0,3}")
+
+    assert refused is not None
+    assert "a segment without a literal to look for" in str(refused)
+    assert "write a repeat of a character as {1,n} instead of {0,n}" in str(refused)
+
+
+@pytest.mark.parametrize(
+    "pattern",
+    ["bot.*z{1,3}", "bot.*x{2,4}", "bot.*Z{1,3}", "bot.*zz{0,2}", "bot.*z{2,4}$"],
+)
+def test_a_repeat_of_one_character_as_the_last_segment_matches_re_search(
+    pattern: str,
+) -> None:
+    rng = random.Random(1266)
+    seen = {True: 0, False: 0}
+    for _ in range(600):
+        header = "".join(
+            rng.choice(["bot", "z", "x", "Z", "zz", "xx", " ", "\n"])
+            for _ in range(rng.randint(0, 9))
+        )
+        verdict = whole_header(pattern, header)
+        assert blocked(pattern, header) is verdict, (pattern, header)
+        seen[verdict] += 1
+    assert seen[True] > 20
+    assert seen[False] > 20

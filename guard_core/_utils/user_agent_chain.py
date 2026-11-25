@@ -228,9 +228,10 @@ def _literal_runs(branch: Branch) -> list[tuple[int, ...]]:
     runs: list[tuple[int, ...]] = []
     current: tuple[int, ...] = ()
     for atom, lo, hi in branch:
-        if atom.codepoint is not None and lo == hi and lo >= 1:
+        if atom.codepoint is not None and lo >= 1:
             current += (atom.codepoint,) * lo
-            continue
+            if lo == hi:
+                continue
         runs.append(current)
         current = ()
     runs.append(current)
@@ -261,7 +262,19 @@ def needs_scan(chain: Chain) -> bool:
     return bool(chain.joiners) or not _anchored(chain)
 
 
+def matches_every_user_agent(chain: Chain) -> bool:
+    """A chain of anchors and joiners only, not pinned at both ends, matches an
+    empty stretch of every header (`^`, `$`, `^.*`)."""
+    return not any(chain.segments) and not (chain.start_anchored and chain.end_anchored)
+
+
 def check_chain(chain: Chain) -> None:
+    if matches_every_user_agent(chain):
+        raise refuse(
+            "a pattern that matches every user agent",
+            "use ^$ to block only an empty User-Agent (block_empty_user_agent=True "
+            "also blocks an absent or blank one), or name the text to block",
+        )
     last = len(chain.segments) - 1
     for index, segment in enumerate(chain.segments):
         check_segment(segment, last=index == last)
@@ -271,7 +284,9 @@ def check_chain(chain: Chain) -> None:
     if not found or not all(found):
         raise refuse(
             "a segment without a literal to look for",
-            "add a literal of one or more characters to every segment",
+            "add a literal of one or more characters to every segment, or write a "
+            "repeat of a character as {1,n} instead of {0,n} (a class repeat such "
+            "as [ab]{1,2} has no single literal: put a literal next to it)",
         )
 
 

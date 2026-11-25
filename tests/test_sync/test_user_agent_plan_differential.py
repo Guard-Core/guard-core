@@ -25,8 +25,12 @@ def _pieces(rng: random.Random, count: int, fixed: bool) -> str:
     return "".join(rng.choice(ATOMS) + rng.choice(repeats) for _ in range(count))
 
 
-def _segment(rng: random.Random, last: bool) -> str:
+def _segment(rng: random.Random, last: bool, stop: str = "") -> str:
     parts = ["".join(rng.choice(LITERAL_CHARS) for _ in range(rng.randint(1, 3)))]
+    if stop and rng.random() < 0.4:
+        # A fixed-length segment holding its own joiner's stop character twice, so
+        # an occurrence can overlap the next one (`&&` in `&&&y`, 6.1265).
+        parts = [stop * 2]
     if rng.random() < 0.5:
         parts.append(_pieces(rng, rng.randint(1, 2), not last))
     if rng.random() < 0.3:
@@ -40,12 +44,12 @@ def _segment(rng: random.Random, last: bool) -> str:
 
 def _chain(rng: random.Random) -> str:
     count = rng.choice([1, 1, 2, 2, 3])
-    joiners = [".*", ".*", "[^&]*", "[^a]*"]
+    joiners = [".*", ".*", "[^&]*", "[^a]*", "[^/]*", "[^&]*", "[^/]*"]
     out = ""
     for index in range(count):
-        out += _segment(rng, index == count - 1)
-        if index < count - 1:
-            out += rng.choice(joiners)
+        joiner = rng.choice(joiners) if index < count - 1 else ""
+        stop = joiner[2] if joiner.startswith("[^") and joiner[2] in "&/" else ""
+        out += _segment(rng, index == count - 1, stop) + joiner
     out = "^" + out if rng.random() < 0.2 else out
     out = out + "$" if rng.random() < 0.2 else out
     return "(?s)" + out if rng.random() < 0.1 else out
@@ -61,6 +65,9 @@ def _headers(rng: random.Random, pattern: str) -> list[str]:
                 rng.choice(pieces) + rng.choice(["", "x", "&", "\n"])
                 for _ in range(rng.randint(1, 4))
             )
+        if pieces and rng.random() < 0.4:
+            piece = rng.choice(pieces)
+            header += piece + piece[-1] * rng.randint(1, 2) + rng.choice(pieces)
         if rng.random() < 0.15:
             padded = "y" * rng.randint(100, 400) + header
             header = padded if len(padded.encode("utf-8")) <= 512 else header

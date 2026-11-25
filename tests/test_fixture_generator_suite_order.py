@@ -23,6 +23,8 @@ _PROBE = (
     "        for name, payload in suites.items():\n"
     "            (out / f'{name}.json').write_text(g.suite_bytes(payload))\n"
     "asyncio.run(main())\n"
+    "import guard_core\n"
+    "print(guard_core.__file__)\n"
 )
 
 
@@ -35,11 +37,16 @@ def _generate(out: Path, kinds: list[str]) -> None:
         env={
             **os.environ,
             "PYTHONDONTWRITEBYTECODE": "1",
-            "PYTHONPATH": str(_TOOLS),
+            "PYTHONPATH": os.pathsep.join(
+                p for p in (str(_TOOLS), os.environ.get("PYTHONPATH")) if p
+            ),
         },
         timeout=900,
     )
     assert completed.returncode == 0, completed.stderr[-2000:]
+    assert Path(completed.stdout.strip().splitlines()[-1]) == (
+        _REPO_ROOT / "guard_core" / "__init__.py"
+    ), completed.stdout[-500:]
 
 
 def _drifted(out: Path) -> list[str]:
