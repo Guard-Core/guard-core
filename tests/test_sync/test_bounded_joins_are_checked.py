@@ -1,5 +1,6 @@
 import ast
-from collections.abc import Iterator
+import functools
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -357,25 +358,55 @@ def _block_holding(parent: ast.AST, child: ast.stmt) -> list[ast.stmt]:
     raise LookupError(ast.unparse(child))
 
 
-def _dropped_values(statement: ast.stmt) -> frozenset[int]:
-    """The expressions of an expression statement whose value is thrown away: the
-    call itself, or the element of a comprehension used for its effect."""
-    if not isinstance(statement, ast.Expr):
-        return frozenset()
-    top = statement.value
+def _dropped_values(
+    statement: ast.stmt, names_read: Callable[[], set[str]]
+) -> frozenset[int]:
+    """The expressions whose value is thrown away: the call of an expression
+    statement, or the element of a comprehension used for its effect, or the call
+    assigned to ``_`` or to a name nothing in the scope reads (a thread's join returns
+    None; a string a program joins is read)."""
+    if isinstance(statement, ast.Assign):
+        target = statement.targets[0] if len(statement.targets) == 1 else None
+        unread = (
+            isinstance(target, ast.Name)
+            and isinstance(statement.value, ast.Call)
+            and (target.id == "_" or target.id not in names_read())
+        )
+        top: ast.expr | None = statement.value if unread else None
+    elif isinstance(statement, ast.Expr):
+        top = statement.value
+    else:
+        top = None
     if isinstance(top, ast.Await):
         top = top.value
+    if top is None:
+        return frozenset()
     dropped = {id(top)}
     if isinstance(top, (ast.ListComp, ast.SetComp, ast.GeneratorExp)):
         dropped.add(id(top.elt))
     return frozenset(dropped)
 
 
-def _joins_in_statement(statement: ast.stmt) -> Iterator[_Join]:
-    dropped = _dropped_values(statement)
+def _joins_in_statement(
+    statement: ast.stmt, names_read: Callable[[], set[str]]
+) -> Iterator[_Join]:
+    dropped = _dropped_values(statement, names_read)
     for child in ast.iter_child_nodes(statement):
         if not isinstance(child, (ast.stmt, ast.ExceptHandler, ast.match_case)):
             yield from _joins_in(child, False, dropped)
+
+
+def _names_read_in(owner: ast.AST, parents: dict[int, ast.AST]) -> set[str]:
+    """Names loaded anywhere in the function (or module) that holds the block, where
+    an assigned name is read or never used."""
+    scope = owner
+    while not isinstance(scope, ast.FunctionDef | ast.AsyncFunctionDef | ast.Module):
+        scope = parents[id(scope)]
+    return {
+        node.id
+        for node in ast.walk(scope)
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)
+    }
 
 
 def _worker_runners(tree: ast.AST) -> set[str]:
@@ -397,6 +428,8 @@ def _unchecked_bounded_joins(source: str) -> list[int]:
     straight after it (``assert not t.is_alive()``, ``assert p.exitcode is not
     None``, one over the same collection for a loop or comprehension), and of every
     join with no timeout at all or inside a lambda, which no statement can check."""
+    if "join" not in source:
+        return []
     tree = ast.parse(source)
     parents = {
         id(child): node
@@ -407,7 +440,9 @@ def _unchecked_bounded_joins(source: str) -> list[int]:
     runners = _worker_runners(tree)
     for owner, block in _blocks(tree):
         for index, statement in enumerate(block):
-            for join in _joins_in_statement(statement):
+            for join in _joins_in_statement(
+                statement, functools.partial(_names_read_in, owner, parents)
+            ):
                 if join.receiver in runners:
                     continue
                 if (
@@ -602,6 +637,18 @@ def test_every_best_effort_entry_still_names_an_unchecked_join() -> None:
         ("def f(b, ts):\n    b.join(ts)\n", [2]),
         ("def f(sep, parts):\n    x = sep.join(parts)\n    return x\n", []),
         ("def f(sep, parts):\n    return sep.join(parts)\n", []),
+        ("def f(t, wait):\n    x = t.join(wait)\n", [2]),
+        ("def f(t, wait):\n    _ = t.join(wait)\n", [2]),
+        ("def f(t, wait):\n    x = t.join(wait)\n    assert not t.is_alive()\n", []),
+        ("def f(t, wait):\n    _ = t.join(wait)\n    assert not t.is_alive()\n", []),
+        (
+            "def f(t, wait):\n    if wait:\n        x = t.join(wait)\n    return x\n",
+            [],
+        ),
+        (
+            "def f(t, wait):\n    if wait:\n        x = t.join(wait)\n    return 1\n",
+            [3],
+        ),
         ("def f(t):\n    _ = t.join(timeout=5)\n", [2]),
         ("def f(t):\n    _ = t.join(5)\n", [2]),
         ("def f(t):\n    t.join(2 * 3)\n", [2]),
