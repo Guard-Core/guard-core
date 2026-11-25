@@ -357,7 +357,7 @@
    ]
   },
   "blocked_user_agents": {
-   "case_count": 77,
+   "case_count": 99,
    "kind": "user_agent",
    "consumers": [
     "python",

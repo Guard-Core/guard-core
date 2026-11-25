@@ -59,7 +59,25 @@ ACCEPT_PATTERNS = [
     ".*",
     "a.*" * 7,
     "a.*" * 1200,
+    "^",
+    "$",
+    r"\A",
+    r"\Z",
+    "^|$",
+    "^.*",
+    ".*$",
+    "^$",
+    "bot.*z{1,3}",
+    "bot.*x{2,4}",
+    "^bot.*z{1,2}",
+    "bot.*z{0,3}",
+    "[ab]{1,2}",
 ]
+
+# patterns that match every user agent: refused with this reason, kept off the wire
+# (a case carries only `accepted` and `kind`, which every port replays)
+MATCH_EVERY_USER_AGENT = ["^", "$", r"\A", r"\Z", "^|$", "^.*", ".*$"]
+MATCH_EVERY_USER_AGENT_REASON = "a pattern that matches every user agent"
 
 VERDICTS = [
     ("kube/[0-9]", "Kube/1.0"),
@@ -108,6 +126,15 @@ VERDICTS = [
     ("badbot", "\U0001f600" * 129),
     ("badbot", "€" * 512),
     ("badbot", "\U0001f600" * 127 + "badbot"),
+    ("bot.*z{1,3}", "bot/1 zz"),
+    ("bot.*z{1,3}", "bot/1 z"),
+    ("bot.*z{1,3}", "bot/1"),
+    ("bot.*x{2,4}", "bot/1 xx"),
+    ("bot.*x{2,4}", "bot/1 xxxxx"),
+    ("bot.*x{2,4}", "bot/1 x"),
+    ("^bot.*z{1,2}", "bot/1 z"),
+    ("^bot.*z{1,2}", "a bot/1 z"),
+    ("^bot.*z{1,2}", "bot/1"),
 ]
 
 
@@ -148,7 +175,15 @@ def verdict_case(index: int, pattern: str, header: str) -> dict:
     }
 
 
+def check_the_every_user_agent_reason() -> None:
+    for pattern in MATCH_EVERY_USER_AGENT:
+        refused = refusal_of(pattern)
+        if refused is None or refused.reason != MATCH_EVERY_USER_AGENT_REASON:
+            raise SystemExit(f"{pattern!r} is not refused as matching every agent")
+
+
 def build_cases() -> list[dict]:
+    check_the_every_user_agent_reason()
     cases = [accept_case(i, p) for i, p in enumerate(ACCEPT_PATTERNS)]
     cases += [verdict_case(i, p, h) for i, (p, h) in enumerate(VERDICTS)]
     return cases
