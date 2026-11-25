@@ -1,5 +1,7 @@
+import importlib
 import threading
 from collections.abc import Iterator
+from typing import Any
 
 import pytest
 
@@ -74,4 +76,6 @@ def test_stopping_the_shared_regex_pools_leaves_no_worker_thread() -> None:
     thread_guard.stop_the_shared_regex_pools()
 
     assert not any(t.name.startswith("guard-regex") for t in threading.enumerate())
-    compiler._shared_executor = None
+    for name in thread_guard._REGEX_COMPILER_MODULES:
+        compiler_module: Any = importlib.import_module(name)
+        compiler_module._shared_executor = None
