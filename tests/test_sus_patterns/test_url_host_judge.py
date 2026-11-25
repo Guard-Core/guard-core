@@ -398,3 +398,13 @@ def test_an_odd_hex_authority_never_reaches_int_out_of_detect(host: str) -> None
 def test_the_judged_host_of_a_fullwidth_hex_form_stays_flagged() -> None:
     # NFKC runs before the judge (_decoded_once), so ０ｘ７ｆ... keeps v4.4.0's flag.
     assert url_host.hosts_of_authority("0x７f000001") == ("0x7f000001",)
+
+
+def test_a_bracket_in_the_user_information_does_not_hide_the_host() -> None:
+    """Row 6.1233: the validator reads the host after the last ``@``, so a ``[``
+    typed into the user information is not the start of an IPv6 literal."""
+    assert url_host.hosts_of_authority("user:pa[ss@169.254.169.254") == (
+        "169.254.169.254",
+    )
+    assert url_host._judge_authority("user:pa[ss@169.254.169.254", True) is True
+    assert url_host._judge_authority("user:pa[ss@example.com", True) is False
