@@ -164,11 +164,24 @@ def _payload_file(encoded: bytes) -> "IO[bytes]":
     return handle
 
 
-def _payload_pipe(files: contextlib.ExitStack, encoded: bytes) -> "IO[bytes]":
+def _payload_pipe(files: contextlib.ExitStack, encoded: bytes) -> "IO[bytes] | None":
+    """A readable pipe holding the whole payload, or None when it did not fit.
+
+    The write never blocks (no reader exists before the child starts), so a pipe
+    with less room than the payload cannot hang the caller: the caller falls back
+    to the file route.
+    """
     read_fd, write_fd = os.pipe()
-    with os.fdopen(write_fd, "wb") as writer:
-        writer.write(encoded)
-    return files.enter_context(os.fdopen(read_fd, "rb"))
+    reader = files.enter_context(os.fdopen(read_fd, "rb"))
+    written = 0
+    with os.fdopen(write_fd, "wb", buffering=0) as writer:
+        if hasattr(os, "set_blocking"):
+            os.set_blocking(write_fd, False)
+        try:
+            written = writer.write(encoded) or 0
+        except BlockingIOError:
+            pass
+    return reader if written == len(encoded) else None
 
 
 def run_limited_child(
@@ -181,16 +194,19 @@ def run_limited_child(
     """
     stall_seconds = STALL_WALL_SECONDS if hasattr(signal, "setitimer") else cpu_limit
     # A payload that fits the smallest pipe buffer (4096 bytes on Windows) is written
-    # in full before the first wait, so it needs no file. A larger one goes in through
-    # a file, never a pipe: on Python 3.10 to 3.13 a communicate() retry after a
-    # timeout does not resume writing the input, so a child that starts late would
-    # wait forever for the rest of a payload larger than the pipe buffer and be
-    # killed as stalled.
+    # in full before the first wait, so it needs no file; a pipe with less room than
+    # that (measured 512 bytes under load) also goes through the file. A larger payload
+    # goes in through a file, never a pipe: on Python 3.10 to 3.13 a communicate()
+    # retry after a timeout does not resume writing the input, so a child that
+    # starts late would wait forever for the rest of a payload larger than the
+    # pipe buffer and be killed as stalled.
     encoded = payload.encode()
     by_pipe = len(encoded) <= PIPE_PAYLOAD_LIMIT_BYTES
     with contextlib.ExitStack() as files:
         heartbeats = _heartbeat_file()
-        stdin = _payload_pipe(files, encoded) if by_pipe else _payload_file(encoded)
+        stdin = _payload_pipe(files, encoded) if by_pipe else None
+        if stdin is None:
+            stdin = _payload_file(encoded)
         process = subprocess.Popen(
             [sys.executable, "-S", "-I", "-c", script],
             stdin=stdin,
