@@ -195,6 +195,13 @@ def _path_is_sensitive(segments: list[str]) -> bool:
     )
 
 
+def path_steps_toward_a_certificate(path: str) -> bool:
+    """A ``../`` step toward a ``.crt`` or ``.cer`` name: D-349 decides it (flagged
+    only beside a secret-named directory), not the script-extension row."""
+    *directories, name = _split_path(path.partition("?")[0])
+    return ".." in directories and name.endswith(_CERTIFICATE_SUFFIXES)
+
+
 def secret_path_candidate_is_sensitive(match: re.Match[str]) -> bool:
     walk = _walk_reaching(match.string, match.start())
     name = match.string[walk.segment_start : match.end()].lower().partition(";")[0]

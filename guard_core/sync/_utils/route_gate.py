@@ -64,6 +64,11 @@ def floor_extension_token(path: str) -> str | None:
     return f".{extension}" if extension in FLOOR_EXTENSIONS else None
 
 
+# D-80 item 2: a ``.map`` file is clean only when a static mount serves it, never
+# because a route template names the extension (neither D-75 list gates it).
+_SOURCE_MAP_EXTENSION = ".map"
+
+
 def might_be_a_static_file(path: str) -> bool:
     if "." not in path:
         return False
@@ -148,7 +153,7 @@ def path_probe_is_not_the_apps_own_route(path: str) -> bool:
         return True
     if token[1:] in STATIC_FILE_EXTENSIONS and _static_file_served.get():
         return False
-    return not route_declares(token)
+    return token == _SOURCE_MAP_EXTENSION or not route_declares(token)
 
 
 def named_probe_is_not_the_apps_own_route(token: str) -> bool:

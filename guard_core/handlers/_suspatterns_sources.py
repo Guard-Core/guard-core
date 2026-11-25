@@ -66,7 +66,11 @@ _CTX_SQLI_NARROW = frozenset({"query_param", "request_body", "unknown"})
 _CTX_DIR_TRAVERSAL = frozenset(
     {"url_path", "query_param", "header", "request_body", "unknown"}
 )
-_CTX_DIR_TRAVERSAL_VALUE = frozenset({"query_param", "request_body", "unknown"})
+# The value contexts and the URL path: D-349 gives a ../ step toward a secret file
+# one verdict there (headers stay clean, as at v4.4.0).
+_CTX_DIR_TRAVERSAL_VALUE = frozenset(
+    {"url_path", "query_param", "request_body", "unknown"}
+)
 _CTX_CMD_INJECTION = frozenset({"query_param", "header", "request_body", "unknown"})
 _CTX_FILE_INCLUSION = frozenset(
     {"url_path", "query_param", "header", "request_body", "unknown"}

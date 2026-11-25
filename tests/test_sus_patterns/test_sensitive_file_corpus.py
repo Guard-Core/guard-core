@@ -37,7 +37,6 @@ UNCONDITIONAL_SENSITIVE_FILE_ROWS_DECLARED = [
 ]
 
 NESTED_SOURCE_PATHS_NOT_PROBES = [
-    pytest.param("/static/bundle.js.map", id="sourcemap_nested"),
     pytest.param("/services/payments/handler.go", id="go_source_nested"),
     pytest.param("/scripts/deploy.sh", id="shell_script_nested"),
     pytest.param("/db/migrate.sql", id="sql_script_nested"),
@@ -106,8 +105,7 @@ async def test_nested_source_path_is_not_a_probe_when_the_app_declares_it(
     payload: str,
 ) -> None:
     # D-75: a nested script path is flagged by default and clean when the matched
-    # route template literally contains the file extension. A nested source map
-    # has no extension row and stays clean (opt-in return_pattern status:404).
+    # route template literally contains the file extension.
     with route_knowledge(payload):
         result = await sus_patterns_handler.detect(
             content=payload, ip_address="203.0.113.9", context="url_path"
@@ -118,7 +116,7 @@ async def test_nested_source_path_is_not_a_probe_when_the_app_declares_it(
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "payload",
-    [case for case in NESTED_SOURCE_PATHS_NOT_PROBES if "map" not in str(case.id)],
+    NESTED_SOURCE_PATHS_NOT_PROBES,
 )
 @pytest.mark.parametrize("template", [None, "/{page:path}", "/api/{name}"])
 async def test_nested_source_path_without_its_own_route_is_flagged_as_in_v440(
@@ -138,3 +136,15 @@ async def test_multiline_content_with_embedded_path_not_flagged(payload: str) ->
         content=payload, ip_address="198.51.100.4", context="request_body"
     )
     assert result["is_threat"] is False
+
+
+@pytest.mark.asyncio
+async def test_a_nested_source_map_is_flagged_even_when_a_route_names_it() -> None:
+    # D-80 item 2: only a static mount that serves the file clears a source map;
+    # D-75 gates no row for it, so v4.4.0's flag stays (row 6.1098).
+    payload = "/static/bundle.js.map"
+    with route_knowledge(payload):
+        result = await sus_patterns_handler.detect(
+            content=payload, ip_address="203.0.113.9", context="url_path"
+        )
+    assert result["is_threat"] is True

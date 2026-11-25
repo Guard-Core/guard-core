@@ -81,8 +81,6 @@ ORDINARY_ROUTES = [
     "/api/management",
     "/app/management/health",
     "/en/inicio.html",
-    "/static/app.js.map",
-    "/static/bundle.js.map",
     "/assets/main.py",
     "/downloads/setup.sh",
     "/news/index.jsp",
@@ -129,6 +127,13 @@ async def test_root_probe_shapes_and_named_probes_stay_flagged(path: str) -> Non
 @pytest.mark.parametrize("path", ORDINARY_ROUTES)
 async def test_ordinary_application_routes_are_not_probes(path: str) -> None:
     assert await _flagged(path, route=path) is False
+
+
+@pytest.mark.parametrize("path", ["/static/app.js.map", "/static/bundle.js.map"])
+async def test_a_source_map_route_is_flagged_as_in_v440(path: str) -> None:
+    # D-75 items 1 and 5 gate no row for a source map and D-80 item 2 clears it only
+    # when a static mount serves the file, so a route that names it does not.
+    assert await _flagged(path, route=path) is True
 
 
 @pytest.mark.parametrize("path", ROUTE_GATED)

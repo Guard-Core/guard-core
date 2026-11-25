@@ -30,6 +30,7 @@ from guard_core.handlers._suspatterns_path_row_clearing import (
 )
 from guard_core.handlers._suspatterns_path_secret import (
     encoded_backslash_step_is_sensitive,
+    path_steps_toward_a_certificate,
     secret_path_candidate_is_sensitive,
 )
 from guard_core.handlers._suspatterns_pattern_table import (
@@ -127,7 +128,9 @@ _CANDIDATE_REJECTION_VALIDATORS: tuple[
     (
         _RECON_EXTENSION_PATH_RE,
         lambda m, context: (
-            path_only_extension_tail_is_valid(m) and recon_path_is_a_probe(m, context)
+            path_only_extension_tail_is_valid(m)
+            and not path_steps_toward_a_certificate(m.group())
+            and recon_path_is_a_probe(m, context)
         ),
     ),
     (
