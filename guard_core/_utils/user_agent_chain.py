@@ -228,9 +228,10 @@ def _literal_runs(branch: Branch) -> list[tuple[int, ...]]:
     runs: list[tuple[int, ...]] = []
     current: tuple[int, ...] = ()
     for atom, lo, hi in branch:
-        if atom.codepoint is not None and lo == hi and lo >= 1:
+        if atom.codepoint is not None and lo >= 1:
             current += (atom.codepoint,) * lo
-            continue
+            if lo == hi:
+                continue
         runs.append(current)
         current = ()
     runs.append(current)
@@ -283,7 +284,9 @@ def check_chain(chain: Chain) -> None:
     if not found or not all(found):
         raise refuse(
             "a segment without a literal to look for",
-            "add a literal of one or more characters to every segment",
+            "add a literal of one or more characters to every segment, or write a "
+            "repeat of a character as {1,n} instead of {0,n} (a class repeat such "
+            "as [ab]{1,2} has no single literal: put a literal next to it)",
         )
 
 
