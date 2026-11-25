@@ -25,9 +25,12 @@ from guard_core.sync._utils.user_agent_plan import build_plan_set, refusal_of
 from tests.user_agent_cost_cells import (
     ANCHORED_WORST,
     ANCHORED_WORST_HEADER,
+    JOINER_COUNTS,
+    JOINER_FORMS,
     NAMES,
     cells,
     headers_of,
+    joiner_patterns_of,
     opcode_count,
     patterns_of,
 )
@@ -36,6 +39,50 @@ V440 = {
     (3, 10): {0: 87, 1: 193, 10: 1147, 50: 5387},
     (3, 14): {0: 74, 1: 181, 10: 1144, 50: 5424},
     (3, 15): {0: 74, 1: 182, 10: 1154, 50: 5474},
+}
+
+# v4.4.0's count on the joiner forms of user_agent_cost_cells.JOINER_FORMS, measured
+# the same way on the exact pattern lists and headers (headers_of(512), one tuple entry
+# per shape in its order): `_user_agent_matches_blocked_pattern` of the v4.4.0 tree
+# (provenance printed), each cell in its own fresh process with PYTHONHASHSEED=0, two
+# processes per cell, the same count in both. v4.4.0's validator refused `.*zz`-like
+# forms with a joiner it could not prove linear; they were measured through the
+# function directly. A version without a row is held to the largest measured count.
+V440_JOINER = {
+    (3, 10): {
+        ("{name}.*zz", 1): (204, 205, 204, 204),
+        ("{name}.*zz", 10): (204, 1159, 204, 204),
+        ("{name}.*zz", 50): (204, 5399, 204, 204),
+        ("{name}.*z{1,3}", 1): (204, 205, 204, 204),
+        ("{name}.*z{1,3}", 10): (204, 1159, 204, 204),
+        ("{name}.*z{1,3}", 50): (204, 5399, 204, 204),
+        ("{name}.*crawler", 1): (205, 205, 205, 205),
+        ("{name}.*crawler", 10): (1159, 1159, 1159, 1159),
+        ("{name}.*crawler", 50): (5399, 5399, 5399, 5399),
+        ("{name}/[0-9]{1,3}", 1): (205, 205, 205, 205),
+        ("{name}/[0-9]{1,3}", 10): (1159, 1159, 1159, 1159),
+        ("{name}/[0-9]{1,3}", 50): (5399, 5399, 5399, 5399),
+        ("{name}[^/]*x", 1): (205, 205, 205, 205),
+        ("{name}[^/]*x", 10): (1159, 1159, 1159, 1159),
+        ("{name}[^/]*x", 50): (5399, 5399, 5399, 5399),
+    },
+    (3, 15): {
+        ("{name}.*zz", 1): (193, 195, 193, 193),
+        ("{name}.*zz", 10): (193, 1167, 193, 193),
+        ("{name}.*zz", 50): (193, 5487, 193, 193),
+        ("{name}.*z{1,3}", 1): (193, 195, 193, 193),
+        ("{name}.*z{1,3}", 10): (193, 1167, 193, 193),
+        ("{name}.*z{1,3}", 50): (193, 5487, 193, 193),
+        ("{name}.*crawler", 1): (195, 195, 195, 195),
+        ("{name}.*crawler", 10): (1167, 1167, 1167, 1167),
+        ("{name}.*crawler", 50): (5487, 5487, 5487, 5487),
+        ("{name}/[0-9]{1,3}", 1): (195, 195, 195, 195),
+        ("{name}/[0-9]{1,3}", 10): (1167, 1167, 1167, 1167),
+        ("{name}/[0-9]{1,3}", 50): (5487, 5487, 5487, 5487),
+        ("{name}[^/]*x", 1): (195, 195, 195, 195),
+        ("{name}[^/]*x", 10): (1167, 1167, 1167, 1167),
+        ("{name}[^/]*x", 50): (5487, 5487, 5487, 5487),
+    },
 }
 
 
@@ -57,6 +104,29 @@ def test_the_request_cell_is_at_or_below_v440(
     ours = opcode_count(lambda: _user_agent_matches_blocked_pattern(header, patterns))
 
     assert ours <= _v440_row()[len(patterns)], (cell, ours)
+
+
+def _joiner_bar(form: str, count: int, shape: str) -> int:
+    index = list(headers_of(512)).index(shape)
+    known = V440_JOINER.get(sys.version_info[:2])
+    if known is not None:
+        return known[(form, count)][index]
+    return max(row[(form, count)][index] for row in V440_JOINER.values())
+
+
+@pytest.mark.parametrize("shape", list(headers_of(512)))
+@pytest.mark.parametrize("count", JOINER_COUNTS)
+@pytest.mark.parametrize("form", JOINER_FORMS)
+def test_a_joiner_chain_cell_is_at_or_below_v440(
+    form: str, count: int, shape: str
+) -> None:
+    patterns = joiner_patterns_of(form, count)
+    header = headers_of(512)[shape]
+
+    assert all(refusal_of(p) is None for p in patterns)
+    ours = opcode_count(lambda: _user_agent_matches_blocked_pattern(header, patterns))
+
+    assert ours <= _joiner_bar(form, count, shape), (form, count, shape, ours)
 
 
 @pytest.mark.parametrize(("repeat", "twin"), [("z{1,3}", "z"), ("x{2,4}", "xx")])

@@ -27,12 +27,25 @@ NAMES = [
     "w3af", "openvas", "nessus", "qualys", "censys", "shodan", "semrush", "ahrefs",
 ]  # fmt: skip
 
+JOINER_FORMS = [
+    "{name}.*zz",
+    "{name}.*z{1,3}",
+    "{name}.*crawler",
+    "{name}/[0-9]{1,3}",
+    "{name}[^/]*x",
+]  # {name} is one of NAMES
+JOINER_COUNTS = (1, 10, 50)
+
 ANCHORED_WORST = r"^[a-z]{0,8}-[0-9]{0,8}-x{2,4}$"
 ANCHORED_WORST_HEADER = "a" * 8 + "-" + "1" * 8 + "-" + "x" * 4 + "y"
 
 
 def patterns_of(count: int) -> list[str]:
     return [rf"{n}/[0-9]{{1,3}}\.[0-9]{{1,3}}" for n in NAMES[:count]]
+
+
+def joiner_patterns_of(form: str, count: int) -> list[str]:
+    return [form.replace("{name}", name) for name in NAMES[:count]]
 
 
 def _octets(text: str) -> bytes:
