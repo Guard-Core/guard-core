@@ -224,17 +224,17 @@ def _passing(stops: Atom | None, utf8: bool) -> str:
     return _atom_text(Atom(None, True, stops.members, stops.wide), utf8)
 
 
-def _tail_of(chain: Chain, utf8: bool) -> "re.Pattern[bytes] | None":
-    """The pair's second segment behind its joiner as one regex, matched at the end
-    of the first segment: the joiner passes only what is not a stop, so the match is
-    exactly a start of the segment at or before the next stop."""
+def _whole_of(chain: Chain, utf8: bool) -> "re.Pattern[bytes] | None":
+    """A chain of two segments as one regex of the shape literal, joiner, literal:
+    the first segment, what the joiner passes, the second segment. It runs once per
+    request over a header of at most 512 octets (a longer one is blocked before the
+    plan runs), where a per-occurrence loop in Python costs far more than v4.4.0."""
     if len(chain.segments) != 2:
         return None
-    text = _segment_text(chain.segments[1], utf8)
+    first, second = (_segment_text(segment, utf8) for segment in chain.segments)
     end = "\\Z" if chain.end_anchored else ""
-    return re.compile(
-        f"(?:{_passing(chain.joiners[0], utf8)})*(?:{text}){end}".encode("ascii")
-    )
+    passing = _passing(chain.joiners[0], utf8)
+    return re.compile(f"(?:{first})(?:{passing})*(?:{second}){end}".encode("ascii"))
 
 
 def _shortest(option: tuple[tuple[int, ...], ...]) -> int:
@@ -290,7 +290,7 @@ def _form_of(chain: Chain, utf8: bool) -> Form | None:
         tuple(_joiner_scan(x, utf8) for x in chain.joiners),
         gate,
         _also_of(chain, utf8),
-        _tail_of(chain, utf8),
+        _whole_of(chain, utf8),
         not utf8,
         len(segments) == 1,
         chain.start_anchored,
@@ -378,41 +378,10 @@ def _single_matcher(form: Form, needed: bytes) -> Matcher:
 
 
 def _pair_matcher(
-    form: Form, tail: "re.Pattern[bytes]", one: bytes, other: bytes
+    form: Form, whole: "re.Pattern[bytes]", one: bytes, other: bytes
 ) -> Matcher:
-    """_walk for two segments, with its list setup and calls taken out: the chain
-    most patterns are, so a request pays for the searches and little else. The first
-    occurrence of the first segment decides each X-free run, so a failed run jumps
-    past its stop."""
-    first = form.segments[0]
-    find_first = first.rx.match if form.start_anchored else first.rx.search
-    join_second = tail.match
-    scan = form.joiners[0]
-    find_stop = None if scan is None or form.start_anchored else scan.search
-    reach = first.max_bytes
-    exact = form.latin1  # one octet per character: every match is `reach` long
-
-    def matches(data: bytes) -> bool:
-        if one not in data or other not in data:
-            return False
-        low = 0
-        while True:
-            head = find_first(data, low)
-            if head is None:
-                return False
-            after = head.end()
-            if join_second(data, after) is not None:
-                return True
-            if find_stop is None:
-                return False
-            hit = find_stop(data, after)
-            if hit is None:
-                return False
-            low = hit.start() - reach + 1
-            if not exact:
-                low = max(head.start() + 1, low)
-
-    return matches
+    find = whole.match if form.start_anchored else whole.search
+    return lambda data: one in data and other in data and find(data) is not None
 
 
 def _needs_of(gates: tuple[tuple[bytes, ...], ...]) -> tuple[bytes, bytes] | None:

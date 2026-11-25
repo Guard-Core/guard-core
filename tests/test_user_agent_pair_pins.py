@@ -7,9 +7,13 @@ import re
 
 import pytest
 
+from guard_core._utils import user_agent_plan
+from guard_core._utils.user_agent_chain import parse_pattern
 from guard_core._utils.user_agent_plan import plan_set_of
+from guard_core.detection_engine.compiler import PatternCompiler
 from guard_core.models import SecurityConfig
 from guard_core.utils import is_user_agent_allowed
+from tests.user_agent_cost_cells import ADVERSARIAL_FORMS
 
 PAIRS = [
     "bot.*zz",
@@ -95,3 +99,19 @@ def test_a_plan_set_answers_each_encoding_with_its_own_entries() -> None:
         "bot.*zz",
         "curl/[0-9]",
     ]
+
+
+@pytest.mark.parametrize("form", list(ADVERSARIAL_FORMS.values()) + ["^bot[^/]*x$"])
+@pytest.mark.parametrize("utf8", [False, True])
+def test_the_regex_of_a_pair_passes_the_engines_own_redos_validator(
+    form: str, utf8: bool
+) -> None:
+    chain = parse_pattern(form.replace("{name}", "bot"))[0]
+    whole = user_agent_plan._whole_of(chain, utf8)
+    assert whole is not None
+
+    safe, reason = PatternCompiler().validate_pattern_safety(
+        whole.pattern.decode("ascii"), max_content_length=512, flags=0
+    )
+
+    assert safe, reason

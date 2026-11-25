@@ -20,6 +20,7 @@ import sys
 
 import pytest
 
+from guard_core.sync._utils import user_agent_plan
 from guard_core.sync._utils.detection_scan import _user_agent_matches_blocked_pattern
 from guard_core.sync._utils.user_agent_plan import build_plan_set, refusal_of
 from tests.user_agent_cost_cells import (
@@ -27,13 +28,17 @@ from tests.user_agent_cost_cells import (
     ANCHORED_WORST_HEADER,
     JOINER_COUNTS,
     JOINER_FORMS,
+    MINIMAL_ADVERSARIAL,
     NAMES,
+    adversarial_cells,
     cells,
+    chars_handed_to_re,
     headers_of,
     joiner_patterns_of,
     opcode_count,
     patterns_of,
 )
+from tests.user_agent_v440_cells import V440_CHARS, V440_OPCODES
 
 V440 = {
     (3, 10): {0: 87, 1: 193, 10: 1147, 50: 5387},
@@ -193,3 +198,67 @@ def test_a_chain_at_the_segment_cap_parses_in_a_bounded_number_of_opcodes() -> N
     assert refusal_of(pattern) is None
 
     assert opcode_count(lambda: refusal_of(pattern)) <= 30_000
+
+
+def _v440_opcodes(key: tuple[str, str, int, str]) -> int:
+    known = V440_OPCODES.get(sys.version_info[:2])
+    if known is not None:
+        return known[key]
+    return max(row[key] for row in V440_OPCODES.values())
+
+
+def _handed_to_re(header: str, patterns: list[str]) -> int:
+    return chars_handed_to_re(
+        lambda: _user_agent_matches_blocked_pattern(header, patterns),
+        [user_agent_plan],
+        user_agent_plan._plan_sets.clear,
+    )
+
+
+V440_MINIMAL = {(3, 10): 206, (3, 15): 196}
+_ADVERSARIAL = adversarial_cells()
+
+
+@pytest.mark.parametrize(
+    ("form", "count", "kind", "patterns", "header"),
+    _ADVERSARIAL,
+    ids=[f"{c[0]}-{c[1]}-{c[2]}" for c in _ADVERSARIAL],
+)
+def test_an_adversarial_joiner_cell_is_at_or_below_v440(
+    form: str, count: int, kind: str, patterns: list[str], header: str
+) -> None:
+    key = ("adv", form, count, kind)
+    ours = opcode_count(lambda: _user_agent_matches_blocked_pattern(header, patterns))
+
+    assert ours <= _v440_opcodes(key), (key, ours)
+    assert _handed_to_re(header, patterns) <= V440_CHARS[key], key
+
+
+def test_the_minimal_adversarial_cell_is_at_or_below_v440() -> None:
+    # `bot[^/]*zz` on ("zz " + "bot/" * 200)[:512]: v4.4.0 measured as the cells above
+    # (3.10 206, 3.15 196, 512 characters handed to re); 5700 and 97540 before
+    pattern, header = MINIMAL_ADVERSARIAL
+    bar = V440_MINIMAL.get(sys.version_info[:2], max(V440_MINIMAL.values()))
+
+    ours = opcode_count(lambda: _user_agent_matches_blocked_pattern(header, [pattern]))
+
+    assert ours <= bar
+    assert _handed_to_re(header, [pattern]) <= 512
+
+
+@pytest.mark.parametrize("shape", list(headers_of(512)))
+@pytest.mark.parametrize("count", JOINER_COUNTS)
+@pytest.mark.parametrize("form", JOINER_FORMS)
+def test_a_joiner_chain_cell_hands_re_no_more_than_v440(
+    form: str, count: int, shape: str
+) -> None:
+    patterns = joiner_patterns_of(form, count)
+    header = headers_of(512)[shape]
+    # v4.4.0 hands characters, this plan octets (the cap's unit): a header with
+    # characters above U+00FF is longer in octets than in characters, by that ratio
+    octets = len(user_agent_plan.user_agent_octets(header)[0])
+    bar = V440_CHARS[("r1", form, count, shape)] * octets // len(header)
+
+    ours = _handed_to_re(header, patterns)
+
+    assert ours <= bar, ours
