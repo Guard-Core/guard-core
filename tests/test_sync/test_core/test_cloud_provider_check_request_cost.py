@@ -30,6 +30,7 @@ from guard_core.sync.handlers._cloud_provider_registry import _parsed_cloud_sele
 from guard_core.sync.handlers._cloud_range_index import NetworkIndex
 from guard_core.sync.handlers.cloud_handler import CloudManager
 from guard_core.sync.protocols.request_protocol import SyncGuardRequest
+from tests.bounded_threads import FastSwitchGate
 
 
 def _the_steady_state_path_of_v440(check: CloudProviderCheck, request: Mock) -> None:
@@ -1066,20 +1067,21 @@ def _race_a_disturbance_against_the_checks(
     disturb_once: Callable[[], None],
     check_once: Callable[[int], list[str]],
 ) -> tuple[int, list[str]]:
-    """Several checkers and one disturber start on one barrier and run on the
-    shortest switch interval. Returns the disturbances that landed while the
-    checkers ran and every problem seen: what ``check_once`` reports, an exception
-    in any thread, a checker that stopped short, a thread left alive."""
+    """Several checkers and one disturber park on one gate that sets the
+    shortest switch interval once all are parked. Returns the disturbances that
+    landed while the checkers ran and every problem seen: what ``check_once``
+    reports, an exception in any thread, a checker that stopped short, a thread
+    left alive."""
     problems: list[str] = []
     done = [0] * _RACE_CHECKERS
     landed = [0]
     stop = threading.Event()
     installing = threading.Lock()
-    start = threading.Barrier(_RACE_CHECKERS + 1)
+    gate = FastSwitchGate(_RACE_CHECKERS + 1)
 
     def disturb_in_a_loop() -> None:
         try:
-            start.wait()
+            gate.wait()
             while not stop.is_set():
                 disturb_once()
                 landed[0] += 1
@@ -1088,7 +1090,7 @@ def _race_a_disturbance_against_the_checks(
 
     def check_in_a_loop(index: int) -> None:
         try:
-            start.wait()
+            gate.wait()
             # One thread at a time: two threads installing a trace function together
             # fail with "Cannot install a trace function while another trace function
             # is being installed", and the others then wait on the barrier for good.
@@ -1103,9 +1105,8 @@ def _race_a_disturbance_against_the_checks(
         finally:
             sys.settrace(None)
 
-    hook, interval = threading.excepthook, sys.getswitchinterval()
+    hook = threading.excepthook
     threading.excepthook = lambda args: problems.append(f"hook: {args.exc_value!r}")
-    sys.setswitchinterval(1e-6)
     try:
         disturber = threading.Thread(target=disturb_in_a_loop)
         checkers = [
@@ -1120,8 +1121,9 @@ def _race_a_disturbance_against_the_checks(
         stop.set()
         disturber.join(timeout=60)
     finally:
-        sys.setswitchinterval(interval)
+        gate.restore()
         threading.excepthook = hook
+    gate.assert_in_effect(_RACE_CHECKERS + 1)
     problems.extend(
         f"checker {index} did {count} of {iterations}"
         for index, count in enumerate(done)
