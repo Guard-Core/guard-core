@@ -1499,6 +1499,158 @@
       }
     },
     {
+      "id": "http_split_encoded_header",
+      "input": {
+        "content": "en%0d%0aSet-Cookie:%20injected=1",
+        "context": "header"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|Location:|Set-Cookie:)(?#url-decoded view)",
+            "match": "\nSet-Cookie:",
+            "position": 3,
+            "category": "http_split",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 32,
+        "processed_length": 25,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "http_split_encoded_query_location",
+      "input": {
+        "content": "x%0d%0aLocation:%20https://evil.example/",
+        "context": "query_param"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|Location:|Set-Cookie:)(?#url-decoded view)",
+            "match": "\nLocation:",
+            "position": 2,
+            "category": "http_split",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 40,
+        "processed_length": 33,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "http_split_encoded_path",
+      "input": {
+        "content": "/r/x%0aHTTP/1.1%20500",
+        "context": "url_path"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|Location:|Set-Cookie:)(?#url-decoded view)",
+            "match": "\nHTTP/1.1",
+            "position": 4,
+            "category": "http_split",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 21,
+        "processed_length": 17,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "http_split_encoded_body",
+      "input": {
+        "content": "x%0a%0a%0aSet-Cookie:%20x=y",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|Location:|Set-Cookie:)(?#url-decoded view)",
+            "match": "\nSet-Cookie:",
+            "position": 3,
+            "category": "http_split",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 27,
+        "processed_length": 17,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "http_split_literal_body",
+      "input": {
+        "content": "x\r\nLocation: https://evil.example/",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|Location:|Set-Cookie:)",
+            "match": "\nLocation:",
+            "position": 2,
+            "category": "http_split",
+            "weight": 1.0
+          },
+          {
+            "type": "regex",
+            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|Location:|Set-Cookie:)(?#url-decoded view)",
+            "match": "\nLocation:",
+            "position": 2,
+            "category": "http_split",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 34,
+        "processed_length": 33,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "http_split_double_encoded_query",
+      "input": {
+        "content": "x%250d%250aSet-Cookie:%20a=b",
+        "context": "query_param"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|Location:|Set-Cookie:)(?#url-decoded view)",
+            "match": "\nSet-Cookie:",
+            "position": 2,
+            "category": "http_split",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 28,
+        "processed_length": 17,
+        "detection_method": "enhanced"
+      }
+    },
+    {
       "id": "xml_xxe_file",
       "input": {
         "content": "<?xml version=\"1.0\"?><!DOCTYPE r [<!ENTITY x SYSTEM \"file:///etc/passwd\">]><r>&x;</r>",

@@ -348,6 +348,16 @@ MISC_INJECTION_SUITE = [
     ),
     ("http_split_crlf_cookie", "header", "en\r\nSet-Cookie: injected=1"),
     ("http_split_double_crlf", "query_param", "%0d%0a%0d%0aGET /admin HTTP/1.1"),
+    ("http_split_encoded_header", "header", "en%0d%0aSet-Cookie:%20injected=1"),
+    (
+        "http_split_encoded_query_location",
+        "query_param",
+        "x%0d%0aLocation:%20https://evil.example/",
+    ),
+    ("http_split_encoded_path", "url_path", "/r/x%0aHTTP/1.1%20500"),
+    ("http_split_encoded_body", "request_body", "x%0a%0a%0aSet-Cookie:%20x=y"),
+    ("http_split_literal_body", "request_body", "x\r\nLocation: https://evil.example/"),
+    ("http_split_double_encoded_query", "query_param", "x%250d%250aSet-Cookie:%20a=b"),
     (
         "xml_xxe_file",
         "request_body",
