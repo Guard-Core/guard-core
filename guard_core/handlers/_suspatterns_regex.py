@@ -19,6 +19,7 @@ from guard_core._utils.detection_scan import (
     _SCAN_TIME_BUDGET_EXHAUSTED_PATTERN,
     _charge_inline_cpu,
     _close_cpu_pass,
+    _joined_remainder_scan,
     _open_cpu_pass,
     _record_scan_time,
     _redact_pattern_source,
@@ -51,6 +52,9 @@ from guard_core.detection_engine.compiler import (
 )
 from guard_core.exceptions import PatternScanError
 from guard_core.handlers._suspatterns_applicable import (
+    HTTP_SPLIT_ANY_NAME,
+    HTTP_SPLIT_LISTED_NAMES,
+    HTTP_SPLIT_NO_ROWS,
     _applicable_patterns,
     _tail_was_skipped,
 )
@@ -264,6 +268,31 @@ def _record_budget_exhaustion(
     threats.append(budget_threat)
     matched_patterns.append(_SCAN_TIME_BUDGET_EXHAUSTED_PATTERN)
     timeouts.append(_SCAN_TIME_BUDGET_EXHAUSTED_PATTERN)
+
+
+_URL_CARRYING_HEADERS = frozenset({"referer", "origin"})
+_ANY_HEADER_NAME_CONTEXTS = frozenset({"header", "url_path"})
+
+
+def _http_split_rule(
+    normalized: str, context: str, url_decoded_view_only: bool | None
+) -> str:
+    if _joined_remainder_scan.get():
+        # a joined remainder block holds one `Name: value` line per header or part,
+        # so every line after the first would read as a header after a CRLF; the
+        # units that carry a CR or LF are scanned on their own
+        return HTTP_SPLIT_NO_ROWS
+    if normalized not in _ANY_HEADER_NAME_CONTEXTS:
+        return HTTP_SPLIT_LISTED_NAMES
+    # A GET form's multi-line text reaches the next request percent-encoded inside
+    # a Referer or Origin URL, so their decoded view takes the listed names only
+    # (a raw CR or LF in the value still takes any name).
+    if (
+        url_decoded_view_only is True
+        and context.partition(":")[2].lower() in _URL_CARRYING_HEADERS
+    ):
+        return HTTP_SPLIT_LISTED_NAMES
+    return HTTP_SPLIT_ANY_NAME
 
 
 class _SusPatternsRegexMixin(_SusPatternsRegistryMixin, _SusPatternsEnhancedMixin):
@@ -524,6 +553,9 @@ class _SusPatternsRegexMixin(_SusPatternsRegistryMixin, _SusPatternsEnhancedMixi
             normalized_context=normalized,
             enabled_categories=enabled_categories,
             nul_tail_rows=nul_tail_rows,
+            http_split_rule=_http_split_rule(
+                normalized, context, url_decoded_view_only
+            ),
         )
 
         applicable_patterns, skipped_tail = _whole_value_rows_and_tail(

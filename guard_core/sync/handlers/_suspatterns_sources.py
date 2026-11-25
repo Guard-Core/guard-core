@@ -85,6 +85,7 @@ _CTX_TEMPLATE = frozenset(
 _CTX_HTTP_SPLIT = frozenset(
     {"header", "query_param", "url_path", "request_body", "unknown"}
 )
+_CTX_HTTP_SPLIT_ANY_HEADER_NAME = frozenset({"header", "url_path"})
 _CTX_SENSITIVE_FILE = frozenset({"url_path", "query_param", "request_body", "unknown"})
 _EMBEDDED_JSON_LEAF_CONTEXT_SUFFIX = ":embedded_json"
 
@@ -414,7 +415,14 @@ _PATTERNS = LazyPatterns(
 __getattr__ = module_attribute_lookup(_PATTERNS)
 
 
-_HTTP_SPLIT_CRLF_RE = r"[\r\n][^\S\r\n]*(?:HTTP\/[0-9.]+|Location:|Set-Cookie:)"
+_HTTP_SPLIT_LISTED_HEADER_NAMES = (
+    r"Set-Cookie|Location|Refresh|Content-Type|Content-Length|Content-Disposition"
+    r"|Transfer-Encoding|Content-Security-Policy|Access-Control-Allow-Origin"
+    r"|Access-Control-Allow-Credentials|Link|Cache-Control"
+)
+_HTTP_SPLIT_CRLF_RE = (
+    r"[\r\n][^\S\r\n]*(?:HTTP\/[0-9.]+|(?:" + _HTTP_SPLIT_LISTED_HEADER_NAMES + r"):)"
+)
 _SQLI_ORDER_BY_TERMINATOR_RE = (
     r"(?i)\bORDER\s+BY\s+\d+\s*(?:--|#|;|\)|,|/\*|\Z)"
     r"|(?<=[=?&])ORDER\s+BY\s+\d+\s*\n"

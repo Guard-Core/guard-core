@@ -77,6 +77,9 @@ _json_depth_warned: contextvars.ContextVar[bool] = contextvars.ContextVar(
 _binary_min_run: contextvars.ContextVar[int] = contextvars.ContextVar(
     "guard_core_detection_binary_min_run", default=_DEFAULT_BINARY_MIN_RUN_LENGTH
 )
+_joined_remainder_scan: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "guard_core_detection_joined_remainder_scan", default=False
+)
 _scan_time_cap: contextvars.ContextVar[float | None] = contextvars.ContextVar(
     "guard_core_detection_scan_time_cap", default=None
 )
