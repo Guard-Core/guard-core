@@ -162,6 +162,7 @@ SKIP_TESTS = {
     "test_fixture_spec_version.py",
     "test_corpus_route_template_seam.py",
     "test_fixture_generator_suite_order.py",
+    "test_user_agent_corpus_cases.py",
     "test_unasync_check_passes_on_the_repo.py",
     "test_cloud_switch_adoption.py",
     "test_perf_gate_rules.py",

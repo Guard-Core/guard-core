@@ -33,7 +33,7 @@ def _generate(out: Path, kinds: list[str]) -> None:
         [sys.executable, "-c", _PROBE, str(out), ",".join(kinds)],
         capture_output=True,
         text=True,
-        cwd=_REPO_ROOT,
+        cwd=out,
         env={
             **os.environ,
             "PYTHONDONTWRITEBYTECODE": "1",

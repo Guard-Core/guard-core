@@ -346,6 +346,149 @@
    }
   },
   {
+   "id": "ua_accept_31",
+   "input": {
+    "op": "accept",
+    "pattern": "^"
+   },
+   "expected": {
+    "accepted": false,
+    "kind": "blocked_user_agents.unsupported_syntax"
+   }
+  },
+  {
+   "id": "ua_accept_32",
+   "input": {
+    "op": "accept",
+    "pattern": "$"
+   },
+   "expected": {
+    "accepted": false,
+    "kind": "blocked_user_agents.unsupported_syntax"
+   }
+  },
+  {
+   "id": "ua_accept_33",
+   "input": {
+    "op": "accept",
+    "pattern": "\\A"
+   },
+   "expected": {
+    "accepted": false,
+    "kind": "blocked_user_agents.unsupported_syntax"
+   }
+  },
+  {
+   "id": "ua_accept_34",
+   "input": {
+    "op": "accept",
+    "pattern": "\\Z"
+   },
+   "expected": {
+    "accepted": false,
+    "kind": "blocked_user_agents.unsupported_syntax"
+   }
+  },
+  {
+   "id": "ua_accept_35",
+   "input": {
+    "op": "accept",
+    "pattern": "^|$"
+   },
+   "expected": {
+    "accepted": false,
+    "kind": "blocked_user_agents.unsupported_syntax"
+   }
+  },
+  {
+   "id": "ua_accept_36",
+   "input": {
+    "op": "accept",
+    "pattern": "^.*"
+   },
+   "expected": {
+    "accepted": false,
+    "kind": "blocked_user_agents.unsupported_syntax"
+   }
+  },
+  {
+   "id": "ua_accept_37",
+   "input": {
+    "op": "accept",
+    "pattern": ".*$"
+   },
+   "expected": {
+    "accepted": false,
+    "kind": "blocked_user_agents.unsupported_syntax"
+   }
+  },
+  {
+   "id": "ua_accept_38",
+   "input": {
+    "op": "accept",
+    "pattern": "^$"
+   },
+   "expected": {
+    "accepted": true,
+    "kind": null
+   }
+  },
+  {
+   "id": "ua_accept_39",
+   "input": {
+    "op": "accept",
+    "pattern": "bot.*z{1,3}"
+   },
+   "expected": {
+    "accepted": true,
+    "kind": null
+   }
+  },
+  {
+   "id": "ua_accept_40",
+   "input": {
+    "op": "accept",
+    "pattern": "bot.*x{2,4}"
+   },
+   "expected": {
+    "accepted": true,
+    "kind": null
+   }
+  },
+  {
+   "id": "ua_accept_41",
+   "input": {
+    "op": "accept",
+    "pattern": "^bot.*z{1,2}"
+   },
+   "expected": {
+    "accepted": true,
+    "kind": null
+   }
+  },
+  {
+   "id": "ua_accept_42",
+   "input": {
+    "op": "accept",
+    "pattern": "bot.*z{0,3}"
+   },
+   "expected": {
+    "accepted": false,
+    "kind": "blocked_user_agents.unsupported_syntax"
+   }
+  },
+  {
+   "id": "ua_accept_43",
+   "input": {
+    "op": "accept",
+    "pattern": "[ab]{1,2}"
+   },
+   "expected": {
+    "accepted": false,
+    "kind": "blocked_user_agents.unsupported_syntax"
+   }
+  },
+  {
    "id": "ua_verdict_00",
    "input": {
     "op": "verdict",
@@ -987,6 +1130,132 @@
     "blocked": true,
     "kind": "blocked_user_agents.over_length",
     "octets": 514
+   }
+  },
+  {
+   "id": "ua_verdict_46",
+   "input": {
+    "op": "verdict",
+    "pattern": "bot.*z{1,3}",
+    "header": "bot/1 zz",
+    "header_octets_hex": "626f742f31207a7a"
+   },
+   "expected": {
+    "blocked": true,
+    "kind": null,
+    "octets": 8
+   }
+  },
+  {
+   "id": "ua_verdict_47",
+   "input": {
+    "op": "verdict",
+    "pattern": "bot.*z{1,3}",
+    "header": "bot/1 z",
+    "header_octets_hex": "626f742f31207a"
+   },
+   "expected": {
+    "blocked": true,
+    "kind": null,
+    "octets": 7
+   }
+  },
+  {
+   "id": "ua_verdict_48",
+   "input": {
+    "op": "verdict",
+    "pattern": "bot.*z{1,3}",
+    "header": "bot/1",
+    "header_octets_hex": "626f742f31"
+   },
+   "expected": {
+    "blocked": false,
+    "kind": null,
+    "octets": 5
+   }
+  },
+  {
+   "id": "ua_verdict_49",
+   "input": {
+    "op": "verdict",
+    "pattern": "bot.*x{2,4}",
+    "header": "bot/1 xx",
+    "header_octets_hex": "626f742f31207878"
+   },
+   "expected": {
+    "blocked": true,
+    "kind": null,
+    "octets": 8
+   }
+  },
+  {
+   "id": "ua_verdict_50",
+   "input": {
+    "op": "verdict",
+    "pattern": "bot.*x{2,4}",
+    "header": "bot/1 xxxxx",
+    "header_octets_hex": "626f742f31207878787878"
+   },
+   "expected": {
+    "blocked": true,
+    "kind": null,
+    "octets": 11
+   }
+  },
+  {
+   "id": "ua_verdict_51",
+   "input": {
+    "op": "verdict",
+    "pattern": "bot.*x{2,4}",
+    "header": "bot/1 x",
+    "header_octets_hex": "626f742f312078"
+   },
+   "expected": {
+    "blocked": false,
+    "kind": null,
+    "octets": 7
+   }
+  },
+  {
+   "id": "ua_verdict_52",
+   "input": {
+    "op": "verdict",
+    "pattern": "^bot.*z{1,2}",
+    "header": "bot/1 z",
+    "header_octets_hex": "626f742f31207a"
+   },
+   "expected": {
+    "blocked": true,
+    "kind": null,
+    "octets": 7
+   }
+  },
+  {
+   "id": "ua_verdict_53",
+   "input": {
+    "op": "verdict",
+    "pattern": "^bot.*z{1,2}",
+    "header": "a bot/1 z",
+    "header_octets_hex": "6120626f742f31207a"
+   },
+   "expected": {
+    "blocked": false,
+    "kind": null,
+    "octets": 9
+   }
+  },
+  {
+   "id": "ua_verdict_54",
+   "input": {
+    "op": "verdict",
+    "pattern": "^bot.*z{1,2}",
+    "header": "bot/1",
+    "header_octets_hex": "626f742f31"
+   },
+   "expected": {
+    "blocked": false,
+    "kind": null,
+    "octets": 5
    }
   }
  ]

@@ -10,7 +10,9 @@ gives the same verdict whatever else the header holds.
 import logging
 import re
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 
 from guard_core.sync._utils.user_agent_chain import needs_scan as chain_needs_scan
 from guard_core.sync._utils.user_agent_chain import (
@@ -52,12 +54,16 @@ class Form:
     segments: tuple[SegmentPlan, ...]
     joiners: "tuple[re.Pattern[bytes] | None, ...]"
     gate: tuple[bytes, ...]
+    also: tuple[tuple[bytes, ...], ...]
+    tail: "re.Pattern[bytes] | None"
+    latin1: bool
     single: bool
     start_anchored: bool
     end_anchored: bool
 
 
-Entry = tuple[str, Form]
+Matcher = Callable[[bytes], bool]
+Entry = tuple[str, Matcher]
 
 
 class PlanSet:
@@ -65,17 +71,17 @@ class PlanSet:
     UTF-8 forms the first time a header needs them (most headers are ASCII, and a
     compile costs far more than a request)."""
 
-    __slots__ = ("_parsed", "_latin1", "_utf8", "needs_scan")
+    __slots__ = ("_parsed", "latin1", "_utf8", "needs_scan")
 
     def __init__(self, parsed: tuple[tuple[str, Chain], ...]) -> None:
         self._parsed = parsed
         self.needs_scan = any(chain_needs_scan(chain) for _, chain in parsed)
-        self._latin1 = _entries_of(parsed, False)
+        self.latin1 = _entries_of(parsed, False)
         self._utf8: tuple[Entry, ...] | None = None
 
     def entries_for(self, utf8: bool) -> tuple[Entry, ...]:
         if not utf8:
-            return self._latin1
+            return self.latin1
         if self._utf8 is None:
             self._utf8 = _entries_of(self._parsed, True)
         return self._utf8
@@ -193,8 +199,12 @@ def _segment_max_width(segment: Segment, utf8: bool) -> int:
     )
 
 
+def _segment_text(segment: Segment, utf8: bool) -> str:
+    return "".join(_alt_text(alt, utf8) for alt in segment)
+
+
 def _segment_plan(segment: Segment, utf8: bool, *, ends_chain: bool) -> SegmentPlan:
-    text = "".join(_alt_text(alt, utf8) for alt in segment)
+    text = _segment_text(segment, utf8)
     rx = re.compile(text.encode("ascii"))
     # rx_end is read only for the last segment of an end-anchored chain
     rx_end = re.compile(f"(?:{text})\\Z".encode("ascii")) if ends_chain else rx
@@ -207,17 +217,58 @@ def _joiner_scan(stops: Atom | None, utf8: bool) -> "re.Pattern[bytes] | None":
     return re.compile(_atom_text(stops, utf8).encode("ascii"))
 
 
+def _passing(stops: Atom | None, utf8: bool) -> str:
+    """What a joiner consumes: every character but the stops."""
+    if stops is None:
+        return "[\\x00-\\xff]"
+    return _atom_text(Atom(None, True, stops.members, stops.wide), utf8)
+
+
+def _whole_of(chain: Chain, utf8: bool) -> "re.Pattern[bytes] | None":
+    """A chain of two segments as one regex of the shape literal, joiner, literal:
+    the first segment, what the joiner passes, the second segment. It runs once per
+    request over a header of at most 512 octets (a longer one is blocked before the
+    plan runs), where a per-occurrence loop in Python costs far more than v4.4.0."""
+    if len(chain.segments) != 2:
+        return None
+    first, second = (_segment_text(segment, utf8) for segment in chain.segments)
+    end = "\\Z" if chain.end_anchored else ""
+    passing = _passing(chain.joiners[0], utf8)
+    return re.compile(f"(?:{first})(?:{passing})*(?:{second}){end}".encode("ascii"))
+
+
 def _shortest(option: tuple[tuple[int, ...], ...]) -> int:
     return min(len(literal) for literal in option)
 
 
+def _options_of(chain: Chain) -> list[tuple[tuple[int, ...], ...]]:
+    options = [required_literals(segment) for segment in chain.segments if segment]
+    return [option for option in options if option]
+
+
 def _gate_of(chain: Chain, utf8: bool) -> tuple[bytes, ...] | None:
     """The literals one of which a match needs; None when none can be encoded."""
-    options = [required_literals(segment) for segment in chain.segments if segment]
-    best = max((option for option in options if option), key=_shortest, default=())
-    raws = [_encode_literal(literal, utf8) for literal in best]
-    kept = tuple(raw for raw in raws if raw is not None)
+    best = max(_options_of(chain), key=_shortest, default=())
+    kept = _encoded_literals(best, utf8)
     return kept or (None if best else ())
+
+
+def _also_of(chain: Chain, utf8: bool) -> tuple[tuple[bytes, ...], ...]:
+    """The same for every other segment (one that has no encodable literal adds no
+    check: the search of its segment answers)."""
+    options = _options_of(chain)
+    if not options:
+        return ()
+    best = max(range(len(options)), key=lambda i: _shortest(options[i]))
+    others = (_encoded_literals(o, utf8) for i, o in enumerate(options) if i != best)
+    return tuple(gate for gate in others if gate)
+
+
+def _encoded_literals(
+    option: tuple[tuple[int, ...], ...], utf8: bool
+) -> tuple[bytes, ...]:
+    raws = [_encode_literal(literal, utf8) for literal in option]
+    return tuple(raw for raw in raws if raw is not None)
 
 
 def _encode_literal(literal: tuple[int, ...], utf8: bool) -> bytes | None:
@@ -238,6 +289,9 @@ def _form_of(chain: Chain, utf8: bool) -> Form | None:
         segments,
         tuple(_joiner_scan(x, utf8) for x in chain.joiners),
         gate,
+        _also_of(chain, utf8),
+        _whole_of(chain, utf8),
+        not utf8,
         len(segments) == 1,
         chain.start_anchored,
         chain.end_anchored,
@@ -246,7 +300,9 @@ def _form_of(chain: Chain, utf8: bool) -> Form | None:
 
 def _entries_of(parsed: tuple[tuple[str, Chain], ...], utf8: bool) -> tuple[Entry, ...]:
     forms = [(pattern, _form_of(chain, utf8)) for pattern, chain in parsed]
-    return tuple((pattern, form) for pattern, form in forms if form is not None)
+    return tuple(
+        (pattern, _matcher_of(form)) for pattern, form in forms if form is not None
+    )
 
 
 def refusal_of(pattern: str) -> UnsupportedUserAgentSyntax | None:
@@ -307,28 +363,63 @@ def _walk(form: Form, data: bytes) -> bool:
         index = before
 
 
-def _single_matches(form: Form, data: bytes) -> bool:
+def _single_matcher(form: Form, needed: bytes) -> Matcher:
     segment = form.segments[0]
     if not form.end_anchored:
-        return (segment.rx.match if form.start_anchored else segment.rx.search)(
-            data
-        ) is not None
+        find = segment.rx.match if form.start_anchored else segment.rx.search
+        return lambda data: needed in data and find(data) is not None
+    reach, find_end = segment.max_bytes, segment.rx_end.search
     if form.start_anchored:
-        return segment.rx.fullmatch(data) is not None
-    start = max(0, len(data) - segment.max_bytes)
-    return segment.rx_end.search(data, start) is not None
+        full = segment.rx.fullmatch
+        return lambda data: needed in data and full(data) is not None
+    return lambda data: (
+        needed in data and find_end(data, max(0, len(data) - reach)) is not None
+    )
 
 
-def _form_matches(form: Form, data: bytes) -> bool:
-    for literal in form.gate:
-        if literal in data:
-            break
-    else:
-        if form.gate:
-            return False
+def _pair_matcher(
+    form: Form, whole: "re.Pattern[bytes]", one: bytes, other: bytes
+) -> Matcher:
+    find = whole.match if form.start_anchored else whole.search
+    return lambda data: one in data and other in data and find(data) is not None
+
+
+def _needs_of(gates: tuple[tuple[bytes, ...], ...]) -> tuple[bytes, bytes] | None:
+    """The literals a header must hold, when each of at most two segments has one
+    (b"" is held by every header)."""
+    if len(gates) > 2 or any(len(gate) != 1 for gate in gates):
+        return None
+    one, other = (*(gate[0] for gate in gates), b"", b"")[:2]
+    return one, other
+
+
+def _gated(gates: tuple[tuple[bytes, ...], ...], matches: Matcher) -> Matcher:
+    """matches behind the segments' literals: a header without one of a segment's
+    literals cannot match, and the check is a C find."""
+    if not gates:
+        return matches
+
+    def gated(data: bytes) -> bool:
+        for gate in gates:
+            for literal in gate:
+                if literal in data:
+                    break
+            else:
+                return False
+        return matches(data)
+
+    return gated
+
+
+def _matcher_of(form: Form) -> Matcher:
+    gates = ((form.gate,) if form.gate else ()) + form.also
+    needs = _needs_of(gates)
+    one, other = needs or (b"", b"")
     if form.single:
-        return _single_matches(form, data)
-    return _walk(form, data)
+        return _gated(() if needs else gates, _single_matcher(form, one))
+    if form.tail is None:
+        return _gated(gates, partial(_walk, form))
+    return _gated(() if needs else gates, _pair_matcher(form, form.tail, one, other))
 
 
 def user_agent_octets(user_agent: str) -> tuple[bytes, bool]:
@@ -339,12 +430,17 @@ def user_agent_octets(user_agent: str) -> tuple[bytes, bool]:
 
 
 def user_agent_verdict(plans: PlanSet, user_agent: str) -> UserAgentVerdict | None:
-    octets, utf8 = user_agent_octets(user_agent)
+    try:
+        octets = user_agent.encode("latin-1")
+        entries = plans.latin1
+    except UnicodeEncodeError:
+        octets = user_agent.encode("utf-8", "surrogatepass")
+        entries = plans.entries_for(True)
     if len(octets) > MAX_HEADER_OCTETS and plans.needs_scan:
         return UserAgentVerdict(None, len(octets))
     data = octets.lower()
-    for pattern, form in plans.entries_for(utf8):
-        if _form_matches(form, data):
+    for pattern, matches in entries:
+        if matches(data):
             return UserAgentVerdict(pattern, None)
     return None
 
@@ -371,9 +467,13 @@ def build_plan_set(patterns: tuple[str, ...]) -> PlanSet:
 def plan_set_of(patterns: list[str]) -> PlanSet:
     """The compiled plans of a pattern list, built once per distinct list."""
     key = tuple(patterns)
-    known = _plan_sets.get(key)
-    if known is not None:
-        return known
+    try:
+        return _plan_sets[key]
+    except KeyError:
+        return _remember_plan_set(key)
+
+
+def _remember_plan_set(key: tuple[str, ...]) -> PlanSet:
     built = build_plan_set(key)
     with _plan_sets_guard:
         if len(_plan_sets) >= _PLAN_SET_CACHE_SIZE:
