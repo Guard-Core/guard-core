@@ -819,10 +819,9 @@ NON_REQUEST_PRODUCERS: dict[str, str] = {
         "on while enable_rate_limiting is False; adapter init only, no request "
         "in scope"
     ),
-    "core/initialization/_handler_initializer_steps.py:"
-    "_HandlerInitializerStepsMixin._run_lazy_init_in_scope": (
-        "lines 39,47: lazy cloud-IP/geo-IP init failure warnings; adapter "
-        "init only, no request in scope"
+    "core/initialization/_handler_initializer_steps.py:run_lazy_start": (
+        "the lazy cloud-IP/geo-IP init failure warnings; adapter init only, no "
+        "request in scope"
     ),
     "core/initialization/_redis_cold_start_recovery.py:"
     "RedisColdStartRecoveryMixin._recover_redis_after_cold_start": (
