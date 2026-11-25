@@ -12,6 +12,9 @@ from guard_core.models import SyncSecurityConfig
 from guard_core.sync._utils.app_managers import release_app
 from guard_core.sync._utils.app_scope import app_scope_of, in_app_scope
 from guard_core.sync._utils.rule_attribution_shared import _APP_RULE_MANAGERS
+from guard_core.sync.core.initialization import (
+    _handler_initializer_steps as steps_module,
+)
 from guard_core.sync.core.initialization.handler_initializer import HandlerInitializer
 from guard_core.sync.handlers import cloud_handler as cloud_module
 from guard_core.sync.handlers import ipban_handler as ipban_module
@@ -36,6 +39,9 @@ _AWS_RANGES: tuple[set[str], dict[str, str]] = ({"198.51.100.0/24"}, {})
 _BEFORE_SECOND_APP = ("held", "collected")
 _SHUTDOWNS = ("closed_only", "closed_and_released")
 _FETCH_TAKES_S = 0.3
+# Every lazy start waits this long before it begins, so a pin that does not wait for
+# the start reads what it has not written yet.
+_LAZY_START_HELD_S = 0.3
 
 
 @dataclass
@@ -72,6 +78,17 @@ def _providers_come_from_a_stub(monkeypatch: pytest.MonkeyPatch) -> None:
         return _AWS_RANGES
 
     monkeypatch.setattr(cloud_module, "_fetch_provider_ranges", fetch)
+
+
+@pytest.fixture(autouse=True)
+def _every_lazy_start_is_held(monkeypatch: pytest.MonkeyPatch) -> None:
+    original = steps_module.run_lazy_start
+
+    def held(start: steps_module.LazyStart) -> None:
+        time.sleep(_LAZY_START_HELD_S)
+        original(start)
+
+    monkeypatch.setattr(steps_module, "run_lazy_start", held)
 
 
 @pytest.fixture
@@ -224,8 +241,8 @@ def test_every_handler_kind_serves_second_app_its_own_open_handler(
 
 def test_app_still_running_keeps_open_handlers_when_the_other_app_stops() -> None:
     prefix = suite_redis_prefix("wp-closed-running")
-    first = _start_app(prefix)
-    second = _start_app(prefix)
+    first = _settled(_start_app(prefix))
+    second = _settled(_start_app(prefix))
     _delete_cloud_key(prefix)
 
     _shut_down(first, "closed_and_released")
@@ -252,12 +269,12 @@ def test_headers_manager_skips_a_stopped_app_when_it_passes_the_handler_on() -> 
 
 def test_custom_store_of_a_stopped_app_is_not_served_to_the_next_app() -> None:
     prefix = suite_redis_prefix("wp-closed-custom-store")
-    first = _start_app(prefix)
+    first = _settled(_start_app(prefix))
     custom = InMemoryCloudIpStore()
     cloud_handler_for(first.config).set_store(custom)
     _shut_down(first, "closed_and_released")
 
-    second = _start_app(prefix)
+    second = _settled(_start_app(prefix))
 
     assert cloud_module.cloud_handler._store is not custom
     assert second.redis.get_key("cloud_ip_v2", "AWS") is not None
