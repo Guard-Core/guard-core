@@ -85,6 +85,8 @@ MATRIX: list[tuple[str, str, str]] = [
     # protocol-relative URL would remove a v4.4.0 detection (D-31).
     ("//example.com./latest", "TTTT", "TTTT"),
     ("//example.com/latest", "TTTT", "TTTT"),
+    # Row 6.1101: the trailing-dot spelling of a metadata address.
+    ("http://169.254.169.254./latest", "----", "TTTT"),
     ("http://169.254.169.254.example.com/", "----", "----"),
     ("http://example.com/", "----", "----"),
     ("\\/\\/user@example.com", "----", "----"),
