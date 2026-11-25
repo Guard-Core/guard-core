@@ -261,7 +261,19 @@ def needs_scan(chain: Chain) -> bool:
     return bool(chain.joiners) or not _anchored(chain)
 
 
+def matches_every_user_agent(chain: Chain) -> bool:
+    """A chain of anchors and joiners only, not pinned at both ends, matches an
+    empty stretch of every header (`^`, `$`, `^.*`)."""
+    return not any(chain.segments) and not (chain.start_anchored and chain.end_anchored)
+
+
 def check_chain(chain: Chain) -> None:
+    if matches_every_user_agent(chain):
+        raise refuse(
+            "a pattern that matches every user agent",
+            "use ^$ to block only an empty User-Agent (block_empty_user_agent=True "
+            "also blocks an absent or blank one), or name the text to block",
+        )
     last = len(chain.segments) - 1
     for index, segment in enumerate(chain.segments):
         check_segment(segment, last=index == last)
