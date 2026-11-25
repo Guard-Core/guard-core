@@ -1882,15 +1882,14 @@ DOTALL_FIXUPS: list[tuple[str, str]] = [
         "\\1\\2lazy_start_checkpoint()\n\\2\\3",
     ),
     (
-        r"([ \t]+)(self\._refresh_in_flight = True\n)"
-        r"[ \t]+(stop_before_redis_closes\(self\.redis_handler, "
-        r"self\._stop_refresh_task\)\n)"
-        r"([ \t]+try:\n\s+)self\._refresh_task = threading\.Thread"
-        r"\(target=_run_refresh, daemon=True\)",
-        "\\1\\2\\1stop = threading.Event()\n\\1self._refresh_stop = stop\n"
-        "\\1\\3\\4self._refresh_task = threading.Thread(\n"
-        "\\1        target=run_until_stopped, args=(stop, _run_refresh), daemon=True\n"
-        "\\1    )",
+        r"([ \t]+)(self\._refresh_in_flight = True\n)",
+        "\\1\\2\\1self._refresh_stop = threading.Event()\n",
+    ),
+    (
+        r"([ \t]+)def _run_refresh\(\) -> None:\n",
+        "\\1def _run_refresh() -> None:\n"
+        "\\1    run_until_stopped(self._refresh_stop, _refresh_once)\n\n"
+        "\\1def _refresh_once() -> None:\n",
     ),
     (
         r"(def _stop_refresh_task\(self\) -> None:\n\s+)"

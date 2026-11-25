@@ -354,6 +354,9 @@ class CloudManager(CloudRangeScan, SwitchedReads):
         """
 
         def _run_refresh() -> None:
+            run_until_stopped(self._refresh_stop, _refresh_once)
+
+        def _refresh_once() -> None:
             try:
                 if refresh is None:
                     self.refresh_async(providers, ttl=ttl)
@@ -370,13 +373,10 @@ class CloudManager(CloudRangeScan, SwitchedReads):
             if self._refresh_in_flight:
                 return False
             self._refresh_in_flight = True
-            stop = threading.Event()
-            self._refresh_stop = stop
+            self._refresh_stop = threading.Event()
             stop_before_redis_closes(self.redis_handler, self._stop_refresh_task)
             try:
-                self._refresh_task = threading.Thread(
-                    target=run_until_stopped, args=(stop, _run_refresh), daemon=True
-                )
+                self._refresh_task = threading.Thread(target=_run_refresh, daemon=True)
 
                 self._refresh_task.start()
             except RuntimeError:
