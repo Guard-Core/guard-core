@@ -110,6 +110,12 @@
       "subject": "null",
       "description": "max_frequency times window is below 1"
     },
+    "decorator.time_window.empty": {
+      "severity": "error",
+      "scope": "decorators",
+      "subject": "the route's qualified name",
+      "description": "start_time equals end_time, so the window is empty and denies every request"
+    },
     "decorator.time_window.invalid_time": {
       "severity": "error",
       "scope": "decorators",
@@ -234,6 +240,41 @@
           [
             "decorator.time_window.unknown_timezone",
             "Mars/Base"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "time_window_empty",
+      "input": {
+        "config": {
+          "enable_redis": false,
+          "rate_limit": 10,
+          "ban_on_hostile_signals": false
+        },
+        "geo": null,
+        "decorators": [
+          {
+            "name": "time_window",
+            "args": {
+              "start_time": "9:00",
+              "end_time": "09:00"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "raises": true,
+        "reported": [
+          [
+            "decorator.time_window.empty",
+            "_route"
+          ]
+        ],
+        "fatal": [
+          [
+            "decorator.time_window.empty",
+            "_route"
           ]
         ]
       }

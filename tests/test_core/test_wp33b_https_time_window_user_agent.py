@@ -111,7 +111,7 @@ async def test_the_legacy_method_gives_the_check_verdict_around_both_edges(
     for instant in _grid(zone, day):
         _at(monkeypatch, instant)
         local = instant.astimezone(ZoneInfo(zone)).strftime("%H:%M")
-        expected = "09:00" <= local <= "17:00"
+        expected = "09:00" <= local < "17:00"
         assert await check._check_time_window(restrictions) is expected
         assert await validator.check_time_window(restrictions) is expected, instant
 
@@ -128,16 +128,16 @@ async def test_the_legacy_method_honors_the_timezone_where_utc_would_differ(
     assert await validator.check_time_window(restrictions) is True
 
 
-async def test_the_legacy_window_end_is_minute_inclusive_like_the_check(
+async def test_the_legacy_window_end_is_exclusive_like_the_check(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     validator, check = _both_methods()
     restrictions = {"start": "09:00", "end": "17:00"}
 
-    _at(monkeypatch, datetime(2026, 7, 1, 17, 0, 59, tzinfo=timezone.utc))
+    _at(monkeypatch, datetime(2026, 7, 1, 16, 59, 59, tzinfo=timezone.utc))
     assert await validator.check_time_window(restrictions) is True
     assert await check._check_time_window(restrictions) is True
-    _at(monkeypatch, datetime(2026, 7, 1, 17, 1, tzinfo=timezone.utc))
+    _at(monkeypatch, datetime(2026, 7, 1, 17, 0, tzinfo=timezone.utc))
     assert await validator.check_time_window(restrictions) is False
     assert await check._check_time_window(restrictions) is False
 

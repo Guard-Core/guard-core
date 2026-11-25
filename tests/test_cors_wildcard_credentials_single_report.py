@@ -35,17 +35,18 @@ def _warnings_and_errors(caplog: pytest.LogCaptureFixture) -> list[logging.LogRe
     return [r for r in caplog.records if r.levelno >= logging.WARNING]
 
 
-def test_the_apply_path_adds_no_second_report_of_the_wildcard_credentials(
+def test_the_apply_path_logs_the_wildcard_credentials_as_one_error_as_v4_4_0(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    config = _wildcard_config()
+
     with caplog.at_level(logging.DEBUG):
-        config = SecurityConfig(
-            fail_on_misconfiguration=False, **WILDCARD_WITH_CREDENTIALS
-        )
         caplog.clear()
         apply_security_headers_settings(SecurityHeadersManager.isolated(), config)
 
-    assert _warnings_and_errors(caplog) == []
+    assert [
+        (r.name, r.levelname, r.getMessage()) for r in _warnings_and_errors(caplog)
+    ] == [(HEADERS_LOGGER, "ERROR", WILDCARD_CORS_CREDENTIALS_PROBLEM)]
 
 
 def test_the_config_reports_the_wildcard_credentials_as_one_warning(
@@ -69,7 +70,7 @@ def test_the_apply_path_still_serves_the_dropped_credentials() -> None:
     assert manager.cors_config["allow_credentials"] is False
 
 
-def test_a_direct_configure_logs_the_shared_text_as_one_warning(
+def test_a_direct_configure_logs_the_shared_text_as_one_error(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     manager = SecurityHeadersManager.isolated()
@@ -78,8 +79,8 @@ def test_a_direct_configure_logs_the_shared_text_as_one_warning(
         manager.configure(cors_origins=["*"], cors_allow_credentials=True)
 
     reports = _warnings_and_errors(caplog)
-    assert [(r.levelno, r.getMessage()) for r in reports] == [
-        (logging.WARNING, WILDCARD_CORS_CREDENTIALS_PROBLEM)
+    assert [(r.levelname, r.getMessage()) for r in reports] == [
+        ("ERROR", WILDCARD_CORS_CREDENTIALS_PROBLEM)
     ]
 
 

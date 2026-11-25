@@ -145,7 +145,7 @@ class SecurityHeadersConfigMixin:
             return None
 
         if "*" in cors_origins and cors_allow_credentials:
-            self.logger.warning(
+            self.logger.error(
                 WILDCARD_CORS_CREDENTIALS_PROBLEM,
                 extra=kinds_log_extra(K_CORS_WILDCARD_CREDENTIALS_DROPPED, None),
             )

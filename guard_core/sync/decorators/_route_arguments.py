@@ -41,6 +41,13 @@ def invalid_time_of_day(value: str) -> bool:
     return False
 
 
+def empty_time_window(start: str, end: str) -> bool:
+    try:
+        return minutes_of_day(start) == minutes_of_day(end)
+    except ValueError:
+        return False
+
+
 def unknown_time_zone(name: str) -> bool:
     try:
         ZoneInfo(name)

@@ -25,10 +25,16 @@ FIELDS: dict[str, Any] = {
     "enable_redis": False,
 }
 REQUESTS = 5
+CONFIG_REPORT = ("guard_core.models", "WARNING")
+APP_REPORT = ("guard_core.sync.handlers.security_headers", "ERROR")  # as v4.4.0
 
 
 def _warnings(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
     return [r for r in caplog.records if r.levelno >= logging.WARNING]
+
+
+def _reports(caplog: pytest.LogCaptureFixture) -> list[tuple[str, str]]:
+    return [(r.name, r.levelname) for r in _warnings(caplog)]
 
 
 def _factory(
@@ -56,7 +62,7 @@ def _serve(config: SyncSecurityConfig) -> None:
         factory.apply_cors_headers(MockGuardResponse(), "https://a.example")
 
 
-def test_a_validated_config_reports_the_wildcard_once_over_many_requests(
+def test_an_app_reports_the_wildcard_once_per_level_over_many_requests(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     with caplog.at_level(logging.DEBUG):
@@ -65,7 +71,7 @@ def test_a_validated_config_reports_the_wildcard_once_over_many_requests(
             config = SyncSecurityConfig(fail_on_misconfiguration=False, **FIELDS)
         _serve(config)
 
-    assert len(_warnings(caplog)) == 1
+    assert _reports(caplog) == [CONFIG_REPORT, APP_REPORT]
 
 
 def test_requests_add_no_warning_to_a_validated_config(
@@ -116,8 +122,9 @@ def test_an_assignment_that_adds_the_pair_reports_once_over_many_requests(
         _serve(config)
 
     reports = _warnings(caplog)
-    assert len(reports) == 1
+    assert _reports(caplog) == [CONFIG_REPORT, APP_REPORT]
     assert WILDCARD_CORS_CREDENTIALS_PROBLEM in reports[0].getMessage()
+    assert WILDCARD_CORS_CREDENTIALS_PROBLEM in reports[1].getMessage()
 
 
 def test_an_assignment_that_adds_the_pair_raises_under_the_strict_flag() -> None:

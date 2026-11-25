@@ -160,6 +160,22 @@ Guard-core provides six mixin classes, each adding a category of decorators:
 | `BehavioralMixin` | `usage_monitor()`, `return_monitor()`, `behavior_analysis()`, `suspicious_frequency()` |
 | `AdvancedMixin` | `time_window()`, `suspicious_detection()`, `honeypot_detection()` |
 
+Bypass Tokens
+-------------
+
+`bypass(checks)` takes the tokens of `guard_core.models.VALID_BYPASS_CHECKS`:
+
+| Token | Skips |
+|---|---|
+| `all` | The entire security pipeline for the route |
+| `ip_ban` | The standing banned-IP check |
+| `ip` | Global IP whitelist/blacklist, blocked countries and blocked clouds, and the route's own `require_ip` rule |
+| `clouds` | The cloud provider check |
+| `rate_limit` | Global, endpoint, route and geo rate limiting |
+| `penetration` | Detection engine / suspicious activity |
+
+`all` skips every check, including the banned-IP check, so a banned client reaches the route. Emergency mode stays enforced under `all`.
+
 Each mixin follows the same pattern. For example, `AccessControlMixin.require_ip()`:
 
 ```python

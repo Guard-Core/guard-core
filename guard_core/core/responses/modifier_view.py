@@ -1,5 +1,6 @@
 import logging
 import re
+import sys
 import time
 from collections.abc import Callable, Iterable, Iterator, MutableMapping
 from enum import Enum
@@ -23,9 +24,15 @@ _ModifierResult = TypeVar("_ModifierResult")
 
 READS_BODY_MARKER = "__guard_core_reads_response_body__"
 _BODY_NOT_YET_AVAILABLE = "the first call of a modifier that is replayed with the body"
-_BODYLESS_STATUSES = frozenset({204, 304})
+_BODYLESS_STATUSES = frozenset(range(200)) | {204, 304}  # 1xx, 204, 304
 # not str.isdigit(), which is also true for superscripts and digits int() rejects
 _ASCII_DIGITS = re.compile(r"[0-9]+")
+# the interpreter's integer-string limit (0 is none): a longer run is None here,
+# never a ValueError
+_INT_MAX_STR_DIGITS = sys.get_int_max_str_digits()
+_INT_SAFE_DIGITS = re.compile(
+    rf"[0-9]{{1,{_INT_MAX_STR_DIGITS}}}" if _INT_MAX_STR_DIGITS else r"[0-9]+"
+)
 # lstrip().lower().startswith("text/event-stream") in one call: \s is str.isspace,
 # and only the ASCII capitals of these letters lower to them
 _EVENT_STREAM = re.compile(
@@ -283,7 +290,7 @@ def declared_content_length(response: GuardResponse) -> int | None:
         declared = _header_value(headers, "content-length", "Content-Length")
         if declared is None:
             return None
-    if _ASCII_DIGITS.fullmatch(declared.strip()) is None:
+    if _INT_SAFE_DIGITS.fullmatch(declared.strip()) is None:
         return None
     return int(declared)
 
@@ -299,6 +306,12 @@ def _plain_dict_gate_headers(
     )
 
 
+def _overlong_length_reason(declared: str, max_bytes: int) -> str:
+    if len(declared.lstrip("0")) > _INT_MAX_STR_DIGITS:
+        return f"the declared Content-Length {declared} is over {max_bytes} bytes"
+    return "the declared Content-Length is too long to read as a number"
+
+
 def body_gate(
     response: GuardResponse, method: str, max_bytes: int
 ) -> tuple[str | None, int | None]:
@@ -312,7 +325,7 @@ def body_gate(
     if method == "HEAD":
         return "a HEAD response has no body", None
     status = response.status_code
-    if status < 200 or status in _BODYLESS_STATUSES:
+    if status in _BODYLESS_STATUSES:
         return f"a {status} response has no body", None
     headers = response.headers
     content_type = headers.get("content-type")
@@ -325,7 +338,10 @@ def body_gate(
         return "text/event-stream has no end", None
     if declared is None or _ASCII_DIGITS.fullmatch(declared) is None:
         return "the response declares no Content-Length", None
-    length = int(declared)
+    try:
+        length = int(declared)
+    except ValueError:  # digits past the integer-string limit
+        return _overlong_length_reason(declared, max_bytes), None
     if length > max_bytes:
         return f"the declared Content-Length {declared} is over {max_bytes} bytes", None
     return None, length

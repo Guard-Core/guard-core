@@ -3,6 +3,7 @@ from collections.abc import Callable, MutableMapping
 from urllib.parse import urlsplit
 
 from guard_core._misconfiguration_kinds import (
+    K_TIME_WINDOW_EMPTY,
     K_TIME_WINDOW_INVALID_TIME,
     K_TIME_WINDOW_UNKNOWN_TIMEZONE,
     Problem,
@@ -85,6 +86,7 @@ class AdvancedMixin(BaseSecurityMixin):
             func: Callable[GuardedParams, GuardedReturn],
         ) -> Callable[GuardedParams, GuardedReturn]:
             from guard_core.sync.decorators._route_arguments import (
+                empty_time_window,
                 invalid_time_of_day,
                 unknown_time_zone,
             )
@@ -99,6 +101,17 @@ class AdvancedMixin(BaseSecurityMixin):
                 for name, value in (("start_time", start_time), ("end_time", end_time))
                 if invalid_time_of_day(value)
             ]
+            if empty_time_window(start_time, end_time):
+                route = getattr(func, "__qualname__", repr(func))
+                problems.append(
+                    Problem(
+                        f"@time_window on {route} has start_time {start_time!r} "
+                        f"equal to end_time {end_time!r}, so the window is empty "
+                        "and every request to the route is denied.",
+                        kind=K_TIME_WINDOW_EMPTY,
+                        subject=route,
+                    )
+                )
             if unknown_time_zone(timezone):
                 problems.append(
                     Problem(

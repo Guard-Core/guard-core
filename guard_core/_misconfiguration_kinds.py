@@ -524,6 +524,13 @@ K_TIME_WINDOW_INVALID_TIME = _kind(
     "the argument name (start_time or end_time)",
     "start_time or end_time is not HH:MM",
 )
+K_TIME_WINDOW_EMPTY = _kind(
+    "decorator.time_window.empty",
+    "error",
+    "decorators",
+    "the route's qualified name",
+    "start_time equals end_time, so the window is empty and denies every request",
+)
 K_TIME_WINDOW_UNKNOWN_TIMEZONE = _kind(
     "decorator.time_window.unknown_timezone",
     "error",
