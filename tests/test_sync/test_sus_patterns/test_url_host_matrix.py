@@ -81,7 +81,10 @@ MATRIX: list[tuple[str, str, str]] = [
     ("http://8.8.8.8/", "----", "----"),
     ("http://8.8.8.8./", "----", "----"),
     ("http://example.com./", "----", "----"),
+    # D-353 (row 6.1222): a known false positive kept as v4.4.0 has it; clearing the
+    # protocol-relative URL would remove a v4.4.0 detection (D-31).
     ("//example.com./latest", "TTTT", "TTTT"),
+    ("//example.com/latest", "TTTT", "TTTT"),
     ("http://169.254.169.254.example.com/", "----", "----"),
     ("http://example.com/", "----", "----"),
     ("\\/\\/user@example.com", "----", "----"),
