@@ -114,6 +114,10 @@ def whole_header(pattern: str, header: str, flags: int = 0) -> bool:
         ("bot.*Z{1,3}", "bot z", True),
         ("bot.*zz{0,2}", "bot", False),
         ("bot.*zz{0,2}", "bot zz", True),
+        ("//[^/]*x", "///x", True),
+        ("&&[^&]*y", "&&&y", True),
+        ("//[^/]*x", "//ax", True),
+        ("&&[^&]*y", "&&&&y", True),
     ],
 )
 def test_the_verdict_is_the_whole_header_verdict(
