@@ -7,6 +7,7 @@ from guard_core.sync.handlers.ratelimit_handler import (
     RateLimitTier,
     _in_memory_tier_verdict,
 )
+from tests.bounded_threads import BARRIER_TIMEOUT_S, BoundedWorkers
 
 
 def test_by_ip_dedicated_store_evict_and_append_is_atomic_under_the_lock() -> None:
@@ -55,25 +56,32 @@ def test_by_ip_dedicated_store_evict_and_append_is_atomic_under_the_lock() -> No
     store[key].extend(0.0 for _ in range(stale_entries))
 
     errors: list[BaseException] = []
-    barrier = threading.Barrier(threads_count)
+    previous_interval = sys.getswitchinterval()
+    # The tiny interval starts once every worker is past thread start-up: under
+    # the coverage tracer on 3.10 a switch inside _bootstrap_inner's
+    # sys.settrace raises RuntimeError and the thread never reaches the barrier.
+    barrier = threading.Barrier(
+        threads_count,
+        action=lambda: sys.setswitchinterval(1e-6),
+        timeout=BARRIER_TIMEOUT_S,
+    )
+    bounded = BoundedWorkers(barrier)
 
     def worker(i: int) -> None:
         try:
-            barrier.wait()
+            barrier.wait(BARRIER_TIMEOUT_S)
             _in_memory_tier_verdict(store, key, tiers, 1000.0 + i, lock=lock)
         except (IndexError, RuntimeError) as e:
             errors.append(e)
 
-    previous_interval = sys.getswitchinterval()
-    sys.setswitchinterval(1e-6)
     try:
         threads = [
-            threading.Thread(target=worker, args=(i,)) for i in range(threads_count)
+            threading.Thread(target=bounded.guard(worker), args=(i,))
+            for i in range(threads_count)
         ]
         for t in threads:
             t.start()
-        for t in threads:
-            t.join()
+        bounded.join(threads)
     finally:
         sys.setswitchinterval(previous_interval)
 
