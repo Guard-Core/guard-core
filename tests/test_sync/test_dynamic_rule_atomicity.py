@@ -82,7 +82,8 @@ def test_concurrent_threads_serialize() -> None:
         for t in threads:
             t.start()
         for t in threads:
-            t.join()
+            t.join(timeout=60)
+            assert not t.is_alive(), t.name
 
     assert len(observed) == 2
     assert observed[0] == []

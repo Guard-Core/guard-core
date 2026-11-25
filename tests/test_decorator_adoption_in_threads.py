@@ -32,6 +32,7 @@ def test_two_threads_completing_a_sync_adoption_run_the_steps_once(
     for thread in threads:
         thread.start()
     for thread in threads:
-        thread.join()
+        thread.join(timeout=60)
+        assert not thread.is_alive(), thread.name
 
     assert len(calls) == 1

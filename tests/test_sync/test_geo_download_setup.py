@@ -319,7 +319,8 @@ def silent_resolver(
     resolver.released.set()
     stop.set()
     if swallower is not None:
-        swallower.join()
+        swallower.join(timeout=60)
+        assert not swallower.is_alive(), swallower.name
 
 
 def _bind_the_stub_resolver_the_libc_uses() -> socket.socket:

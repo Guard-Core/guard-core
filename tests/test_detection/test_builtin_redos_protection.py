@@ -61,7 +61,8 @@ def _run_detect_under_deadline(
     proc.join(_HANG_GUARD_SECONDS)
     if proc.is_alive():
         proc.terminate()
-        proc.join()
+        proc.join(timeout=60)
+        assert not proc.is_alive(), proc.name
         return None
     return q.get() if not q.empty() else None
 

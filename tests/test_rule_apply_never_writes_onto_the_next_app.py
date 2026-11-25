@@ -268,5 +268,6 @@ async def test_a_default_reused_on_a_second_loop_keeps_lock() -> None:  # async-
     for _ in range(2):
         thread = threading.Thread(target=on_a_new_loop)
         thread.start()
-        thread.join()
+        thread.join(timeout=60)
+        assert not thread.is_alive(), thread.name
     assert errors == []
