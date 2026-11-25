@@ -93,3 +93,15 @@ class FastSwitchGate:
             f"switch interval {self.interval} not in effect for every party: "
             f"{self._seen}"
         )
+
+
+def assert_task_finished(task: object) -> None:
+    """After a bounded wait (wait_for on a task, join on a thread)."""
+    is_alive = getattr(task, "is_alive", None)
+    done = getattr(task, "done", None)
+    if callable(is_alive):
+        assert not is_alive(), f"{task!r} still running after {BARRIER_TIMEOUT_S}s"
+    elif callable(done):
+        assert done(), f"{task!r} not finished after {BARRIER_TIMEOUT_S}s"
+    else:
+        raise TypeError(f"not a thread or a task: {task!r}")

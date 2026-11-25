@@ -26,7 +26,7 @@ from guard_core.sync.handlers.ipban_handler import ip_ban_manager_for
 from guard_core.sync.handlers.ratelimit_handler import RateLimitManager
 from guard_core.sync.handlers.redis_handler import RedisManager
 from guard_core.sync.handlers.suspatterns_handler import sus_patterns_manager_for
-from tests.bounded_threads import BARRIER_TIMEOUT_S
+from tests.bounded_threads import BARRIER_TIMEOUT_S, assert_task_finished
 from tests.test_sync.conftest import suite_redis_prefix
 from tests.test_sync.protocol_only_redis import REDIS_URL
 
@@ -94,6 +94,7 @@ def _settled(app: _App) -> _App:
     task = app.initializer._lazy_init_task
     assert task is not None
     task.join(timeout=BARRIER_TIMEOUT_S)
+    assert_task_finished(task)
     return app
 
 

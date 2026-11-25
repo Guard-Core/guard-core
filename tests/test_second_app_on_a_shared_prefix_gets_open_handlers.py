@@ -27,7 +27,7 @@ from guard_core.handlers.ratelimit_handler import RateLimitManager
 from guard_core.handlers.redis_handler import RedisManager
 from guard_core.handlers.suspatterns_handler import sus_patterns_manager_for
 from guard_core.models import SecurityConfig
-from tests.bounded_threads import BARRIER_TIMEOUT_S
+from tests.bounded_threads import BARRIER_TIMEOUT_S, assert_task_finished
 from tests.conftest import suite_redis_prefix
 from tests.protocol_only_redis import REDIS_URL
 
@@ -95,6 +95,7 @@ async def _settled(app: _App) -> _App:
     task = app.initializer._lazy_init_task
     assert task is not None
     await asyncio.wait_for(task, timeout=BARRIER_TIMEOUT_S)
+    assert_task_finished(task)
     return app
 
 
