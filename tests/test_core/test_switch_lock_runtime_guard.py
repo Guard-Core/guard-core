@@ -7,7 +7,6 @@ import queue
 import uuid
 import warnings
 from collections.abc import Awaitable, Callable, Iterator
-from functools import partial
 from pathlib import Path
 from warnings import warn as warn_bound_before_the_guard
 
@@ -214,38 +213,6 @@ async def _put_the_store_in_force(manager: CloudManager) -> list[str]:
     return []
 
 
-async def _drain_a_line_that_raises(manager: CloudManager) -> list[str]:
-    def boom() -> None:
-        raise RuntimeError("a log write failed")
-
-    with manager._switch_lock:
-        manager._book_the_line(boom)
-        manager._book_the_line(partial(manager._note_switched_read_recovered, 1))
-    with pytest.raises(RuntimeError):
-        manager._emit_the_booked_lines()
-    return ["INFO"]
-
-
-async def _drain_a_line_that_is_interrupted(manager: CloudManager) -> list[str]:
-    def interrupted() -> None:
-        raise KeyboardInterrupt
-
-    with manager._switch_lock:
-        manager._book_the_line(interrupted)
-        manager._book_the_line(partial(manager._note_switched_read_recovered, 1))
-    with pytest.raises(KeyboardInterrupt):
-        manager._emit_the_booked_lines()
-    return ["INFO"]
-
-
-async def _drain_more_lines_than_the_cap(manager: CloudManager) -> list[str]:
-    with manager._switch_lock:
-        for _ in range(9):
-            manager._book_the_line(partial(manager._note_switched_read_recovered, 1))
-    manager._emit_the_booked_lines()
-    return ["INFO"] * 9
-
-
 DRIVEN_PATHS: dict[str, Callable[[CloudManager], Awaitable[list[str]]]] = {
     "adopt_a_usable_snapshot": _adopt_a_usable_snapshot,
     "adopt_an_unusable_snapshot": _adopt_an_unusable_snapshot,
@@ -262,9 +229,6 @@ DRIVEN_PATHS: dict[str, Callable[[CloudManager], Awaitable[list[str]]]] = {
         _switch_a_failed_slotted_store_away_and_back
     ),
     "put_the_store_in_force": _put_the_store_in_force,
-    "drain_a_line_that_raises": _drain_a_line_that_raises,
-    "drain_a_line_that_is_interrupted": _drain_a_line_that_is_interrupted,
-    "drain_more_lines_than_the_cap": _drain_more_lines_than_the_cap,
 }
 
 
@@ -291,7 +255,11 @@ def _functions_that_take_the_switch_lock() -> set[str]:
         for node in ast.walk(function):
             if isinstance(node, ast.Attribute) and node.attr == "_switch_lock":
                 names.add(function.name)
-    return names - {"__init__"}
+    return names - {
+        "__init__",
+        "_begin_the_switch_state",
+        "_forget_the_switch_state_of_the_parent",
+    }
 
 
 async def test_every_function_that_takes_the_switch_lock_is_driven_by_a_case(
@@ -307,7 +275,7 @@ async def test_every_function_that_takes_the_switch_lock_is_driven_by_a_case(
         taken_by |= watch.taken_by
 
     sites = _functions_that_take_the_switch_lock()
-    assert len(sites) >= 8
+    assert len(sites) >= 5
     assert sites - taken_by == set()
 
 

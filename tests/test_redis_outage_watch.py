@@ -20,6 +20,16 @@ def test_an_outage_opens_once_and_ends_once_for_one_app() -> None:
     assert watch.opened(config) is True
 
 
+def test_5001_flaps_open_and_end_each_outage_once_and_leave_none_listed() -> None:
+    watch = OutageWatch("flaps")
+    config = SecurityConfig()
+
+    results = [(watch.opened(config), watch.ended(config)) for _ in range(5001)]
+
+    assert results == [(True, True)] * 5001
+    assert watch.outages == 0
+
+
 def test_one_apps_outage_is_not_another_apps() -> None:
     watch = OutageWatch("pin-apps")
     first, second = SecurityConfig(), SecurityConfig()

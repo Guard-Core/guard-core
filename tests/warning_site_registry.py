@@ -385,7 +385,9 @@ SITES: dict[tuple[str, str], tuple[str, ...]] = {
         "handlers/_behavior_response_pattern.py",
         "BehaviorResponsePatternMixin._log_body_unavailable",
     ): ("adapter_capability",),
-    ("handlers/_behavior_throttle.py", "_warn_throttle_fail_open"): ("redis_outage",),
+    ("handlers/_behavior_throttle.py", "_log_the_throttle_fail_open_warning"): (
+        "redis_outage",
+    ),
     ("handlers/_cloud_azure_fetch.py", "_select_azure_cloud_prefixes"): ("io_failure",),
     ("handlers/_cloud_azure_fetch.py", "_warn_if_service_tags_url_is_stale"): (
         "io_failure",
@@ -710,6 +712,12 @@ SITES: dict[tuple[str, str], tuple[str, ...]] = {
     ("handlers/_suspatterns_registry.py", "_reconciled_custom_patterns"): (
         "redis_outage",
     ),
+    ("handlers/_cloud_followers.py", "tell_the_followers_of_the_move"): (
+        "check_failure_decision",
+    ),
+    ("handlers/_cloud_switched_read.py", "SwitchedReads._note_switched_read_failure"): (
+        "io_failure",
+    ),
     ("handlers/cloud_handler.py", "CloudManager._refresh_providers"): ("io_failure",),
     (
         "handlers/cloud_handler.py",
@@ -793,9 +801,7 @@ SITES: dict[tuple[str, str], tuple[str, ...]] = {
     ),
     ("handlers/ratelimit_handler.py", "_send_by_ip_event"): ("telemetry_failure",),
     ("handlers/ratelimit_handler.py", "_shared_primitive_counts"): ("redis_outage",),
-    ("handlers/ratelimit_handler.py", "_warn_redis_fail_open_in_memory_fallback"): (
-        "redis_outage",
-    ),
+    ("handlers/ratelimit_handler.py", "_log_the_fail_open_warning"): ("redis_outage",),
     ("handlers/redis_handler.py", "RedisManager._fail_on_connection_error"): (
         "redis_outage",
     ),

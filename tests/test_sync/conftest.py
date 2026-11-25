@@ -35,9 +35,12 @@ from guard_core.sync.core.events import otel_handler as _otel_handler_module
 from guard_core.sync.core.initialization import (
     _handler_initializer_steps as _handler_initializer_steps_module,
 )
+from guard_core.sync.handlers import _behavior_throttle as _behavior_throttle_module
+from guard_core.sync.handlers import _cloud_followers as _cloud_followers_module
 from guard_core.sync.handlers import cloud_handler as _cloud_module
 from guard_core.sync.handlers import dynamic_rule_handler as _dynamic_rule_module
 from guard_core.sync.handlers import ipban_handler as _ipban_module
+from guard_core.sync.handlers import ratelimit_handler as _ratelimit_module
 from guard_core.sync.handlers import (
     security_headers_handler as _security_headers_module,
 )
@@ -223,7 +226,15 @@ def _reset_cloud_handler() -> None:
     cloud_handler._range_failures = 0
     cloud_handler._range_retry_at = None
     _cloud_module._GRACE_CLOCKS.clear()
+    _cloud_followers_module._CLOUD_FOLLOWERS.clear()
+    _behavior_throttle_module._throttle_outage.reset()
+    _ratelimit_module._rate_limit_outage.reset()
     cloud_handler._corrupt_cache_warned_at.clear()
+    cloud_handler._forget_the_switch_state_of_the_parent()
+    cloud_handler._switch_failures = 0
+    cloud_handler._switch_retry_at = 0.0
+    cloud_handler._switch_retry_store = None
+    cloud_handler.store_switched = False
     _cloud_module._APP_CLOUD_MANAGERS.forget_default()
 
 

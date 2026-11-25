@@ -317,7 +317,7 @@ def test_a_check_looks_up_its_manager_again_only_when_its_own_app_moved() -> Non
 
         first.cloud_ip_store = _store_holding_aws()
         check.check(request)
-        assert lookup.call_count == 1
+        assert lookup.call_count == 2  # once to take the manager, once to confirm
 
 
 def test_a_handler_assigned_on_a_check_survives_every_move() -> None:

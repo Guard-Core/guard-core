@@ -1,3 +1,5 @@
+import contextlib
+import os
 import threading
 import time
 import weakref
@@ -7,6 +9,10 @@ from typing import Generic, Protocol, TypeVar
 from guard_core._utils.app_managers import _HELD_ATTRIBUTE, held_for_app, hold_for_app
 
 
+class _LockOwner(Protocol):
+    def _forget_the_parents_lock(self) -> None: ...
+
+
 class _Clearable(Protocol):
     def clear(self) -> None: ...
 
@@ -14,6 +20,10 @@ class _Clearable(Protocol):
 _T = TypeVar("_T", bound=_Clearable)
 
 _PRUNE_FLOOR = 64
+
+# A forked child has none of the parent's threads: a table lock one of them held
+# stays held for good, so every PerApp gets a new lock in the child.
+_PER_APPS: "weakref.WeakSet[_LockOwner]" = weakref.WeakSet()
 
 
 class SampledKeys:
@@ -79,6 +89,10 @@ class PerApp(Generic[_T]):
         self._unheld = table_type()
         self._tables: list[weakref.ReferenceType[_T]] = []
         self._prune_at = _PRUNE_FLOOR
+        _PER_APPS.add(self)
+
+    def _forget_the_parents_lock(self) -> None:
+        self._lock = threading.Lock()
 
     def clear(self) -> None:
         """Forget the process-wide table. The table of an app goes with its config."""
@@ -180,3 +194,12 @@ def observe_counted_key(
             return True, pending, 0
         table[key] = (last_sampled, pending + 1)
         return False, 0, 0
+
+
+def _forget_the_table_locks_of_the_parent() -> None:
+    for per_app in tuple(_PER_APPS):
+        per_app._forget_the_parents_lock()
+
+
+with contextlib.suppress(AttributeError):
+    os.register_at_fork(after_in_child=_forget_the_table_locks_of_the_parent)

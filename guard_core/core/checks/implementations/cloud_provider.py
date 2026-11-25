@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, ClassVar
 from guard_core._utils.agent_events import agent_receives_events
 from guard_core._utils.rule_attribution import cloud_provider_attribution
 from guard_core._utils.rule_attribution_shared import Stamp
+from guard_core.core.checks._cloud_manager_follower import CloudManagerFollower
 from guard_core.core.checks._pending_ban import resolve_pending_ban
 from guard_core.core.checks.base import SecurityCheck
 from guard_core.core.checks.helpers import (
@@ -34,7 +35,7 @@ def _cloud_block_reason(client_ip: str, cloud_details: tuple[str, str] | None) -
     return f"{reason} - IP belongs to blocked cloud provider: {provider} ({network})"
 
 
-class CloudProviderCheck(SecurityCheck):
+class CloudProviderCheck(CloudManagerFollower, SecurityCheck):
     requires: ClassVar[tuple[str, ...]] = ("cloud",)
     defers_ban_read = True
     leaves_ban_pending = True
@@ -43,21 +44,6 @@ class CloudProviderCheck(SecurityCheck):
     def __init__(self, middleware: "GuardMiddlewareProtocol") -> None:
         super().__init__(middleware)
         self._follow_the_cloud_manager()
-
-    def _follow_its_app_to_another_cloud_manager(self) -> None:
-        # A handler assigned on the check by hand is never replaced.
-        if self.cloud_handler is self._followed:
-            self._follow_the_cloud_manager()
-        else:
-            self._cloud_moves = self._moves.count
-
-    def _follow_the_cloud_manager(self) -> None:
-        # An assigned cloud_ip_store can move the app onto another manager.
-        from guard_core.handlers.cloud_handler import cloud_handler_for, cloud_moves_of
-
-        self.cloud_handler = self._followed = cloud_handler_for(self.config)
-        self._moves = cloud_moves_of(self.config)
-        self._cloud_moves = self._moves.count
 
     @property
     def check_name(self) -> str:
@@ -74,25 +60,42 @@ class CloudProviderCheck(SecurityCheck):
         )
 
     async def check(self, request: GuardRequest) -> GuardResponse | None:
-        if self._cloud_moves != self._moves.count:
-            self._follow_its_app_to_another_cloud_manager()
+        state = request.state
         if (
-            getattr(request.state, "is_whitelisted", False)
-            or getattr(request.state, "is_exempt", False) is True
+            getattr(state, "is_whitelisted", False)
+            or getattr(state, "is_exempt", False) is True
         ):
             return None
 
-        client_ip = getattr(request.state, "client_ip", None)
-        route_config = getattr(request.state, "route_config", None)
+        client_ip = getattr(state, "client_ip", None)
         if not client_ip:
             return None
 
-        cloud_providers_to_check = self._providers_the_client_is_in(
-            client_ip, route_config
-        )
-        if not cloud_providers_to_check:
+        route_config = getattr(state, "route_config", None)
+        if self.middleware.route_resolver.should_bypass_check("clouds", route_config):
             return None
+        providers = self.middleware.route_resolver.get_cloud_providers_to_check(
+            route_config
+        )
+        if not providers:
+            return None
+        unknown = self.cloud_handler.providers_without_ranges(providers, self.config)
+        if unknown:
+            raise CloudRangesUnknownError(unknown)
+        if not self.cloud_handler.is_cloud_ip(client_ip, providers):
+            return None
+        cloud_providers_to_check = list(providers)
+        return await self._block_the_cloud_client(
+            request, client_ip, cloud_providers_to_check, route_config
+        )
 
+    async def _block_the_cloud_client(
+        self,
+        request: GuardRequest,
+        client_ip: str,
+        cloud_providers_to_check: list[str],
+        route_config: RouteConfig | None,
+    ) -> GuardResponse | None:
         cloud_details = self.cloud_handler.get_cloud_provider_details(
             client_ip, set(cloud_providers_to_check)
         )
@@ -135,24 +138,6 @@ class CloudProviderCheck(SecurityCheck):
             )
 
         return None
-
-    def _providers_the_client_is_in(
-        self, client_ip: str, route_config: RouteConfig | None
-    ) -> list[str]:
-        resolver = self.middleware.route_resolver
-        if resolver.should_bypass_check("clouds", route_config):
-            return []
-        providers = resolver.get_cloud_providers_to_check(route_config)
-        if not providers:
-            return []
-        unknown = self.cloud_handler.providers_without_ranges(
-            set(providers), self.config
-        )
-        if unknown:
-            raise CloudRangesUnknownError(unknown)
-        if self.cloud_handler.is_cloud_ip(client_ip, set(providers)):
-            return list(providers)
-        return []
 
     async def _emit_cloud_block_events(
         self,

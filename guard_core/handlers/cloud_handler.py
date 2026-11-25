@@ -10,10 +10,14 @@ from typing import TYPE_CHECKING
 
 from guard_core._utils.app_managers import AppManagers
 from guard_core._utils.app_scope import ScopedAgentHandler, ScopedRedisHandler
-from guard_core._utils.config_registry import ConfigHandlerRegistry
+from guard_core._utils.ip_extraction import _parsed_ip_or_none
 from guard_core._utils.logging_utils import _sanitize_for_log
-from guard_core._utils.sampling import PerApp, observe_sampled_key
+from guard_core._utils.sampling import observe_sampled_key
 from guard_core.exceptions import DownloaderNotInstalledError
+from guard_core.handlers import _cloud_followers
+from guard_core.handlers._background_log_write import (
+    reporting_a_failed_log_write,
+)
 from guard_core.handlers._background_stop import (
     stop_before_redis_closes,
     stop_task_on_its_own_loop,
@@ -39,6 +43,7 @@ from guard_core.handlers._cloud_azure_fetch import (
     _warn_if_service_tags_url_is_stale,
     fetch_azure_ip_ranges,
 )
+from guard_core.handlers._cloud_grace import _GRACE_CLOCKS
 from guard_core.handlers._cloud_provider_fetchers import (
     fetch_aws_ip_ranges,
     fetch_digitalocean_ip_ranges,
@@ -53,8 +58,10 @@ from guard_core.handlers._cloud_provider_registry import (
     _encode_cached,
     _first_undecodable_entry,
     _parse_cloud_selectors,
+    _parsed_cloud_selectors,
 )
 from guard_core.handlers._cloud_range_index import NetworkIndex
+from guard_core.handlers._cloud_range_scan import CloudRangeScan
 from guard_core.handlers._cloud_range_urls import RANGE_URL_BY_PROVIDER
 from guard_core.handlers._cloud_switched_read import SwitchedReads
 from guard_core.handlers._downloader import require_downloader_installed
@@ -100,6 +107,7 @@ __all__ = [
     "fetch_gcp_ip_ranges",
     "fetch_linode_ip_ranges",
     "fetch_vultr_ip_ranges",
+    "follow_the_cloud_manager_of",
     "rebind_cloud_handler",
 ]
 
@@ -135,24 +143,11 @@ async def _fetch_provider_ranges(
 
 
 _CLOUD_HANDLER_NAME = "cloud"
+# fixed text of the retry constants: built once, not by each warning
+_RETRY_CADENCE = describe_retry_cadence()
 
 
-class _GraceClock:
-    """When one app first needed a provider's ranges."""
-
-    def __init__(self) -> None:
-        self.first_needed_at: float | None = None
-
-    def clear(self) -> None:
-        self.first_needed_at = None
-
-
-# Per app, not per manager: the module-level manager serves every app on a shared
-# prefix, so a manager-wide clock would give an app started later no grace at all.
-_GRACE_CLOCKS: PerApp[_GraceClock] = PerApp("cloud_grace", _GraceClock)
-
-
-class CloudManager(SwitchedReads):
+class CloudManager(CloudRangeScan, SwitchedReads):
     _instance = None
     ip_ranges: dict[str, set[ipaddress.IPv4Network | ipaddress.IPv6Network]]
     network_regions: dict[str, dict[str, str]]
@@ -215,8 +210,7 @@ class CloudManager(SwitchedReads):
         instance._range_indexes = {}
         instance._range_donor = None
         instance.store_switched = False
-        instance._switch_lock = threading.Lock()
-        instance._switch_reads = {}
+        instance._begin_the_switch_state()
         return instance
 
     @classmethod
@@ -315,10 +309,13 @@ class CloudManager(SwitchedReads):
 
     def forget_state_of_the_gone_app(self) -> None:
         """The store a gone app left on a default manager: the engine's Redis store
-        holds that app's Redis handler, and a custom store was that app's choice."""
+        holds that app's Redis handler, and a custom store was that app's choice. Its
+        warning tables go with it, so the next app logs its own cache warnings."""
         before = self._store_before_first_app
         if before is not None:
             self._put_the_store_in_force(*before)
+        self._corrupt_cache_warned_at.clear()
+        self._empty_ranges_warned_at.clear()
 
     def _store_of_the_app_in_force(
         self, store: CloudIpStoreProtocol
@@ -359,7 +356,8 @@ class CloudManager(SwitchedReads):
                 else:
                     await refresh()
             except Exception:
-                self.logger.exception("Background cloud IP refresh failed")
+                with reporting_a_failed_log_write():
+                    self.logger.exception("Background cloud IP refresh failed")
             finally:
                 self._refresh_in_flight = False
 
@@ -596,29 +594,40 @@ class CloudManager(SwitchedReads):
         lazy start begins it then.
         Inside the grace a request passes as before, so a boot-time fetch does not
         refuse every request; after it, the caller follows ``fail_secure``."""
-        blocked, _carveouts = _parse_cloud_selectors(providers)
-        empty = sorted(name for name in blocked if not self.ip_ranges.get(name))
-        if not empty:
+        blocked = _parsed_cloud_selectors(frozenset(providers))[0]
+        if all(map(self.ip_ranges.get, blocked)):
             return []
+        empty = [name for name in blocked if not self.ip_ranges.get(name)]
+        return self._unknown_after_the_grace(empty, config) if empty else []
+
+    def _unknown_after_the_grace(
+        self, empty: list[str], config: "SecurityConfig | None"
+    ) -> list[str]:
         now = time.monotonic()
         clock = _GRACE_CLOCKS.for_app(config)
         if clock.first_needed_at is None:
             clock.first_needed_at = now
         if now - clock.first_needed_at < self._FIRST_FETCH_GRACE_SECONDS:
             return []
+        # Sorted only here: inside the grace nothing is raised or warned in this order,
+        # and a single name needs no sort call.
+        if empty[1:]:
+            empty.sort()
         for name in empty:
-            self._warn_ranges_still_unknown(name)
+            self._warn_ranges_still_unknown(name, now)
         return empty
 
-    def _warn_ranges_still_unknown(self, provider: str) -> None:
-        now = time.monotonic()
-        warned_at = self._empty_ranges_warned_at.get(provider)
+    def _warn_ranges_still_unknown(self, provider: str, now: float) -> None:
+        # Its own cooldown key: is_cloud_ip's empty-ranges line may already have set the
+        # provider's key in this window, and that must not silence this line.
+        key = "still-unknown:" + provider
+        warned_at = self._empty_ranges_warned_at.get(key)
         if (
             warned_at is not None
             and now - warned_at < self._EMPTY_RANGES_WARNING_COOLDOWN
         ):
             return
-        self._empty_ranges_warned_at[provider] = now
+        self._empty_ranges_warned_at[key] = now
         url = RANGE_URL_BY_PROVIDER.get(provider, "its range URL")
         self.logger.warning(
             "Cloud IP ranges for %s are still not loaded %d s after the first "
@@ -632,31 +641,22 @@ class CloudManager(SwitchedReads):
             provider,
             int(self._FIRST_FETCH_GRACE_SECONDS),
             url,
-            describe_retry_cadence(),
+            _RETRY_CADENCE,
             int(self._EMPTY_RANGES_WARNING_COOLDOWN),
         )
 
     def is_cloud_ip(self, ip: str, providers: Collection[str] = _ALL_PROVIDERS) -> bool:
-        try:
-            ip_obj = ipaddress.ip_address(ip)
-            blocked, carveouts = _parse_cloud_selectors(providers)
-            for provider in blocked:
-                if provider not in self.ip_ranges:
-                    continue
-                if not self.ip_ranges[provider]:
-                    self._warn_empty_ranges(provider)
-                allowed_regions = carveouts.get(provider)
-                provider_regions = self.network_regions.get(provider, {})
-                for network in self._index_of(provider).containing(ip_obj):
-                    if allowed_regions and (
-                        provider_regions.get(str(network)) in allowed_regions
-                    ):
-                        continue
-                    return True
-            return False
-        except ValueError:
+        """Whether the IP is in a range of a blocked provider. The IP is read
+        through the engine's cached parse, then one pass searches the providers with
+        ranges and warns of the ones without. The first-fetch grace is the check's
+        own call of ``providers_without_ranges``, so this keeps v4.4.0's two
+        arguments."""
+        blocked, carved, carving = _parsed_cloud_selectors(frozenset(providers))
+        ip_obj = _parsed_ip_or_none(ip)
+        if ip_obj is None:
             self.logger.error(f"Invalid IP address: {ip}")
             return False
+        return self._a_ranged_provider_holds(ip_obj, blocked, carved, carving)
 
     def get_status(self) -> dict[str, dict[str, bool | datetime | int | None]]:
         return {
@@ -744,23 +744,11 @@ _APP_CLOUD_MANAGERS: AppManagers[CloudManager] = AppManagers(
 )
 
 
-class CloudMoves:
-    """How many times the app of a config moved onto another cloud manager."""
-
-    count = 0
-
-
-_CLOUD_MOVES: ConfigHandlerRegistry[CloudMoves] = ConfigHandlerRegistry()
-
-
-def cloud_moves_of(config: "SecurityConfig") -> CloudMoves:
-    """Held by the checks that hold the app's manager, so a move of another app
-    never makes them look again."""
-    moves = _CLOUD_MOVES.lookup(config)
-    if moves is None:
-        moves = CloudMoves()
-        _CLOUD_MOVES.register(config, moves)
-    return moves
+def follow_the_cloud_manager_of(
+    config: "SecurityConfig", follower: _cloud_followers.CloudFollower
+) -> None:
+    """A check that holds the app's manager asks to be told when the app moves."""
+    _cloud_followers.add_a_follower_of_the_cloud_manager(config, follower)
 
 
 def _fresh_manager_for(config: "SecurityConfig") -> Callable[[], CloudManager]:
@@ -793,7 +781,7 @@ def rebind_cloud_handler(
     manager = _APP_CLOUD_MANAGERS.rebind(
         config, cloud_handler, _fresh_manager_for(config)
     )
-    cloud_moves_of(config).count += 1
     if store is not None:
         manager.switch_store_of_the_serving_app(store, is_the_engines_redis_store)
+    _cloud_followers.tell_the_followers_of_the_move(config)
     return manager

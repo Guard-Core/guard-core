@@ -35,6 +35,9 @@ from guard_core.core.initialization._whitelist_strikes import (
     reset_startup_whitelist_strikes,
 )
 from guard_core.exceptions import GuardRedisError
+from guard_core.handlers._background_log_write import (
+    reporting_a_failed_log_write,
+)
 from guard_core.handlers._background_stop import stop_task_on_its_own_loop
 
 if TYPE_CHECKING:
@@ -149,9 +152,10 @@ class _HandlerInitializerStepsMixin(
                     ttl=self.config.cloud_ip_refresh_interval,
                 )
             except Exception as e:
-                self.logger.warning(
-                    "Lazy cloud-IP initialization failed: %s", e, exc_info=True
-                )
+                with reporting_a_failed_log_write():
+                    self.logger.warning(
+                        "Lazy cloud-IP initialization failed: %s", e, exc_info=True
+                    )
 
         if self.geo_ip_handler is not None:
             try:
@@ -159,9 +163,10 @@ class _HandlerInitializerStepsMixin(
                     self.geo_ip_handler, "initialize_redis", redis_handler
                 )
             except Exception as e:
-                self.logger.warning(
-                    "Lazy geo-IP initialization failed: %s", e, exc_info=True
-                )
+                with reporting_a_failed_log_write():
+                    self.logger.warning(
+                        "Lazy geo-IP initialization failed: %s", e, exc_info=True
+                    )
 
     def _configure_detection(self) -> None:
         from guard_core.handlers.ipban_handler import ip_ban_manager_for
