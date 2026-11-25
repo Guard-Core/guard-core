@@ -36,6 +36,7 @@ def _finish_background_load(manager: IPInfoManager) -> None:
     task = getattr(manager, "_background_task", None)
     if task is not None:
         task.join(timeout=5)
+        assert not task.is_alive(), task.name
         assert_task_finished(task, 5)
 
 

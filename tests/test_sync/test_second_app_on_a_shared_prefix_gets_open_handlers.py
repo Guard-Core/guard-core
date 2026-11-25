@@ -129,6 +129,7 @@ def _settled(app: _App) -> _App:
     task = app.initializer._lazy_init_task
     assert task is not None
     task.join(timeout=BARRIER_TIMEOUT_S)
+    assert not task.is_alive(), task.name
     assert_task_finished(task)
     return app
 

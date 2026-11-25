@@ -31,6 +31,7 @@ def test_the_sync_tree_has_no_loop_so_a_client_serves_every_thread(
     )
     worker.start()
     worker.join(timeout=30)
+    assert not worker.is_alive(), worker.name
     assert_task_finished(worker, 30)
 
     assert running_loop_or_none() is None

@@ -71,10 +71,14 @@ def test_concurrent_rebuild_self_heals_a_lost_check() -> None:
     fast_thread = threading.Thread(target=pipeline._rebuild_if_stale)
     fast_thread.start()
     fast_thread.join(timeout=5)
+    assert not fast_thread.is_alive(), fast_thread.name
 
     release_slow_build.set()
     slow_thread.join(timeout=5)
+    assert not slow_thread.is_alive(), slow_thread.name
+    assert not slow_thread.is_alive(), slow_thread.name
     assert_task_finished(slow_thread, 5)
+    assert not fast_thread.is_alive(), fast_thread.name
     assert_task_finished(fast_thread, 5)
 
     missing_after_race = "cloud_provider" not in pipeline.get_check_names()

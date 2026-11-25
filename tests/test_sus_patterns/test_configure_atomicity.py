@@ -96,6 +96,7 @@ async def test_configure_is_atomic_under_concurrent_detect() -> None:
         stop.set()
         configurer.join(timeout=5)
         gate.restore()
+        assert not configurer.is_alive(), configurer.name
 
     assert not configurer.is_alive(), "configure() thread did not finish in time"
     gate.assert_in_effect(2)

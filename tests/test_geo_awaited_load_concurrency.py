@@ -334,6 +334,7 @@ def test_a_request_never_awaits_a_load_that_runs_on_another_loop(
         ).result(timeout=5)
         other_loop.call_soon_threadsafe(other_loop.stop)
         other_thread.join(timeout=5)
+        assert not other_thread.is_alive(), other_thread.name
         assert_task_finished(other_thread, 5)
         other_loop.close()
 

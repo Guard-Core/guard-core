@@ -117,6 +117,7 @@ def test_a_raising_handler_raises_to_its_own_caller_and_the_recovery_is_written(
     _recover(config)
     handler.go.set()
     opener.join(10)
+    assert not opener.is_alive(), opener.name
     assert_task_finished(opener, 10)
 
     assert handler.levels == ["WARNING", "INFO"]

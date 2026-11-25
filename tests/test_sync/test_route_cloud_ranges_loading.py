@@ -116,6 +116,7 @@ def test_the_first_request_refresh_loads_route_only_providers() -> None:
         task = cloud_handler._refresh_task
         assert task is not None
         task.join(timeout=5)
+        assert not task.is_alive(), task.name
         assert_task_finished(task, 5)
         second = send_request(pipeline, route_id, ip=CLIENT)
 
@@ -140,6 +141,7 @@ def test_the_adapter_refresh_is_kept_when_only_global_providers_are_used() -> No
         task = cloud_handler._refresh_task
         assert task is not None
         task.join(timeout=5)
+        assert not task.is_alive(), task.name
         assert_task_finished(task, 5)
 
     middleware.refresh_cloud_ip_ranges.assert_called_once()

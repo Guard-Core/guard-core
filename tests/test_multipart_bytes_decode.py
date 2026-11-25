@@ -114,6 +114,7 @@ def test_no_more_multipart_parses_run_at_once_than_the_slots_allow(
     release.set()
     for thread in threads:
         thread.join(timeout=10)
+        assert not thread.is_alive(), thread.name
         assert_task_finished(thread, 10)
 
     assert held_now == _MULTIPART_PARSE_SLOTS

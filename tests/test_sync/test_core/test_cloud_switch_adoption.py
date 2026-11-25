@@ -483,6 +483,7 @@ def test_a_store_without_a_downloader_reaches_every_waiting_request(
         store.release.set()
         for thread in threads:
             thread.join(30)
+            assert not thread.is_alive(), thread.name
             assert_task_finished(thread, 30)
 
     assert [type(result) for result in raised] == [DownloaderNotInstalledError] * 3
@@ -544,6 +545,7 @@ def test_a_thread_that_waited_for_the_lock_starts_no_read_inside_the_retry_windo
     assert manager._switch_failures == 1
     go.set()
     late.join(10)
+    assert not late.is_alive(), late.name
     assert_task_finished(late, 10)
 
     assert store.gets == 1
@@ -580,6 +582,7 @@ def test_an_old_read_never_overwrites_the_ranges_of_a_store_switched_meanwhile(
     switcher.start()
     manager._read_the_snapshot(old, ["AWS"])
     switcher.join(10)
+    assert not switcher.is_alive(), switcher.name
     assert_task_finished(switcher, 10)
 
     assert manager.store_switched is False
@@ -625,6 +628,7 @@ def test_a_store_assignment_and_requests_are_never_held_by_a_hung_read(
     answered = not requester.is_alive()
     hung.release.set()
     thread.join(10)
+    assert not thread.is_alive(), thread.name
     assert_task_finished(thread, 10)
 
     assert returned
@@ -721,6 +725,7 @@ def test_a_failed_old_read_never_blanks_the_ranges_of_a_store_switched_meanwhile
     manager.adopt_the_switched_store(["AWS"])
     for other in others:
         other.join(10)
+        assert not other.is_alive(), other.name
         assert_task_finished(other, 10)
 
     assert {str(net) for net in manager.ip_ranges["AWS"]} == {"30.0.0.0/8"}
@@ -820,6 +825,7 @@ def test_every_writer_of_the_store_in_force_takes_the_lock(
     finally:
         lock._lock.release()
     thread.join(10)
+    assert not thread.is_alive(), thread.name
     assert_task_finished(thread, 10)
 
 
@@ -908,9 +914,11 @@ def test_a_closing_line_booked_by_another_thread_carries_the_opening_lines_id(
     assert held.wait(10)
     recovering.start()
     recovering.join(10)
+    assert not recovering.is_alive(), recovering.name
     assert_task_finished(recovering, 10)
     go.set()
     failing.join(10)
+    assert not failing.is_alive(), failing.name
     assert_task_finished(failing, 10)
     manager.logger.removeHandler(recorded)
 

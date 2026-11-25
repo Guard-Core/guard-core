@@ -68,6 +68,9 @@ def test_lazy_init_schedules_background_task_for_cloud_and_geo() -> None:
         initializer.initialize_redis_handlers()
         assert initializer._lazy_init_task is not None
         initializer._lazy_init_task.join(timeout=1.0)
+        assert not initializer._lazy_init_task.is_alive(), (
+            initializer._lazy_init_task.name
+        )
         assert_task_finished(initializer._lazy_init_task, 1.0)
         patches["cloud"].initialize_redis.assert_called_once()
     geo_ip.initialize_redis.assert_called_once()
@@ -97,6 +100,9 @@ def test_lazy_init_returns_quickly_with_blocking_background_init() -> None:
         assert initializer._lazy_init_task is not None
         assert finished == []
         initializer._lazy_init_task.join(timeout=30.0)
+        assert not initializer._lazy_init_task.is_alive(), (
+            initializer._lazy_init_task.name
+        )
         assert_task_finished(initializer._lazy_init_task, 30.0)
         assert finished == ["cloud"]
         geo_ip.initialize_redis.assert_called_once()
@@ -114,6 +120,9 @@ def test_lazy_init_cloud_failure_still_runs_geo_init() -> None:
             initializer.initialize_redis_handlers()
             assert initializer._lazy_init_task is not None
             initializer._lazy_init_task.join(timeout=1.0)
+            assert not initializer._lazy_init_task.is_alive(), (
+                initializer._lazy_init_task.name
+            )
             assert_task_finished(initializer._lazy_init_task, 1.0)
             mock_warning.assert_called_once()
             assert "cloud-IP" in mock_warning.call_args[0][0]
@@ -130,6 +139,9 @@ def test_lazy_init_geo_failure_does_not_break_cloud_init() -> None:
             initializer.initialize_redis_handlers()
             assert initializer._lazy_init_task is not None
             initializer._lazy_init_task.join(timeout=1.0)
+            assert not initializer._lazy_init_task.is_alive(), (
+                initializer._lazy_init_task.name
+            )
             assert_task_finished(initializer._lazy_init_task, 1.0)
             patches["cloud"].initialize_redis.assert_called_once()
             mock_warning.assert_called_once()
@@ -142,6 +154,9 @@ def test_lazy_init_background_task_runs_geo_only_when_no_cloud_providers() -> No
         initializer.initialize_redis_handlers()
         assert initializer._lazy_init_task is not None
         initializer._lazy_init_task.join(timeout=1.0)
+        assert not initializer._lazy_init_task.is_alive(), (
+            initializer._lazy_init_task.name
+        )
         assert_task_finished(initializer._lazy_init_task, 1.0)
         patches["cloud"].initialize_redis.assert_not_called()
     geo_ip.initialize_redis.assert_called_once()
@@ -164,6 +179,9 @@ def test_lazy_init_background_task_runs_cloud_only_when_no_geo_handler() -> None
         initializer.initialize_redis_handlers()
         assert initializer._lazy_init_task is not None
         initializer._lazy_init_task.join(timeout=1.0)
+        assert not initializer._lazy_init_task.is_alive(), (
+            initializer._lazy_init_task.name
+        )
         assert_task_finished(initializer._lazy_init_task, 1.0)
         patches["cloud"].initialize_redis.assert_called_once()
 
@@ -174,6 +192,9 @@ def test_lazy_init_still_initializes_ipban_and_suspatterns() -> None:
         initializer.initialize_redis_handlers()
         if initializer._lazy_init_task is not None:
             initializer._lazy_init_task.join(timeout=1.0)
+            assert not initializer._lazy_init_task.is_alive(), (
+                initializer._lazy_init_task.name
+            )
             assert_task_finished(initializer._lazy_init_task, 1.0)
         patches["ipban"].initialize_redis.assert_called_once()
         patches["suspatterns"].initialize_redis.assert_called_once()

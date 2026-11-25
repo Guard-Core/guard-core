@@ -81,6 +81,7 @@ def _thread_holding(
     finally:
         done.set()
         thread.join(5)
+        assert not thread.is_alive(), thread.name
         assert_task_finished(thread, 5)
 
 
@@ -127,4 +128,5 @@ def test_a_child_forked_while_a_thread_waits_starts_without_waiters(
     finally:
         pool.release(held)
         waiting.join(5)
+        assert not waiting.is_alive(), waiting.name
         assert_task_finished(waiting, 5)

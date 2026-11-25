@@ -73,6 +73,7 @@ class LoopThread:
         self.run(self._let_scheduled_work_finish())
         self.loop.call_soon_threadsafe(self.loop.stop)
         self._thread.join(5)
+        assert not self._thread.is_alive(), self._thread.name
         assert_task_finished(self._thread, 5)
         self.loop.close()
 

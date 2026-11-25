@@ -70,6 +70,7 @@ class GeoDownloadServer:
                 continue
         for thread in self._serving:
             thread.join(timeout=2)
+            assert not thread.is_alive(), thread.name
         assert not [t for t in self._serving if t.is_alive()], "a stub thread outlived"
 
     def _accept_loop(self) -> None:

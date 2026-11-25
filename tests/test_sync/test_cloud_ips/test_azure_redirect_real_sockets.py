@@ -62,6 +62,7 @@ class _RealHttpServer:
     def stop(self) -> None:
         self.server.shutdown()
         self.thread.join(timeout=5)
+        assert not self.thread.is_alive(), self.thread.name
         assert_task_finished(self.thread, 5)
         self.server.server_close()
 

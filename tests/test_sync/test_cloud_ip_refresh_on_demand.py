@@ -193,6 +193,9 @@ def test_handler_initializer_user_store_wired_before_lazy_task() -> None:
         initializer.initialize_redis_handlers()
         assert initializer._lazy_init_task is not None
         initializer._lazy_init_task.join(timeout=1.0)
+        assert not initializer._lazy_init_task.is_alive(), (
+            initializer._lazy_init_task.name
+        )
         assert_task_finished(initializer._lazy_init_task, 1.0)
         cloud.set_store.assert_called_once_with(custom_store)
         assert call_order == ["set_store", "initialize_redis"]

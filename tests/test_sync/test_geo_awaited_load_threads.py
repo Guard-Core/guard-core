@@ -52,6 +52,7 @@ def test_concurrent_first_requests_join_one_load_without_a_timeout(
         release.set()
         for thread in requests:
             thread.join(timeout=5)
+            assert not thread.is_alive(), thread.name
             assert_task_finished(thread, 5)
 
     assert verdicts == [True] * 5
@@ -95,6 +96,7 @@ def test_concurrent_first_requests_all_fail_on_one_raising_load(
         release.set()
         for thread in requests:
             thread.join(timeout=5)
+            assert not thread.is_alive(), thread.name
             assert_task_finished(thread, 5)
 
     assert [type(outcome) for outcome in outcomes] == [GeoDatabaseLoadError] * 5
@@ -131,5 +133,6 @@ def test_an_in_flight_retry_keeps_the_previous_failure_visible(
         manager._raise_last_load_error()
     release.set()
     retry.join(timeout=5)
+    assert not retry.is_alive(), retry.name
     assert_task_finished(retry, 5)
     assert manager._last_load_error is None

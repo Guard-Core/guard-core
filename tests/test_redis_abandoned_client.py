@@ -129,6 +129,7 @@ def test_a_running_loops_client_is_dropped_on_its_own_thread_not_this_one(
     assert dropped_on.wait(10)
     owner["loop"].call_soon_threadsafe(stop.set)
     thread.join(10)
+    assert not thread.is_alive(), thread.name
     assert_task_finished(thread, 10)
 
     assert seen == [thread.ident]
@@ -251,6 +252,7 @@ def test_a_client_abandoned_to_a_loop_in_its_last_iteration_is_dropped_at_the_sw
     abandon_client(client, loop)
     release.set()
     thread.join(5)
+    assert not thread.is_alive(), thread.name
     assert_task_finished(thread, 5)
     assert loop.is_closed() and dropped == []
 
@@ -269,6 +271,7 @@ def test_the_next_abandon_sweeps_a_client_stranded_on_a_closed_loop(
     abandon_client(stranded, loop)
     release.set()
     thread.join(5)
+    assert not thread.is_alive(), thread.name
     assert_task_finished(thread, 5)
     closed = asyncio.new_event_loop()
     closed.close()
@@ -292,6 +295,7 @@ def test_a_running_loop_drops_on_its_own_thread_and_leaves_nothing_pending(
     finally:
         loop.call_soon_threadsafe(loop.stop)
         thread.join(5)
+        assert not thread.is_alive(), thread.name
         assert_task_finished(thread, 5)
         loop.close()
 
@@ -313,6 +317,7 @@ def test_many_loops_stopping_while_clients_are_abandoned_leave_none_undropped(
         abandon_client(client, loop)
         loop.call_soon_threadsafe(loop.stop)
         thread.join(5)
+        assert not thread.is_alive(), thread.name
         assert_task_finished(thread, 5)
         loop.close()
 
@@ -321,6 +326,7 @@ def test_many_loops_stopping_while_clients_are_abandoned_leave_none_undropped(
         worker.start()
     for worker in workers:
         worker.join(10)
+        assert not worker.is_alive(), worker.name
         assert_task_finished(worker, 10)
     abandoned.sweep_abandoned_clients()
 
@@ -348,6 +354,7 @@ def _strand(client: Redis, slow: bool = False) -> EventLoop:
     abandon_client(client, loop)
     release.set()
     thread.join(5)
+    assert not thread.is_alive(), thread.name
     assert_task_finished(thread, 5)
     assert loop.is_closed()
     return loop
@@ -499,6 +506,7 @@ def test_a_stopped_loop_that_runs_again_drops_on_its_own_thread_never_from_a_swe
 
     run_again.set()
     thread.join(5)
+    assert not thread.is_alive(), thread.name
     assert_task_finished(thread, 5)
 
     assert seen == [thread.ident] and abandoned._pending == {}

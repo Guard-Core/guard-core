@@ -1117,9 +1117,11 @@ def _race_a_disturbance_against_the_checks(
             thread.start()
         for thread in checkers:
             thread.join(timeout=60)
+            assert not thread.is_alive(), thread.name
         stopped_at = landed[0]
         stop.set()
         disturber.join(timeout=60)
+        assert not disturber.is_alive(), disturber.name
     finally:
         gate.restore()
         threading.excepthook = hook

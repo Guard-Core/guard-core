@@ -98,6 +98,7 @@ def _in_a_thread(act: Callable[[], None]) -> threading.Thread:
 
 def _finished(thread: threading.Thread) -> bool:
     thread.join(10)
+    assert not thread.is_alive(), thread.name
     return not thread.is_alive()
 
 

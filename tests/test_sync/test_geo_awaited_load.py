@@ -321,6 +321,7 @@ def test_a_failed_stale_refresh_is_not_retried_inside_the_backoff(
         task = manager._background_task
         assert task is not None
         task.join(timeout=5)
+        assert not task.is_alive(), task.name
         assert_task_finished(task, 5)
         manager.get_country(CLIENT_IP)
 

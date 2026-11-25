@@ -107,6 +107,7 @@ def test_the_sync_slot_field_bounds_the_reads_in_flight() -> None:
     release.set()
     for holder in holders:
         holder.join(timeout=2)
+        assert not holder.is_alive(), holder.name
         assert_task_finished(holder, 2)
     assert _read_capped_body_or_raise(_honest(b"free"), config) == b"free"
 
@@ -120,6 +121,7 @@ def test_the_sync_default_is_64_slots_and_the_async_field_is_not_read() -> None:
     holders = _hold_slots(config, 3, release)
     for holder in holders:
         holder.join(timeout=2)
+        assert not holder.is_alive(), holder.name
         assert_task_finished(holder, 2)
     assert _read_capped_body_or_raise(_honest(b"fine"), config) == b"fine"
 
@@ -156,6 +158,7 @@ def test_a_slot_wait_that_expires_answers_408_through_the_check() -> None:
     release.set()
     for holder in holders:
         holder.join(timeout=2)
+        assert not holder.is_alive(), holder.name
         assert_task_finished(holder, 2)
 
 
@@ -291,6 +294,7 @@ def test_the_response_side_slot_wait_gives_up_and_logs(
     assert "concurrency limit" in caplog.text.lower()
     release.set()
     holder.join(timeout=2)
+    assert not holder.is_alive(), holder.name
     assert_task_finished(holder, 2)
 
 

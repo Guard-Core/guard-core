@@ -1788,6 +1788,10 @@ def apply_subs(content: str, subs: list[tuple[str, str]]) -> str:
 
 POST_FIXUPS: list[tuple[str, str]] = [
     (
+        r"^(\s*)(assert_task_finished\(([\w\.]+)(?:, [^)]*)?\))$",
+        r"\1assert not \3.is_alive(), \3.name\n\1\2",
+    ),
+    (
         r"[ \t]+except Exception:\n\s+self\.logger\.info"
         r"\(\"Dynamic rule update loop cancelled\"\)\n\s+break\n"
         r"(?=\s+except (?:RunStopped|Exception as e):)",

@@ -174,6 +174,7 @@ def test_a_spawned_child_unpickles_a_sync_config_instance() -> None:
     child.start()
     answer = queue.get(timeout=120)
     child.join(timeout=60)
+    assert not child.is_alive(), child.name
     assert_task_finished(child, 60)
 
     assert answer == ("SecurityConfig[SyncGuardRequest]", 7)

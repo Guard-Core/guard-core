@@ -159,6 +159,7 @@ def test_threads_at_a_cold_start_wait_for_one_attempt_and_use_its_result(
         thread.start()
     for thread in threads:
         thread.join(10)
+        assert not thread.is_alive(), thread.name
         assert_task_finished(thread, 10)
     assert answers == ["ok"] * 6
     assert len(builds) == 1
@@ -179,6 +180,7 @@ def test_threads_waiting_for_a_failed_first_attempt_are_refused_without_another(
         thread.start()
     for thread in threads:
         thread.join(10)
+        assert not thread.is_alive(), thread.name
         assert_task_finished(thread, 10)
     assert answers == ["503"] * 5
     assert len(rig.clients) == 1
@@ -261,6 +263,7 @@ def test_a_waiter_past_the_window_gets_503_and_builds_nothing(rig: Rig) -> None:
         manager._degraded = True
         manager._reconnect_gate()._not_before = time.monotonic() - 1.0
     waiter.join(5)
+    assert not waiter.is_alive(), waiter.name
     assert_task_finished(waiter, 5)
     assert outcomes == ["503"]
     assert rig.clients == []
