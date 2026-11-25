@@ -109,3 +109,13 @@ def start_lazy_init_thread(
     )
     thread.start()
     return thread
+
+
+def run_until_stopped(stop: threading.Event, run: Callable[[], None]) -> None:
+    """Run a background refresh on this thread: its checkpoints end it once
+    ``stop`` is set, which the Redis client's close does."""
+    LAZY_START_STOP.set(stop)
+    try:
+        run()
+    except LazyStartStopped:
+        return

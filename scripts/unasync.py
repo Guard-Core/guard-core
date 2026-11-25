@@ -495,6 +495,16 @@ _SYNC_LAZY_START_THREAD = (
     "    )\n"
     "    thread.start()\n"
     "    return thread\n"
+    "\n"
+    "\n"
+    "def run_until_stopped(stop: threading.Event, run: Callable[[], None]) -> None:\n"
+    '    """Run a background refresh on this thread: its checkpoints end it once\n'
+    '    ``stop`` is set, which the Redis client\'s close does."""\n'
+    "    LAZY_START_STOP.set(stop)\n"
+    "    try:\n"
+    "        run()\n"
+    "    except LazyStartStopped:\n"
+    "        return\n"
 )
 
 _ASYNC_STOP_TASK_SRC = (
@@ -1850,6 +1860,42 @@ DOTALL_FIXUPS: list[tuple[str, str]] = [
         r"stop_before_redis_closes\n"
         r"(from guard_core\.sync\.handlers\._cloud_store_switch import)",
         r"\1 start_lazy_init_thread\n\2",
+    ),
+    (
+        r"    lazy_start_checkpoint,\n    stop_before_redis_closes,\n"
+        r"    stop_task_on_its_own_loop,\n",
+        "    lazy_start_checkpoint,\n    run_until_stopped,\n"
+        "    stop_before_redis_closes,\n",
+    ),
+    (
+        r"(    _refresh_task: threading\.Thread \| None\n)",
+        "\\1    _refresh_stop: threading.Event\n",
+    ),
+    (
+        r"(        instance\._refresh_in_flight = False\n)",
+        "\\1        instance._refresh_stop = threading.Event()\n",
+    ),
+    (
+        r"(except Exception:\n)([ \t]+)"
+        r"(with reporting_a_failed_log_write\(\):\n\s+"
+        r'self\.logger\.exception\("Background cloud IP refresh failed"\))',
+        "\\1\\2lazy_start_checkpoint()\n\\2\\3",
+    ),
+    (
+        r"([ \t]+)(self\._refresh_in_flight = True\n)"
+        r"[ \t]+(stop_before_redis_closes\(self\.redis_handler, "
+        r"self\._stop_refresh_task\)\n)"
+        r"([ \t]+try:\n\s+)self\._refresh_task = threading\.Thread"
+        r"\(target=_run_refresh, daemon=True\)",
+        "\\1\\2\\1stop = threading.Event()\n\\1self._refresh_stop = stop\n"
+        "\\1\\3\\4self._refresh_task = threading.Thread(\n"
+        "\\1        target=run_until_stopped, args=(stop, _run_refresh), daemon=True\n"
+        "\\1    )",
+    ),
+    (
+        r"(def _stop_refresh_task\(self\) -> None:\n\s+)"
+        r"stop_task_on_its_own_loop\(self\._refresh_task\)",
+        "\\1self._refresh_stop.set()",
     ),
     (
         r"(import weakref\nfrom collections\.abc import Callable, Iterator\n)"

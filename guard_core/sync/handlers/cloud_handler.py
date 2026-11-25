@@ -19,8 +19,8 @@ from guard_core.sync.handlers._background_log_write import (
 )
 from guard_core.sync.handlers._background_stop import (
     lazy_start_checkpoint,
+    run_until_stopped,
     stop_before_redis_closes,
-    stop_task_on_its_own_loop,
 )
 from guard_core.sync.handlers._cloud_azure_fetch import (
     _AZURE_DOWNLOAD_ATTEMPT_TIMEOUT_SECONDS,
@@ -161,6 +161,7 @@ class CloudManager(CloudRangeScan, SwitchedReads):
         None
     )
     _refresh_task: threading.Thread | None
+    _refresh_stop: threading.Event
     _refresh_in_flight: bool
     _refresh_lock: threading.Lock
     _range_donor: "CloudManager | None"
@@ -203,6 +204,7 @@ class CloudManager(CloudRangeScan, SwitchedReads):
         instance._store_before_first_app = None
         instance._refresh_task = None
         instance._refresh_in_flight = False
+        instance._refresh_stop = threading.Event()
         instance._refresh_lock = threading.Lock()
         instance._empty_ranges_warned_at = {}
         instance._range_failures = 0
@@ -358,6 +360,7 @@ class CloudManager(CloudRangeScan, SwitchedReads):
                 else:
                     refresh()
             except Exception:
+                lazy_start_checkpoint()
                 with reporting_a_failed_log_write():
                     self.logger.exception("Background cloud IP refresh failed")
             finally:
@@ -367,9 +370,13 @@ class CloudManager(CloudRangeScan, SwitchedReads):
             if self._refresh_in_flight:
                 return False
             self._refresh_in_flight = True
+            stop = threading.Event()
+            self._refresh_stop = stop
             stop_before_redis_closes(self.redis_handler, self._stop_refresh_task)
             try:
-                self._refresh_task = threading.Thread(target=_run_refresh, daemon=True)
+                self._refresh_task = threading.Thread(
+                    target=run_until_stopped, args=(stop, _run_refresh), daemon=True
+                )
 
                 self._refresh_task.start()
             except RuntimeError:
@@ -379,7 +386,7 @@ class CloudManager(CloudRangeScan, SwitchedReads):
             return True
 
     def _stop_refresh_task(self) -> None:
-        stop_task_on_its_own_loop(self._refresh_task)
+        self._refresh_stop.set()
 
     def _log_range_changes(
         self,
