@@ -190,7 +190,12 @@ from guard_core.exceptions import DownloaderNotInstalledError
 from guard_core.sync.core.initialization.handler_initializer import (
     HandlerInitializer as SyncHandlerInitializer,
 )
+import guard_core.sync.handlers.cloud_handler as sync_cloud_module
 from guard_core.sync.handlers.cloud_handler import cloud_handler as sync_cloud
+
+# The probe asks whether a fetch is refused for a missing downloader, which happens
+# before any range is requested; a fetch that gets past it must not reach the internet.
+sync_cloud_module.fetch_aws_ip_ranges = lambda: (set(), {})
 
 
 def refused(build):
