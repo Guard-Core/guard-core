@@ -287,7 +287,7 @@ SITES: dict[tuple[str, str], tuple[str, ...]] = {
     ): ("io_failure",),
     (
         "core/initialization/_handler_initializer_steps.py",
-        "_HandlerInitializerStepsMixin._run_lazy_init_in_scope",
+        "run_lazy_start",
     ): ("io_failure", "io_failure"),
     (
         "core/initialization/_handler_initializer_steps.py",

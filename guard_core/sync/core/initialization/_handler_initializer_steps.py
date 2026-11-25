@@ -1,7 +1,9 @@
+import functools
 import logging
 import threading
 from abc import abstractmethod
-from typing import TYPE_CHECKING, Protocol
+from collections.abc import Callable
+from typing import TYPE_CHECKING, NamedTuple, Protocol
 
 from guard_core._misconfiguration_kinds import (
     K_DYNAMIC_RULES_ENABLED_WITHOUT_AGENT,
@@ -12,6 +14,7 @@ from guard_core._redis_enablement import redis_is_configured, resolve_enable_red
 from guard_core._staged_defaults import signal_changed_defaults
 from guard_core.exceptions import GuardRedisError
 from guard_core.sync._utils.app_scope import (
+    AppScope,
     app_scope_of,
     in_app_scope,
     release_config_to_app,
@@ -40,7 +43,10 @@ from guard_core.sync.core.initialization._whitelist_strikes import (
 from guard_core.sync.handlers._background_log_write import (
     reporting_a_failed_log_write,
 )
-from guard_core.sync.handlers._background_stop import stop_task_on_its_own_loop
+from guard_core.sync.handlers._background_stop import (
+    lazy_start_checkpoint,
+    stop_task_on_its_own_loop,
+)
 
 if TYPE_CHECKING:
     from guard_core.models import SyncSecurityConfig
@@ -49,6 +55,7 @@ if TYPE_CHECKING:
     from guard_core.sync.core.events.event_types import EventFilter
     from guard_core.sync.decorators.base import BaseSecurityDecorator
     from guard_core.sync.handlers.behavior_handler import BehaviorTracker
+    from guard_core.sync.handlers.cloud_handler import CloudManager
     from guard_core.sync.handlers.dynamic_rule_handler import DynamicRuleManager
     from guard_core.sync.protocols.agent_protocol import SyncAgentHandlerProtocol
     from guard_core.sync.protocols.geo_ip_protocol import SyncGeoIPHandler
@@ -75,6 +82,48 @@ class _RateLimitSlot(Protocol):
     ) -> None: ...
 
     def initialize_agent(self, agent_handler: "SyncAgentHandlerProtocol") -> None: ...
+
+
+class LazyStart(NamedTuple):
+    """What an app's lazy start works with, and nothing of the app that owns it:
+    a stopped app's start in flight keeps neither its initializer nor its config."""
+
+    app_scope: AppScope
+    redis_handler: "SyncRedisHandlerProtocol"
+    cloud_manager: "CloudManager | None"
+    providers: frozenset[str]
+    ttl: int
+    geo_ip_handler: "SyncGeoIPHandler | None"
+    logger: logging.Logger
+
+
+def run_lazy_start(start: LazyStart) -> None:
+    with in_app_scope(start.app_scope):
+        if start.cloud_manager is not None:
+            try:
+                lazy_start_checkpoint()
+                start.cloud_manager.initialize_redis(
+                    start.redis_handler, start.providers, ttl=start.ttl
+                )
+            except Exception as e:
+                lazy_start_checkpoint()
+                with reporting_a_failed_log_write():
+                    start.logger.warning(
+                        "Lazy cloud-IP initialization failed: %s", e, exc_info=True
+                    )
+
+        lazy_start_checkpoint()
+        if start.geo_ip_handler is not None:
+            try:
+                settle_geo_member_call(
+                    start.geo_ip_handler, "initialize_redis", start.redis_handler
+                )
+            except Exception as e:
+                lazy_start_checkpoint()
+                with reporting_a_failed_log_write():
+                    start.logger.warning(
+                        "Lazy geo-IP initialization failed: %s", e, exc_info=True
+                    )
 
 
 class _HandlerInitializerStepsMixin(
@@ -138,37 +187,29 @@ class _HandlerInitializerStepsMixin(
     def _stop_lazy_init(self) -> None:
         stop_task_on_its_own_loop(self._lazy_init_task)
 
-    def _run_lazy_init(self) -> None:
-        with in_app_scope(app_scope_of(self.config)):
-            self._run_lazy_init_in_scope()
-
-    def _run_lazy_init_in_scope(self) -> None:
+    def _lazy_start_runner(self) -> Callable[[], None]:
+        """The lazy start, cut loose from this initializer and its config."""
         from guard_core.sync.handlers.cloud_handler import cloud_handler_for
 
-        redis_handler = self._require_redis_handler()
-        if providers := self._cloud_providers_to_load():
-            try:
-                cloud_handler_for(self.config).initialize_redis(
-                    redis_handler,
-                    providers,
-                    ttl=self.config.cloud_ip_refresh_interval,
-                )
-            except Exception as e:
-                with reporting_a_failed_log_write():
-                    self.logger.warning(
-                        "Lazy cloud-IP initialization failed: %s", e, exc_info=True
-                    )
+        providers = self._cloud_providers_to_load()
+        return functools.partial(
+            run_lazy_start,
+            LazyStart(
+                app_scope_of(self.config),
+                self._require_redis_handler(),
+                cloud_handler_for(self.config) if providers else None,
+                providers,
+                self.config.cloud_ip_refresh_interval,
+                self.geo_ip_handler,
+                self.logger,
+            ),
+        )
 
-        if self.geo_ip_handler is not None:
-            try:
-                settle_geo_member_call(
-                    self.geo_ip_handler, "initialize_redis", redis_handler
-                )
-            except Exception as e:
-                with reporting_a_failed_log_write():
-                    self.logger.warning(
-                        "Lazy geo-IP initialization failed: %s", e, exc_info=True
-                    )
+    def _run_lazy_init(self) -> None:
+        self._run_lazy_init_in_scope()
+
+    def _run_lazy_init_in_scope(self) -> None:
+        self._lazy_start_runner()()
 
     def _configure_detection(self) -> None:
         from guard_core.sync.handlers.ipban_handler import ip_ban_manager_for

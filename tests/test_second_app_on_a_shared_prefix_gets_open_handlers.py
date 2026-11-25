@@ -1,8 +1,9 @@
 import asyncio
 import gc
 import logging
+import time
 import weakref
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
 import pytest
@@ -16,6 +17,7 @@ from guard_core.handlers import cloud_handler as cloud_module
 from guard_core.handlers import ipban_handler as ipban_module
 from guard_core.handlers import security_headers_handler as headers_module
 from guard_core.handlers import suspatterns_handler as patterns_module
+from guard_core.handlers._background_stop import background_task_is_live
 from guard_core.handlers.cloud_handler import cloud_handler_for
 from guard_core.handlers.cloud_ip_stores import InMemoryCloudIpStore
 from guard_core.handlers.dynamic_rule_handler import (
@@ -34,6 +36,7 @@ from tests.protocol_only_redis import REDIS_URL
 _AWS_RANGES: tuple[set[str], dict[str, str]] = ({"198.51.100.0/24"}, {})
 _BEFORE_SECOND_APP = ("held", "collected")
 _SHUTDOWNS = ("closed_only", "closed_and_released")
+_FETCH_TAKES_S = 0.3
 
 
 @dataclass
@@ -72,6 +75,21 @@ def _providers_come_from_a_stub(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cloud_module, "_fetch_provider_ranges", fetch)
 
 
+@pytest.fixture
+def slow_cloud_fetch(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Every cloud fetch takes a while; the list holds the providers a fetch has
+    started for, so a pin can stop an app while its lazy start is in the fetch."""
+    started: list[str] = []
+
+    async def fetch(provider: str) -> tuple[set[str], dict[str, str]]:
+        started.append(provider)
+        await asyncio.sleep(_FETCH_TAKES_S)
+        return _AWS_RANGES
+
+    monkeypatch.setattr(cloud_module, "_fetch_provider_ranges", fetch)
+    return started
+
+
 async def _start_app(prefix: str) -> _App:
     config = SecurityConfig(
         enable_redis=True,
@@ -99,6 +117,13 @@ async def _settled(app: _App) -> _App:
     return app
 
 
+async def _until(condition: Callable[[], bool]) -> None:
+    deadline = time.monotonic() + BARRIER_TIMEOUT_S
+    while not condition() and time.monotonic() < deadline:
+        await asyncio.sleep(0.005)
+    assert condition()
+
+
 async def _shut_down(app: _App, shutdown: str) -> None:
     await app.redis.close()
     if shutdown == "closed_and_released":
@@ -119,6 +144,15 @@ async def _first_app_gone(
     del first
     gc.collect()
     return None, config_ref
+
+
+async def _read_cloud_key(prefix: str) -> bytes | None:
+    client: Redis = Redis.from_url(REDIS_URL)
+    try:
+        value: bytes | None = await client.get(f"{prefix}cloud_ip_v2:AWS")
+        return value
+    finally:
+        await client.aclose()
 
 
 async def _delete_cloud_key(prefix: str) -> None:
@@ -241,3 +275,37 @@ def test_a_manager_no_app_was_bound_to_keeps_its_store_when_asked_to_forget() ->
     manager.forget_state_of_the_gone_app()
 
     assert manager._store is custom
+
+
+@pytest.mark.parametrize("shutdown", _SHUTDOWNS)
+async def test_a_stop_before_the_fetch_returns_writes_and_logs_nothing(
+    shutdown: str, slow_cloud_fetch: list[str], caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    prefix = suite_redis_prefix("wp-stop-before-fetch")
+    app = await _start_app(prefix)
+    task = app.initializer._lazy_init_task
+    await _until(lambda: bool(slow_cloud_fetch))
+
+    await _shut_down(app, shutdown)
+    caplog.clear()
+    await _until(lambda: not background_task_is_live(task))
+
+    assert await _read_cloud_key(prefix) is None
+    assert [r.name for r in caplog.records if r.name.startswith("guard_core")] == []
+
+
+async def test_a_stopped_app_mid_fetch_frees_its_initializer_and_config(
+    slow_cloud_fetch: list[str],
+) -> None:
+    app = await _start_app(suite_redis_prefix("wp-stop-frees"))
+    task = weakref.ref(app.initializer._lazy_init_task)
+    refs = (weakref.ref(app.initializer), weakref.ref(app.config))
+    await _until(lambda: bool(slow_cloud_fetch))
+    await _shut_down(app, "closed_only")
+
+    del app
+    gc.collect()
+
+    assert [ref() for ref in refs] == [None, None]
+    await _until(lambda: not background_task_is_live(task()))

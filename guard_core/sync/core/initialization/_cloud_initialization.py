@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING
 
 from guard_core.sync._utils.app_scope import app_scope_of
 from guard_core.sync._utils.geo_member_call import settle_geo_member_call
-from guard_core.sync.handlers._background_stop import stop_before_redis_closes
+from guard_core.sync.handlers._background_stop import start_lazy_init_thread
 from guard_core.sync.handlers._cloud_store_switch import resolve_cloud_ip_store
 from guard_core.sync.protocols.cloud_ip_store_protocol import SyncCloudIpStoreProtocol
 
@@ -57,11 +57,7 @@ class CloudInitializationMixin:
         from guard_core.sync.handlers.cloud_handler import cloud_handler_for
 
         if self.config.lazy_init:
-            stop_before_redis_closes(redis_handler, self._stop_lazy_init)
-            self._lazy_init_task = threading.Thread(
-                target=self._run_lazy_init, daemon=True
-            )
-            self._lazy_init_task.start()
+            self._lazy_init_task = start_lazy_init_thread(self, redis_handler)
             return
         if providers := self._cloud_providers_to_load():
             cloud_handler_for(self.config).initialize_redis(

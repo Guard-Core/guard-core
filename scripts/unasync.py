@@ -456,6 +456,47 @@ _SYNC_CURRENT_SCOPE_REPLACEMENT = (
     "    return _PROCESS_SCOPE\n"
 )
 
+_SYNC_LAZY_START_THREAD = (
+    "\n"
+    "\n"
+    "class _LazyStartOwner(Protocol):\n"
+    "    def _lazy_start_runner(self) -> Callable[[], None]: ...\n"
+    "\n"
+    "\n"
+    "def _run_lazy_start(\n"
+    "    initializer_ref: Callable[[], _LazyStartOwner | None], stop: threading.Event\n"
+    ") -> None:\n"
+    "    LAZY_START_STOP.set(stop)\n"
+    "    try:\n"
+    "        owner = initializer_ref()\n"
+    "        if owner is None:\n"
+    "            return\n"
+    "        run = owner._lazy_start_runner()\n"
+    "        del owner\n"
+    "        lazy_start_checkpoint()\n"
+    "        run()\n"
+    "    except LazyStartStopped:\n"
+    "        return\n"
+    "\n"
+    "\n"
+    "def start_lazy_init_thread(\n"
+    "    owner: _LazyStartOwner, redis_handler: object\n"
+    ") -> threading.Thread:\n"
+    '    """Start an app\'s lazy start on a thread that ends when the app stops.\n'
+    "    The stop is one event per start, set when the Redis client closes; the\n"
+    "    thread holds the start only weakly and checks the event before it touches\n"
+    '    Redis or logs. Nothing joins it: a fetch in flight ends by itself."""\n'
+    "    stop = threading.Event()\n"
+    "    stop_before_redis_closes(redis_handler, stop.set)\n"
+    "    thread = threading.Thread(\n"
+    "        target=_run_lazy_start,\n"
+    "        args=(weakref.ref(owner), stop),\n"
+    "        daemon=True,\n"
+    "    )\n"
+    "    thread.start()\n"
+    "    return thread\n"
+)
+
 _ASYNC_STOP_TASK_SRC = (
     "async def stop_task_on_its_own_loop(task: asyncio.Task[None] | None) -> None:\n"
     "    if task is None or task.done() or task.get_loop() is not "
@@ -1791,12 +1832,28 @@ DOTALL_FIXUPS: list[tuple[str, str]] = [
         "\\1self.logger.info",
     ),
     (
-        r"self\._lazy_init_task = threading\.Thread\("
+        r"stop_before_redis_closes\(redis_handler, self\._stop_lazy_init\)\n"
+        r"(\s+)self\._lazy_init_task = threading\.Thread\("
         r"target=self\._run_lazy_init, args=\(\)\)",
-        "self._lazy_init_task = threading.Thread(\n"
-        "                target=self._run_lazy_init, daemon=True\n"
-        "            )\n"
-        "            self._lazy_init_task.start()",
+        "self._lazy_init_task = start_lazy_init_thread(\n"
+        "                self, redis_handler\n"
+        "            )",
+    ),
+    (
+        r"(from guard_core\.sync\.handlers\._background_stop import) "
+        r"stop_before_redis_closes\n"
+        r"(from guard_core\.sync\.handlers\._cloud_store_switch import)",
+        r"\1 start_lazy_init_thread\n\2",
+    ),
+    (
+        r"(import weakref\nfrom collections\.abc import Callable, Iterator\n)"
+        r"(\nStop = )",
+        r"\1from typing import Protocol\n\2",
+    ),
+    (
+        r"(    if stop is not None and stop\.is_set\(\):\n"
+        r"        raise LazyStartStopped\n)$",
+        "\\1" + _SYNC_LAZY_START_THREAD,
     ),
     (
         r"def handle_security_bypass\(\n\s+self,\n\s+request: SyncGuardRequest,\n"

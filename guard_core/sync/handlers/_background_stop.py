@@ -1,7 +1,9 @@
+import contextvars
 import inspect
 import threading
 import weakref
 from collections.abc import Callable, Iterator
+from typing import Protocol
 
 Stop = Callable[[], None]
 
@@ -52,3 +54,58 @@ def stop_task_from_another_thread(
 
 def background_task_is_live(task: threading.Thread | None) -> bool:
     return task is not None and task.is_alive()
+
+
+class LazyStartStopped(BaseException):
+    """Raised at a checkpoint of a lazy start whose app has stopped. It is not an
+    Exception, so no handler of the start's own failures logs it."""
+
+
+LAZY_START_STOP: contextvars.ContextVar[threading.Event | None] = (
+    contextvars.ContextVar("guard_core_lazy_start_stop", default=None)
+)
+
+
+def lazy_start_checkpoint() -> None:
+    """End a lazy start whose app stopped, before it touches Redis or logs."""
+    stop = LAZY_START_STOP.get()
+    if stop is not None and stop.is_set():
+        raise LazyStartStopped
+
+
+class _LazyStartOwner(Protocol):
+    def _lazy_start_runner(self) -> Callable[[], None]: ...
+
+
+def _run_lazy_start(
+    initializer_ref: Callable[[], _LazyStartOwner | None], stop: threading.Event
+) -> None:
+    LAZY_START_STOP.set(stop)
+    try:
+        owner = initializer_ref()
+        if owner is None:
+            return
+        run = owner._lazy_start_runner()
+        del owner
+        lazy_start_checkpoint()
+        run()
+    except LazyStartStopped:
+        return
+
+
+def start_lazy_init_thread(
+    owner: _LazyStartOwner, redis_handler: object
+) -> threading.Thread:
+    """Start an app's lazy start on a thread that ends when the app stops.
+    The stop is one event per start, set when the Redis client closes; the
+    thread holds the start only weakly and checks the event before it touches
+    Redis or logs. Nothing joins it: a fetch in flight ends by itself."""
+    stop = threading.Event()
+    stop_before_redis_closes(redis_handler, stop.set)
+    thread = threading.Thread(
+        target=_run_lazy_start,
+        args=(weakref.ref(owner), stop),
+        daemon=True,
+    )
+    thread.start()
+    return thread

@@ -18,6 +18,7 @@ from guard_core.sync.handlers._background_log_write import (
     reporting_a_failed_log_write,
 )
 from guard_core.sync.handlers._background_stop import (
+    lazy_start_checkpoint,
     stop_before_redis_closes,
     stop_task_on_its_own_loop,
 )
@@ -500,7 +501,10 @@ class CloudManager(CloudRangeScan, SwitchedReads):
         store = self._store_of_the_app_in_force(self._store)
         for provider in _bare_provider_names(providers):
             try:
-                if self._adopt_cached_ranges(provider, store.get(provider)):
+                lazy_start_checkpoint()
+                cached = store.get(provider)
+                lazy_start_checkpoint()
+                if self._adopt_cached_ranges(provider, cached):
                     continue
 
                 downloaded = self._ranges_downloaded_within(provider, ttl)
@@ -509,18 +513,21 @@ class CloudManager(CloudRangeScan, SwitchedReads):
                     continue
 
                 ranges, regions = _fetch_provider_ranges(provider)
+                lazy_start_checkpoint()
                 if ranges:
                     store.set(
                         provider,
                         _encode_cached(ranges, regions),
                         ttl=ttl,
                     )
+                    lazy_start_checkpoint()
                     old_ranges = self.ip_ranges.get(provider, set())
                     self._log_range_changes(provider, old_ranges, ranges)
                     self.ip_ranges[provider] = ranges
                     self.network_regions[provider] = regions
                     self.last_updated[provider] = datetime.now(timezone.utc)
             except Exception as e:
+                lazy_start_checkpoint()
                 self._reraise_missing_downloader(e)
                 self.logger.error(f"Failed to refresh {provider} IP ranges: {str(e)}")
                 if provider not in self.ip_ranges:
@@ -535,7 +542,9 @@ class CloudManager(CloudRangeScan, SwitchedReads):
 
         for provider in _bare_provider_names(providers):
             try:
+                lazy_start_checkpoint()
                 cached = self.redis_handler.get_key("cloud_ranges_v2", provider)
+                lazy_start_checkpoint()
                 if cached:
                     entries = set(cached.split(","))
                     try:
@@ -550,6 +559,7 @@ class CloudManager(CloudRangeScan, SwitchedReads):
                     self._warn_unusable_cache(provider, set())
 
                 ranges, regions = _fetch_provider_ranges(provider)
+                lazy_start_checkpoint()
                 if ranges:
                     self.redis_handler.set_key(
                         "cloud_ranges_v2",
@@ -557,12 +567,14 @@ class CloudManager(CloudRangeScan, SwitchedReads):
                         ",".join(sorted(_encode_cached(ranges, regions))),
                         ttl=ttl,
                     )
+                    lazy_start_checkpoint()
                     old_ranges = self.ip_ranges.get(provider, set())
                     self._log_range_changes(provider, old_ranges, ranges)
                     self.ip_ranges[provider] = ranges
                     self.network_regions[provider] = regions
                     self.last_updated[provider] = datetime.now(timezone.utc)
             except Exception as e:
+                lazy_start_checkpoint()
                 self._reraise_missing_downloader(e)
                 self.logger.error(f"Failed to refresh {provider} IP ranges: {str(e)}")
                 if provider not in self.ip_ranges:

@@ -1,5 +1,7 @@
 import asyncio
+import contextvars
 import inspect
+import threading
 import weakref
 from collections.abc import Awaitable, Callable, Iterator
 
@@ -76,3 +78,20 @@ def stop_task_from_another_thread(
 
 def background_task_is_live(task: asyncio.Task[None] | None) -> bool:
     return task is not None and not task.done()
+
+
+class LazyStartStopped(BaseException):
+    """Raised at a checkpoint of a lazy start whose app has stopped. It is not an
+    Exception, so no handler of the start's own failures logs it."""
+
+
+LAZY_START_STOP: contextvars.ContextVar[threading.Event | None] = (
+    contextvars.ContextVar("guard_core_lazy_start_stop", default=None)
+)
+
+
+def lazy_start_checkpoint() -> None:
+    """End a lazy start whose app stopped, before it touches Redis or logs."""
+    stop = LAZY_START_STOP.get()
+    if stop is not None and stop.is_set():
+        raise LazyStartStopped
