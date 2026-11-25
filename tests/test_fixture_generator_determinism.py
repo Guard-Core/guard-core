@@ -57,9 +57,12 @@ def test_committed_corpus_equals_a_fresh_regeneration_in_a_scratch_copy(
     assert not stale, f"committed suites a fresh run would change: {stale}"
 
 
-def test_events_corpus_detection_method_does_not_depend_on_suite_order() -> None:
+def test_events_corpus_detection_method_does_not_depend_on_suite_order(
+    tmp_path: Path,
+) -> None:
     probe = (
-        "import asyncio, generate_fixtures as g\n"
+        "import asyncio, generate_fixtures as g, guard_core\n"
+        "print(guard_core.__file__)\n"
         "from guard_core.models import SecurityConfig\n"
         "suites = asyncio.run(g.run_corpus(SecurityConfig(**g.STAGED_FIELDS),"
         " only='events'))\n"
@@ -71,13 +74,22 @@ def test_events_corpus_detection_method_does_not_depend_on_suite_order() -> None
         [sys.executable, "-c", probe],
         capture_output=True,
         text=True,
-        cwd=_REPO_ROOT,
+        cwd=tmp_path,
         env={
             **os.environ,
             "PYTHONDONTWRITEBYTECODE": "1",
-            "PYTHONPATH": str(_REPO_ROOT / "specs" / "fixtures" / "tools"),
+            "PYTHONPATH": os.pathsep.join(
+                p
+                for p in (
+                    str(_REPO_ROOT / "specs" / "fixtures" / "tools"),
+                    os.environ.get("PYTHONPATH"),
+                )
+                if p
+            ),
         },
         timeout=300,
     )
     assert completed.returncode == 0, completed.stderr[-2000:]
-    assert completed.stdout.strip().splitlines()[-1] == "enhanced"
+    lines = completed.stdout.strip().splitlines()
+    assert Path(lines[-2]) == _REPO_ROOT / "guard_core" / "__init__.py", lines
+    assert lines[-1] == "enhanced"
