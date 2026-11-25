@@ -13,6 +13,7 @@ from guard_core.detection_engine.semantic import (
     looks_like_binary_content,
 )
 from guard_core.handlers.suspatterns_handler import SusPatternsManager
+from tests.bounded_threads import BARRIER_TIMEOUT_S
 
 
 def test_looks_like_binary_content_true_for_random_bytes() -> None:
@@ -736,7 +737,8 @@ def _measure_analyze_min_duration(size: int) -> float | None:
     proc.join(_ANALYZE_GROWTH_DEADLINE_SECONDS)
     if proc.is_alive():
         proc.terminate()
-        proc.join()
+        proc.join(timeout=BARRIER_TIMEOUT_S)
+        assert not proc.is_alive(), proc.name
         return None
     return q.get() if not q.empty() else None
 

@@ -92,7 +92,8 @@ def _two_first_requests_together(
     for thread in threads:
         thread.start()
     for thread in threads:
-        thread.join()
+        thread.join(timeout=60)
+        assert not thread.is_alive(), thread.name
     return results
 
 

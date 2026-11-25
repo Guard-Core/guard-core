@@ -433,7 +433,8 @@ def _spawn_in_this_context(work: Callable[[], None]) -> threading.Thread:
 
 
 def _finished(spawned: threading.Thread) -> None:
-    spawned.join()
+    spawned.join(timeout=60)
+    assert not spawned.is_alive(), spawned.name
 
 
 def _owner_address() -> int:

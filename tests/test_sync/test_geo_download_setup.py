@@ -28,6 +28,7 @@ from guard_core.sync.handlers._ipinfo_download_cut import (
     _close_sockets_ssl_create_left_open,
 )
 from guard_core.sync.handlers.ipinfo_handler import IPInfoManager
+from tests.bounded_threads import BARRIER_TIMEOUT_S
 from tests.geo_fixture import (
     HOST,
     GeoDownloadServer,
@@ -510,6 +511,11 @@ def _pair(stack: ExitStack) -> socket.socket:
     return stack.enter_context(local)
 
 
+def _end_thread(thread: threading.Thread) -> None:
+    thread.join(timeout=BARRIER_TIMEOUT_S)
+    assert not thread.is_alive(), thread.name
+
+
 def _tls_pair(stack: ExitStack, trusted_tls: tuple[Path, Path]) -> socket.socket:
     local, remote = socket.socketpair()
     context = tls_server_context(*trusted_tls)
@@ -520,7 +526,7 @@ def _tls_pair(stack: ExitStack, trusted_tls: tuple[Path, Path]) -> socket.socket
         daemon=True,
     )
     server.start()
-    stack.callback(server.join)
+    stack.callback(_end_thread, server)
     return stack.enter_context(local)
 
 

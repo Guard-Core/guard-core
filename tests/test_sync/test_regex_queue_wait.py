@@ -387,7 +387,8 @@ def test_an_inline_pattern_that_only_waited_for_the_gil_stays_clean() -> None:
             compiler, re.compile("zzz"), "sqli", "so evil", pattern_start
         )
     finally:
-        holder.join()
+        holder.join(timeout=BARRIER_TIMEOUT_S)
+        assert not holder.is_alive(), holder.name
 
     assert time.monotonic() - pattern_start >= 0.9 * _INLINE_BUDGET
     assert outcome is None

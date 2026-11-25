@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 
 from tests import thread_guard
+from tests.bounded_threads import BARRIER_TIMEOUT_S
 
 
 @pytest.fixture
@@ -15,7 +16,8 @@ def parked_thread() -> Iterator[threading.Event]:
     thread.start()
     yield release
     release.set()
-    thread.join()
+    thread.join(timeout=BARRIER_TIMEOUT_S)
+    assert not thread.is_alive(), thread.name
 
 
 @pytest.mark.usefixtures("parked_thread")
@@ -32,7 +34,8 @@ def test_a_thread_that_has_finished_is_not_reported(
     monkeypatch.setattr(thread_guard, "_GRACE_SECONDS", 0.0)
     thread = threading.Thread(target=lambda: None, name="wp473-finished")
     thread.start()
-    thread.join()
+    thread.join(timeout=BARRIER_TIMEOUT_S)
+    assert not thread.is_alive(), thread.name
     assert not any("wp473-finished" in name for name in thread_guard.leaked_threads())
 
 
@@ -50,7 +53,8 @@ def test_an_idle_daemon_executor_thread_is_reported(
         assert any("ThreadPoolExecutor-99_0" in name for name in leaked)
     finally:
         release.set()
-        thread.join()
+        thread.join(timeout=BARRIER_TIMEOUT_S)
+        assert not thread.is_alive(), thread.name
 
 
 def test_a_plain_daemon_thread_is_not_reported(
@@ -64,7 +68,8 @@ def test_a_plain_daemon_thread_is_not_reported(
         assert not any("wp473-daemon" in n for n in thread_guard.leaked_threads())
     finally:
         release.set()
-        thread.join()
+        thread.join(timeout=BARRIER_TIMEOUT_S)
+        assert not thread.is_alive(), thread.name
 
 
 def test_stopping_the_shared_regex_pools_leaves_no_worker_thread() -> None:

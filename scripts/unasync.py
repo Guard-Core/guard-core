@@ -1196,7 +1196,8 @@ _SYNC_TWO_REQUESTS_REPLACEMENT = (
     "    for thread in threads:\n"
     "        thread.start()\n"
     "    for thread in threads:\n"
-    "        thread.join()\n"
+    "        thread.join(timeout=60)\n"
+    "        assert not thread.is_alive(), thread.name\n"
     "    return results\n"
 )
 
@@ -1633,7 +1634,8 @@ _SYNC_SPAWN_HELPERS_REPLACEMENT = (
     "\n"
     "\n"
     "def _finished(spawned: threading.Thread) -> None:\n"
-    "    spawned.join()\n"
+    "    spawned.join(timeout=60)\n"
+    "    assert not spawned.is_alive(), spawned.name\n"
     "\n"
     "\n"
     "def _owner_address() -> int:\n"

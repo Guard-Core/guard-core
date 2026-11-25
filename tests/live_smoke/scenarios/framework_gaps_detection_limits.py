@@ -176,8 +176,10 @@ t2 = threading.Thread(target=call, args=("B",))
 t1.start()
 time.sleep(0.2)
 t2.start()
-t1.join()
-t2.join()
+t1.join(timeout=60)
+assert not t1.is_alive(), t1.name
+t2.join(timeout=60)
+assert not t2.is_alive(), t2.name
 
 print("SMOKE_SYNC_PROBE " + json.dumps(events))
 """
