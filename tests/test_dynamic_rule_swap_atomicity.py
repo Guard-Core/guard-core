@@ -1,4 +1,3 @@
-import sys
 import threading
 from collections.abc import Mapping
 from datetime import datetime, timezone
@@ -8,6 +7,7 @@ from unittest.mock import MagicMock
 from guard_core.models import DynamicRules, SyncSecurityConfig
 from guard_core.protocols.geo_ip_protocol import GeoIPHandler
 from guard_core.sync.handlers.dynamic_rule_handler import DynamicRuleManager
+from tests.bounded_threads import BoundedWorkers, FastSwitchGate
 
 SWAPS = 10_000
 FIELDS = (
@@ -65,29 +65,34 @@ def test_a_swap_is_never_observed_half_done_by_a_concurrent_reader() -> None:
     stop = threading.Event()
     mixed: list[dict[str, Any]] = []
     observed = [0]
+    readers = 4
+    gate = FastSwitchGate(readers + 1)
+    bounded = BoundedWorkers(gate.barrier)
 
     def reader() -> None:
+        gate.wait()
         while not stop.is_set():
             snapshot = dict(config.__dict__)
             observed[0] += 1
             if _signature(snapshot) not in allowed:
                 mixed.append({name: snapshot[name] for name in FIELDS})
 
-    previous = sys.getswitchinterval()
-    sys.setswitchinterval(1e-6)
-    threads = [threading.Thread(target=reader) for _ in range(4)]
+    threads = [threading.Thread(target=bounded.guard(reader)) for _ in range(readers)]
     try:
         for thread in threads:
             thread.start()
+        gate.wait()
         for swap in range(SWAPS):
             manager._swap_config(plans[swap % 2])
     finally:
         stop.set()
-        for thread in threads:
-            thread.join()
-        sys.setswitchinterval(previous)
-        DynamicRuleManager._instance = None
+        try:
+            bounded.join(threads)
+        finally:
+            gate.restore()
+            DynamicRuleManager._instance = None
 
+    gate.assert_in_effect(readers + 1)
     assert observed[0] > 0
     assert mixed == []
     assert _signature(config.__dict__) in allowed

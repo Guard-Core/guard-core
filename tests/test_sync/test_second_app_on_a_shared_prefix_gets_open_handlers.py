@@ -26,6 +26,7 @@ from guard_core.sync.handlers.ipban_handler import ip_ban_manager_for
 from guard_core.sync.handlers.ratelimit_handler import RateLimitManager
 from guard_core.sync.handlers.redis_handler import RedisManager
 from guard_core.sync.handlers.suspatterns_handler import sus_patterns_manager_for
+from tests.bounded_threads import BARRIER_TIMEOUT_S, assert_task_finished
 from tests.test_sync.conftest import suite_redis_prefix
 from tests.test_sync.protocol_only_redis import REDIS_URL
 
@@ -87,6 +88,16 @@ def _start_app(prefix: str) -> _App:
     return _App(config, redis, rate_limit, initializer)
 
 
+def _settled(app: _App) -> _App:
+    """The app's lazy start (the default) fetches cloud ranges in a background task;
+    wait for it, so a test reads what the start wrote and not a race with it."""
+    task = app.initializer._lazy_init_task
+    assert task is not None
+    task.join(timeout=BARRIER_TIMEOUT_S)
+    assert_task_finished(task)
+    return app
+
+
 def _shut_down(app: _App, shutdown: str) -> None:
     app.redis.close()
     if shutdown == "closed_and_released":
@@ -128,7 +139,7 @@ def test_second_app_refreshes_cloud_ranges_through_its_own_handler(
     _delete_cloud_key(prefix)
 
     with caplog.at_level(logging.ERROR, logger="guard_core.sync.handlers.cloud"):
-        second = _start_app(prefix)
+        second = _settled(_start_app(prefix))
 
     assert "Failed to refresh" not in caplog.text
     assert second.redis.get_key("cloud_ip_v2", "AWS") is not None

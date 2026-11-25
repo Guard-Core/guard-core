@@ -2,6 +2,7 @@ import threading
 
 from guard_core.models import SyncSecurityConfig
 from guard_core.sync.handlers._redis_outage_watch import OutageWatch
+from tests.bounded_threads import BARRIER_TIMEOUT_S, BoundedWorkers
 
 
 def test_an_outage_opens_once_and_ends_once_for_one_app() -> None:
@@ -43,23 +44,23 @@ def test_one_apps_outage_is_not_another_apps() -> None:
 def test_concurrent_failures_open_one_outage_and_concurrent_successes_end_it() -> None:
     watch = OutageWatch("pin-threads")
     config = SyncSecurityConfig()
-    start = threading.Barrier(16)
+    start = threading.Barrier(16, timeout=BARRIER_TIMEOUT_S)
+    bounded = BoundedWorkers(start)
     opened: list[bool] = []
     ended: list[bool] = []
 
     def fail() -> None:
-        start.wait()
+        start.wait(BARRIER_TIMEOUT_S)
         opened.append(watch.opened(config))
 
     def succeed() -> None:
-        start.wait()
+        start.wait(BARRIER_TIMEOUT_S)
         ended.append(watch.ended(config))
 
     for target, seen in ((fail, opened), (succeed, ended)):
-        threads = [threading.Thread(target=target) for _ in range(16)]
+        threads = [threading.Thread(target=bounded.guard(target)) for _ in range(16)]
         for thread in threads:
             thread.start()
-        for thread in threads:
-            thread.join()
+        bounded.join(threads)
         assert seen.count(True) == 1
         start.reset()

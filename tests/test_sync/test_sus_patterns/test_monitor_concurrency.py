@@ -1,6 +1,7 @@
 import threading
 
 from guard_core.sync.detection_engine.monitor import PerformanceMonitor
+from tests.bounded_threads import BARRIER_TIMEOUT_S, BoundedWorkers
 
 _N_THREADS = 16
 _ITERATIONS = 2000
@@ -12,10 +13,11 @@ def test_record_metric_concurrent_threads_do_not_raise() -> None:
         min_samples_for_anomaly=_MIN_SAMPLES_FOR_ANOMALY, anomaly_threshold=1.0
     )
     errors: list[BaseException] = []
-    barrier = threading.Barrier(_N_THREADS)
+    barrier = threading.Barrier(_N_THREADS, timeout=BARRIER_TIMEOUT_S)
+    bounded = BoundedWorkers(barrier)
 
     def worker() -> None:
-        barrier.wait()
+        barrier.wait(BARRIER_TIMEOUT_S)
         try:
             for i in range(_ITERATIONS):
                 monitor.record_metric(
@@ -27,11 +29,12 @@ def test_record_metric_concurrent_threads_do_not_raise() -> None:
         except Exception as e:
             errors.append(e)
 
-    threads = [threading.Thread(target=worker) for _ in range(_N_THREADS)]
+    threads = [
+        threading.Thread(target=bounded.guard(worker)) for _ in range(_N_THREADS)
+    ]
     for t in threads:
         t.start()
-    for t in threads:
-        t.join()
+    bounded.join(threads)
 
     assert errors == [], f"unexpected concurrency errors: {errors}"
     assert (
@@ -45,11 +48,12 @@ def test_get_summary_stats_concurrent_with_record_metric_does_not_raise() -> Non
         min_samples_for_anomaly=_MIN_SAMPLES_FOR_ANOMALY, anomaly_threshold=1.0
     )
     errors: list[BaseException] = []
-    barrier = threading.Barrier(_N_THREADS)
+    barrier = threading.Barrier(_N_THREADS, timeout=BARRIER_TIMEOUT_S)
+    bounded = BoundedWorkers(barrier)
     stop = threading.Event()
 
     def writer() -> None:
-        barrier.wait()
+        barrier.wait(BARRIER_TIMEOUT_S)
         try:
             for i in range(_ITERATIONS):
                 monitor.record_metric(
@@ -68,14 +72,15 @@ def test_get_summary_stats_concurrent_with_record_metric_does_not_raise() -> Non
         except Exception as e:
             errors.append(e)
 
-    writers = [threading.Thread(target=writer) for _ in range(_N_THREADS)]
-    reader_thread = threading.Thread(target=reader)
+    writers = [
+        threading.Thread(target=bounded.guard(writer)) for _ in range(_N_THREADS)
+    ]
+    reader_thread = threading.Thread(target=bounded.guard(reader))
     reader_thread.start()
     for t in writers:
         t.start()
-    for t in writers:
-        t.join()
+    bounded.join(writers)
     stop.set()
-    reader_thread.join()
+    bounded.join([reader_thread])
 
     assert errors == [], f"unexpected concurrency errors: {errors}"
