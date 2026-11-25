@@ -32,7 +32,8 @@ def _accept(pattern: str) -> dict:
         if c["input"]["op"] == "accept" and c["input"]["pattern"] == pattern
     ]
     assert len(found) == 1, pattern
-    return found[0]["expected"]
+    expected: dict = found[0]["expected"]
+    return expected
 
 
 @pytest.mark.parametrize("pattern", MATCH_EVERY + ["bot.*z{0,3}", "[ab]{1,2}"])
