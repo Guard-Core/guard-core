@@ -1,6 +1,7 @@
 import ast
 import re
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -42,9 +43,9 @@ def _function_scopes(tree: ast.AST) -> list[ast.AST]:
     ]
 
 
-def _own_nodes(scope: ast.AST) -> list[ast.AST]:
+def _own_nodes(scope: ast.AST) -> list[Any]:
     """The nodes of a scope without those of the functions nested inside it."""
-    found: list[ast.AST] = []
+    found: list[Any] = []
     pending = list(ast.iter_child_nodes(scope))
     while pending:
         node = pending.pop()
