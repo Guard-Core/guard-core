@@ -220,6 +220,18 @@ NOISE_PRONE_PATTERN_SOURCES: frozenset[str] = frozenset(
 _EDITOR_BACKUP_TILDE_ROW = (
     _PATH_ONLY_PREFIX_RE + rf"{_PATH_ONLY_CHAR_RE}*\.\w+~(?:\?\S*)?\s*\Z"
 )
+_CONFIG_FILE_NAME_ROW = _path_only_pattern(
+    r"(?:(?!config)[\w-])*config[\w-]*\.(?:env|yml|yaml|json|toml|ini|xml|conf)",
+    suffix=_NAMED_PATH_SUFFIX_RE,
+)
+_BACKUP_SUFFIX_ROW = _path_only_pattern(
+    rf"{_PATH_ONLY_CHAR_RE}*\.(?:b(?:ak|ackup)|old|orig|s(?:ave|w[po])|t(?:mp|emp))"
+)
+_DOT_FILE_NAME_ROW = _path_only_pattern(
+    r"(?:\.htaccess|\.htpasswd|\.DS_Store|Thumbs\.db|\.npmrc|\.dockerenv|web\.config)",
+    suffix=_NAMED_PATH_SUFFIX_RE,
+    first_characters=".tTwW",
+)
 
 # The remote-wrapper scheme row, with every letter written as the class of the
 # characters it folds to under IGNORECASE (the same matches) inside a case-sensitive
@@ -702,14 +714,7 @@ _PATTERN_DEFINITIONS: list[tuple[str, frozenset[str], str]] = [
         _CTX_SENSITIVE_FILE,
         "sensitive_file",
     ),
-    (
-        _path_only_pattern(
-            r"(?:(?!config)[\w-])*config[\w-]*\.(?:env|yml|yaml|json|toml|ini|xml|conf)",
-            suffix=_NAMED_PATH_SUFFIX_RE,
-        ),
-        _CTX_SENSITIVE_FILE,
-        "sensitive_file",
-    ),
+    (_CONFIG_FILE_NAME_ROW, _CTX_SENSITIVE_FILE, "sensitive_file"),
     *CREDENTIAL_FILE_ROWS,
     (
         _MAP_FILE_PATH_RE,
@@ -810,23 +815,8 @@ _PATTERN_DEFINITIONS: list[tuple[str, frozenset[str], str]] = [
         _CTX_CMS_PROBING,
         "cms_probing",
     ),
-    (
-        _path_only_pattern(
-            rf"{_PATH_ONLY_CHAR_RE}*\.(?:b(?:ak|ackup)|old|orig|s(?:ave|w[po])|t(?:mp|emp))"
-        ),
-        _CTX_CMS_PROBING,
-        "cms_probing",
-    ),
-    (
-        _path_only_pattern(
-            r"(?:\.htaccess|\.htpasswd|\.DS_Store|Thumbs\.db"
-            r"|\.npmrc|\.dockerenv|web\.config)",
-            suffix=_NAMED_PATH_SUFFIX_RE,
-            first_characters=".tTwW",
-        ),
-        _CTX_CMS_PROBING,
-        "cms_probing",
-    ),
+    (_BACKUP_SUFFIX_ROW, _CTX_CMS_PROBING, "cms_probing"),
+    (_DOT_FILE_NAME_ROW, _CTX_CMS_PROBING, "cms_probing"),
     (
         _embedded_prose_pattern(
             r"(?:\.htaccess|\.htpasswd|\.DS_Store|Thumbs\.db"
@@ -1080,6 +1070,19 @@ for _floor, _markers in _NARROW_ROW_MARKERS.items():
         and any(marker in _source for marker in _markers)
     )
 
+# D-75 items 1 and 5: only script-extension and named probe rows are gated. The
+# four rows below are v4.4.0 rows for a file name (a config file, an editor backup,
+# a backup suffix, a dot file) that neither list gates, so a declared route never
+# clears them and a path they flag stays flagged as at v4.4.0 (D-74).
+UNGATED_V440_FILE_NAME_ROWS: frozenset[str] = frozenset(
+    {
+        _CONFIG_FILE_NAME_ROW,
+        _EDITOR_BACKUP_TILDE_ROW,
+        _BACKUP_SUFFIX_ROW,
+        _DOT_FILE_NAME_ROW,
+    }
+)
+
 # D-75 item 5: the credential-file row (/.env and the named credential files) and
 # the version-control dot-directory row (/.git/..., /.svn/..., /.hg/...,
 # /.bzr/...) stay unconditional, as at v4.4.0: no path of either row appears in
@@ -1099,6 +1102,7 @@ ROUTE_GATED_PATH_SOURCES: frozenset[str] = frozenset(
         _VERSION_ROOT_PATH_RE,
         _SYSTEM_LOG_PATH_RE,
         _VCS_DOT_DIRECTORY_ROW,
+        *UNGATED_V440_FILE_NAME_ROWS,
         *NAMED_FLOOR_TOKEN_SOURCES,
     }
 )
