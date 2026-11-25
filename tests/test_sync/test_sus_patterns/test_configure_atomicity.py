@@ -1,4 +1,3 @@
-import sys
 import threading
 import time
 
@@ -6,6 +5,7 @@ from guard_core.sync.handlers.suspatterns_handler import (
     DetectionResult,
     SusPatternsManager,
 )
+from tests.bounded_threads import BoundedWorkers, FastSwitchGate
 
 _RACE_DURATION_SECONDS = 1.5
 _PAYLOAD = "A" * 1400 + " UNION SELECT 1"
@@ -66,7 +66,11 @@ def test_configure_is_atomic_under_concurrent_detect() -> None:
     errors: list[BaseException] = []
     false_positives: list[DetectionResult] = []
 
+    gate = FastSwitchGate(2, 1e-5)
+    bounded = BoundedWorkers(gate.barrier)
+
     def configure_loop() -> None:
+        gate.wait()
         try:
             while not stop.is_set():
                 manager.configure(_CONFIG_A)
@@ -74,11 +78,10 @@ def test_configure_is_atomic_under_concurrent_detect() -> None:
         except BaseException as exc:
             errors.append(exc)
 
-    original_switch_interval = sys.getswitchinterval()
-    sys.setswitchinterval(1e-5)
-    configurer = threading.Thread(target=configure_loop, daemon=True)
+    configurer = threading.Thread(target=bounded.guard(configure_loop), daemon=True)
     configurer.start()
     try:
+        gate.wait()
         end = time.monotonic() + _RACE_DURATION_SECONDS
         while time.monotonic() < end:
             result = manager.detect(
@@ -92,9 +95,10 @@ def test_configure_is_atomic_under_concurrent_detect() -> None:
     finally:
         stop.set()
         configurer.join(timeout=5)
-        sys.setswitchinterval(original_switch_interval)
+        gate.restore()
 
     assert not configurer.is_alive(), "configure() thread did not finish in time"
+    gate.assert_in_effect(2)
     assert errors == [], f"configure()/detect() raised while racing: {errors!r}"
     assert false_positives == [], (
         "detect() reported is_threat=True "

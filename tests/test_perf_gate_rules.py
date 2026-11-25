@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from perf_gate import callcount, compare, gate, run
+from tests.bounded_threads import BARRIER_TIMEOUT_S
 
 
 def row_line(row: str, key: str, value: float) -> str:
@@ -155,9 +156,9 @@ def counted_here(
 ) -> callcount.CallCounter:
     counter = callcount.CallCounter(skipped, None, HERE)
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
-        barrier = threading.Barrier(2)
+        barrier = threading.Barrier(2, timeout=BARRIER_TIMEOUT_S)
         for future in [executor.submit(barrier.wait) for _ in range(2)]:
-            future.result()
+            future.result(timeout=BARRIER_TIMEOUT_S)
         sys.setprofile(counter)
         try:
             body(executor)

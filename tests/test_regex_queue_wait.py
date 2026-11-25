@@ -27,6 +27,7 @@ from guard_core.handlers.suspatterns_handler import (
 )
 from guard_core.models import SecurityConfig
 from guard_core.utils import detect_penetration_attempt
+from tests.bounded_threads import BARRIER_TIMEOUT_S
 from tests.conftest import MockGuardRequest
 
 CLIENT = "203.0.113.9"
@@ -62,15 +63,15 @@ def saturated_regex_pool(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     pool = concurrent.futures.ThreadPoolExecutor(max_workers=workers)
     monkeypatch.setattr(compiler_module, "_shared_executor", pool)
     release = threading.Event()
-    all_running = threading.Barrier(workers + 1)
+    all_running = threading.Barrier(workers + 1, timeout=BARRIER_TIMEOUT_S)
 
     def hold() -> None:
-        all_running.wait(10)
+        all_running.wait(BARRIER_TIMEOUT_S)
         release.wait(30)
 
     for _ in range(workers):
         pool.submit(hold)
-    all_running.wait(10)
+    all_running.wait(BARRIER_TIMEOUT_S)
     yield
     release.set()
     pool.shutdown(wait=True)

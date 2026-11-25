@@ -11,6 +11,7 @@ from redis import Redis
 from redis.exceptions import ConnectionError as RedisConnectionError
 
 from guard_core.sync.handlers.redis_handler import _build_redis_client
+from tests.bounded_threads import assert_task_finished
 from tests.test_sync.conftest import REDIS_URL
 
 TIMEOUT = 0.5
@@ -80,6 +81,7 @@ def _thread_holding(
     finally:
         done.set()
         thread.join(5)
+        assert_task_finished(thread, 5)
 
 
 def test_a_child_forked_while_a_thread_holds_the_condition_still_times_out(
@@ -125,3 +127,4 @@ def test_a_child_forked_while_a_thread_waits_starts_without_waiters(
     finally:
         pool.release(held)
         waiting.join(5)
+        assert_task_finished(waiting, 5)

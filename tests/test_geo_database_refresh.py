@@ -10,6 +10,7 @@ import pytest
 
 from guard_core.handlers.ipinfo_handler import IPInfoManager
 from guard_core.protocols.redis_protocol import RedisHandlerProtocol
+from tests.bounded_threads import assert_task_finished
 from tests.geo_fixture import CLIENT_IP, country_database_bytes
 from tests.mock_download import streamed
 
@@ -175,6 +176,7 @@ async def test_a_database_past_geo_ip_db_max_age_is_refreshed_in_the_background(
         task = manager._background_task
         assert task is not None
         await asyncio.wait_for(task, timeout=5)
+        assert_task_finished(task, 5)
         manager.get_country(CLIENT_IP)
 
     assert download.await_count == 1

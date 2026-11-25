@@ -13,6 +13,7 @@ from guard_core.sync.core.checks.implementations.cloud_ip_refresh import (
 )
 from guard_core.sync.handlers.cloud_handler import cloud_handler
 from guard_core.sync.handlers.cloud_ip_stores import InMemoryCloudIpStore
+from tests.bounded_threads import assert_task_finished
 
 _AWS_NET = ipaddress.ip_network("192.168.0.0/24")
 
@@ -28,6 +29,7 @@ def reset_cloud_handler() -> Generator[None, None]:
     task: threading.Thread | None = cloud_handler._refresh_task
     if task is not None and task.is_alive():
         task.join(timeout=1)
+        assert_task_finished(task, 1)
     cloud_handler._refresh_task = None
     cloud_handler._refresh_in_flight = False
 
@@ -86,6 +88,7 @@ def test_schedule_refresh_runs_fetch_in_background() -> None:
         task = cloud_handler._refresh_task
         assert task is not None
         task.join(timeout=1)
+        assert_task_finished(task, 1)
 
     assert cloud_handler.is_cloud_ip("192.168.0.1", {"AWS"})
 
@@ -112,6 +115,7 @@ def test_schedule_refresh_is_single_flight() -> None:
 
         release_evt.set()
         first_task.join(timeout=2)
+        assert_task_finished(first_task, 2)
 
 
 def test_check_returns_immediately_when_fetch_hangs() -> None:
@@ -133,6 +137,7 @@ def test_check_returns_immediately_when_fetch_hangs() -> None:
     task = cloud_handler._refresh_task
     if task is not None:
         task.join(timeout=2)
+        assert_task_finished(task, 2)
 
     assert result is None
     assert elapsed < 1.0
@@ -177,6 +182,7 @@ def test_schedule_refresh_logs_and_recovers_on_failure(
             task = cloud_handler._refresh_task
             assert task is not None
             task.join(timeout=2)
+            assert_task_finished(task, 2)
 
         assert "Failed to refresh AWS IP ranges" in caplog.text
         assert cloud_handler._refresh_in_flight is False
@@ -184,6 +190,7 @@ def test_schedule_refresh_logs_and_recovers_on_failure(
         second = cloud_handler._refresh_task
         if second is not None:
             second.join(timeout=2)
+            assert_task_finished(second, 2)
 
 
 def test_schedule_refresh_sets_in_flight_before_starting_thread() -> None:
@@ -223,6 +230,7 @@ def test_run_refresh_logs_when_refresh_async_itself_raises(
             task = cloud_handler._refresh_task
             assert task is not None
             task.join(timeout=2)
+            assert_task_finished(task, 2)
 
     assert "Background cloud IP refresh failed" in caplog.text
     assert cloud_handler._refresh_in_flight is False
@@ -320,6 +328,7 @@ def test_schedule_refresh_runs_provided_refresh_callable() -> None:
         task = cloud_handler._refresh_task
         assert task is not None
         task.join(timeout=2)
+        assert_task_finished(task, 2)
 
     assert ran.is_set()
     spy.assert_not_called()

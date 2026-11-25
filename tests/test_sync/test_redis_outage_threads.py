@@ -19,6 +19,7 @@ from guard_core.sync._utils.app_scope import _current_app_scope, app_scope_of
 from guard_core.sync.handlers import redis_handler as redis_handler_module
 from guard_core.sync.handlers._redis_attempt import RedisAttemptSlot
 from guard_core.sync.handlers.redis_handler import RedisManager
+from tests.bounded_threads import assert_task_finished
 from tests.test_sync.conftest import REDIS_URL, suite_redis_prefix
 
 _URLS = itertools.count(100)
@@ -158,6 +159,7 @@ def test_threads_at_a_cold_start_wait_for_one_attempt_and_use_its_result(
         thread.start()
     for thread in threads:
         thread.join(10)
+        assert_task_finished(thread, 10)
     assert answers == ["ok"] * 6
     assert len(builds) == 1
     manager.close()
@@ -177,6 +179,7 @@ def test_threads_waiting_for_a_failed_first_attempt_are_refused_without_another(
         thread.start()
     for thread in threads:
         thread.join(10)
+        assert_task_finished(thread, 10)
     assert answers == ["503"] * 5
     assert len(rig.clients) == 1
     manager.close()
@@ -258,5 +261,6 @@ def test_a_waiter_past_the_window_gets_503_and_builds_nothing(rig: Rig) -> None:
         manager._degraded = True
         manager._reconnect_gate()._not_before = time.monotonic() - 1.0
     waiter.join(5)
+    assert_task_finished(waiter, 5)
     assert outcomes == ["503"]
     assert rig.clients == []

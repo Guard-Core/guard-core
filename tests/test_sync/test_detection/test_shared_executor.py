@@ -3,6 +3,7 @@ import threading
 import pytest
 
 from guard_core.sync.detection_engine import compiler
+from tests.bounded_threads import BARRIER_TIMEOUT_S, BoundedWorkers
 
 
 class _RaceWinnerLock:
@@ -45,17 +46,17 @@ def test_shared_executor_is_singleton_under_concurrent_first_call(
 ) -> None:
     monkeypatch.setattr(compiler, "_shared_executor", None)
     seen = []
-    barrier = threading.Barrier(8)
+    barrier = threading.Barrier(8, timeout=BARRIER_TIMEOUT_S)
+    bounded = BoundedWorkers(barrier)
 
     def grab() -> None:
-        barrier.wait()
+        barrier.wait(BARRIER_TIMEOUT_S)
         seen.append(id(compiler.shared_regex_executor()))
 
-    threads = [threading.Thread(target=grab) for _ in range(8)]
+    threads = [threading.Thread(target=bounded.guard(grab)) for _ in range(8)]
     for t in threads:
         t.start()
-    for t in threads:
-        t.join()
+    bounded.join(threads)
 
     assert len(set(seen)) == 1
 

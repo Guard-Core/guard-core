@@ -1,3 +1,4 @@
+import asyncio
 import gc
 import logging
 import weakref
@@ -26,6 +27,7 @@ from guard_core.handlers.ratelimit_handler import RateLimitManager
 from guard_core.handlers.redis_handler import RedisManager
 from guard_core.handlers.suspatterns_handler import sus_patterns_manager_for
 from guard_core.models import SecurityConfig
+from tests.bounded_threads import BARRIER_TIMEOUT_S, assert_task_finished
 from tests.conftest import suite_redis_prefix
 from tests.protocol_only_redis import REDIS_URL
 
@@ -87,6 +89,16 @@ async def _start_app(prefix: str) -> _App:
     return _App(config, redis, rate_limit, initializer)
 
 
+async def _settled(app: _App) -> _App:
+    """The app's lazy start (the default) fetches cloud ranges in a background task;
+    wait for it, so a test reads what the start wrote and not a race with it."""
+    task = app.initializer._lazy_init_task
+    assert task is not None
+    await asyncio.wait_for(task, timeout=BARRIER_TIMEOUT_S)
+    assert_task_finished(task)
+    return app
+
+
 async def _shut_down(app: _App, shutdown: str) -> None:
     await app.redis.close()
     if shutdown == "closed_and_released":
@@ -128,7 +140,7 @@ async def test_second_app_refreshes_cloud_ranges_through_its_own_handler(
     await _delete_cloud_key(prefix)
 
     with caplog.at_level(logging.ERROR, logger="guard_core.handlers.cloud"):
-        second = await _start_app(prefix)
+        second = await _settled(await _start_app(prefix))
 
     assert "Failed to refresh" not in caplog.text
     assert await second.redis.get_key("cloud_ip_v2", "AWS") is not None

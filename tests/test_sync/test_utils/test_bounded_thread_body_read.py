@@ -24,6 +24,11 @@ from guard_core.sync.core.checks.implementations.suspicious_activity import (
     SuspiciousActivityCheck,
 )
 from guard_core.sync.protocols.request_protocol import SyncGuardRequest
+from tests.bounded_threads import (
+    BARRIER_TIMEOUT_S,
+    BoundedWorkers,
+    assert_task_finished,
+)
 from tests.test_sync.conftest import SyncMockGuardRequest
 
 GUARD_THREAD_NAMES = {"guard-body-read"}
@@ -102,6 +107,7 @@ def test_the_sync_slot_field_bounds_the_reads_in_flight() -> None:
     release.set()
     for holder in holders:
         holder.join(timeout=2)
+        assert_task_finished(holder, 2)
     assert _read_capped_body_or_raise(_honest(b"free"), config) == b"free"
 
 
@@ -114,6 +120,7 @@ def test_the_sync_default_is_64_slots_and_the_async_field_is_not_read() -> None:
     holders = _hold_slots(config, 3, release)
     for holder in holders:
         holder.join(timeout=2)
+        assert_task_finished(holder, 2)
     assert _read_capped_body_or_raise(_honest(b"fine"), config) == b"fine"
 
 
@@ -149,6 +156,7 @@ def test_a_slot_wait_that_expires_answers_408_through_the_check() -> None:
     release.set()
     for holder in holders:
         holder.join(timeout=2)
+        assert_task_finished(holder, 2)
 
 
 def test_a_slot_is_released_after_a_stall_a_failure_and_a_success() -> None:
@@ -283,13 +291,15 @@ def test_the_response_side_slot_wait_gives_up_and_logs(
     assert "concurrency limit" in caplog.text.lower()
     release.set()
     holder.join(timeout=2)
+    assert_task_finished(holder, 2)
 
 
 def test_forty_concurrent_ordinary_reads_skip_zero_even_with_a_small_limit() -> None:
     config = _config(sync_body_read_max_concurrent=5, body_read_timeout=2.0)
     n = 40
     results: list[bytes | None] = [None] * n
-    barrier = threading.Barrier(n)
+    barrier = threading.Barrier(n, timeout=BARRIER_TIMEOUT_S)
+    bounded = BoundedWorkers(barrier)
 
     class _Ordinary(SyncMockGuardRequest):
         def __init__(self, i: int) -> None:
@@ -303,15 +313,16 @@ def test_forty_concurrent_ordinary_reads_skip_zero_even_with_a_small_limit() -> 
             return f"order-{self.i:02d}".encode()
 
     def _worker(i: int) -> None:
-        barrier.wait()
+        barrier.wait(BARRIER_TIMEOUT_S)
         results[i] = _read_capped_body_or_raise(
             cast(SyncGuardRequest, _Ordinary(i)), config
         )
 
-    threads = [threading.Thread(target=_worker, args=(i,)) for i in range(n)]
+    threads = [
+        threading.Thread(target=bounded.guard(_worker), args=(i,)) for i in range(n)
+    ]
     for t in threads:
         t.start()
-    for t in threads:
-        t.join(timeout=10)
+    bounded.join(threads)
 
     assert results == [f"order-{i:02d}".encode() for i in range(n)]

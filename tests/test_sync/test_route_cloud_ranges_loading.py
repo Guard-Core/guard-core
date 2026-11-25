@@ -7,6 +7,7 @@ from guard_core.sync.core.initialization.handler_initializer import HandlerIniti
 from guard_core.sync.decorators import SecurityDecorator
 from guard_core.sync.handlers.cloud_handler import cloud_handler
 from guard_core.sync.protocols.agent_protocol import SyncAgentHandlerProtocol
+from tests.bounded_threads import assert_task_finished
 from tests.test_sync.test_core.conftest import build_route_pipeline, send_request
 
 AWS_RANGE = ipaddress.ip_network("198.51.100.0/24")
@@ -115,6 +116,7 @@ def test_the_first_request_refresh_loads_route_only_providers() -> None:
         task = cloud_handler._refresh_task
         assert task is not None
         task.join(timeout=5)
+        assert_task_finished(task, 5)
         second = send_request(pipeline, route_id, ip=CLIENT)
 
     fetch_aws.assert_called_once()
@@ -138,6 +140,7 @@ def test_the_adapter_refresh_is_kept_when_only_global_providers_are_used() -> No
         task = cloud_handler._refresh_task
         assert task is not None
         task.join(timeout=5)
+        assert_task_finished(task, 5)
 
     middleware.refresh_cloud_ip_ranges.assert_called_once()
     fetch_aws.assert_not_called()

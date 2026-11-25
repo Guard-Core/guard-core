@@ -17,6 +17,7 @@ from guard_core._redis_abandoned_client import abandon_client
 from guard_core._redis_client_loop import EventLoop
 from guard_core.handlers.redis_handler import RedisManager
 from guard_core.models import SecurityConfig
+from tests.bounded_threads import BARRIER_TIMEOUT_S, assert_task_finished
 from tests.conftest import REDIS_URL, suite_redis_prefix
 
 
@@ -128,6 +129,7 @@ def test_a_running_loops_client_is_dropped_on_its_own_thread_not_this_one(
     assert dropped_on.wait(10)
     owner["loop"].call_soon_threadsafe(stop.set)
     thread.join(10)
+    assert_task_finished(thread, 10)
 
     assert seen == [thread.ident]
 
@@ -249,6 +251,7 @@ def test_a_client_abandoned_to_a_loop_in_its_last_iteration_is_dropped_at_the_sw
     abandon_client(client, loop)
     release.set()
     thread.join(5)
+    assert_task_finished(thread, 5)
     assert loop.is_closed() and dropped == []
 
     abandoned.sweep_abandoned_clients()
@@ -266,6 +269,7 @@ def test_the_next_abandon_sweeps_a_client_stranded_on_a_closed_loop(
     abandon_client(stranded, loop)
     release.set()
     thread.join(5)
+    assert_task_finished(thread, 5)
     closed = asyncio.new_event_loop()
     closed.close()
 
@@ -288,6 +292,7 @@ def test_a_running_loop_drops_on_its_own_thread_and_leaves_nothing_pending(
     finally:
         loop.call_soon_threadsafe(loop.stop)
         thread.join(5)
+        assert_task_finished(thread, 5)
         loop.close()
 
     assert dropped == [client] and abandoned._pending == {}
@@ -308,6 +313,7 @@ def test_many_loops_stopping_while_clients_are_abandoned_leave_none_undropped(
         abandon_client(client, loop)
         loop.call_soon_threadsafe(loop.stop)
         thread.join(5)
+        assert_task_finished(thread, 5)
         loop.close()
 
     workers = [threading.Thread(target=churn) for _ in range(200)]
@@ -315,6 +321,7 @@ def test_many_loops_stopping_while_clients_are_abandoned_leave_none_undropped(
         worker.start()
     for worker in workers:
         worker.join(10)
+        assert_task_finished(worker, 10)
     abandoned.sweep_abandoned_clients()
 
     assert sorted(map(id, dropped)) == sorted(map(id, clients))
@@ -341,6 +348,7 @@ def _strand(client: Redis, slow: bool = False) -> EventLoop:
     abandon_client(client, loop)
     release.set()
     thread.join(5)
+    assert_task_finished(thread, 5)
     assert loop.is_closed()
     return loop
 
@@ -404,15 +412,16 @@ def test_callbacks_racing_sweeps_drop_each_client_exactly_once(
     # every loop is closed and kept alive: sweeps and callbacks contend
     loops = [_strand(client, slow=True) for client in clients]
     tokens = list(abandoned._pending)
-    barrier = threading.Barrier(4)
+    barrier = threading.Barrier(4, timeout=BARRIER_TIMEOUT_S)
     failures: list[BaseException] = []
 
     def contend(action: Callable[[], None]) -> None:
-        barrier.wait()
         try:
+            barrier.wait(BARRIER_TIMEOUT_S)
             action()
         except BaseException as error:
             failures.append(error)
+            barrier.abort()
 
     def callbacks() -> None:
         for token in tokens:
@@ -430,6 +439,7 @@ def test_callbacks_racing_sweeps_drop_each_client_exactly_once(
         worker.start()
     for worker in workers:
         worker.join(30)
+        assert not worker.is_alive(), worker.name
 
     assert failures == [] and len(loops) == len(clients)
     assert sorted(map(id, dropped)) == sorted(map(id, clients))
@@ -489,6 +499,7 @@ def test_a_stopped_loop_that_runs_again_drops_on_its_own_thread_never_from_a_swe
 
     run_again.set()
     thread.join(5)
+    assert_task_finished(thread, 5)
 
     assert seen == [thread.ident] and abandoned._pending == {}
 

@@ -12,6 +12,7 @@ import guard_core
 from guard_core import models
 from guard_core.models import SecurityConfig
 from guard_core.sync.protocols.request_protocol import SyncGuardRequest
+from tests.bounded_threads import BARRIER_TIMEOUT_S, assert_task_finished
 
 REPO_ROOT = Path(guard_core.__file__).resolve().parent.parent
 # What `from guard_core.models import *` exported at 7025a112, plus the six names
@@ -139,13 +140,15 @@ def test_threads_reading_the_name_first_get_one_class_that_pickles(
         "import pickle, threading\n"
         "import guard_core.models as m\n"
         "got = []\n"
-        f"barrier = threading.Barrier({threads})\n"
+        f"barrier = threading.Barrier({threads}, timeout={BARRIER_TIMEOUT_S})\n"
         "def read():\n"
-        "    barrier.wait()\n"
+        f"    barrier.wait({BARRIER_TIMEOUT_S})\n"
         "    got.append(m.SyncSecurityConfig)\n"
         f"workers = [threading.Thread(target=read) for _ in range({threads})]\n"
         "[w.start() for w in workers]\n"
-        "[w.join() for w in workers]\n"
+        f"[w.join({BARRIER_TIMEOUT_S}) for w in workers]\n"
+        "assert not any(w.is_alive() for w in workers)\n"
+        f"assert len(got) == {threads}\n"
         "config = got[0](enable_redis=False, rate_limit=3)\n"
         "back = pickle.loads(pickle.dumps(config))\n"
         "print(len({id(c) for c in got}), back.rate_limit)\n"
@@ -171,6 +174,7 @@ def test_a_spawned_child_unpickles_a_sync_config_instance() -> None:
     child.start()
     answer = queue.get(timeout=120)
     child.join(timeout=60)
+    assert_task_finished(child, 60)
 
     assert answer == ("SecurityConfig[SyncGuardRequest]", 7)
 

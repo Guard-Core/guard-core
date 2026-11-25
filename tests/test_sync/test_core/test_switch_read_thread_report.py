@@ -15,6 +15,7 @@ from guard_core.sync.core.initialization.handler_initializer import (
 )
 from guard_core.sync.handlers.cloud_handler import CloudManager
 from guard_core.sync.testing import OfflineCloudIpStore
+from tests.bounded_threads import assert_task_finished
 from tests.switch_lock_guard import join_all, record_started_threads
 
 _LOGGERS: list[logging.Logger] = []
@@ -219,6 +220,7 @@ def test_a_failed_log_write_of_the_background_refresh_never_reaches_the_thread_h
     manager.schedule_refresh({"AWS"}, 3600, refresh=failing_refresh)
     assert manager._refresh_task is not None
     manager._refresh_task.join(10)
+    assert_task_finished(manager._refresh_task, 10)
 
     assert hook_calls == []
     assert "log filter failure" in capsys.readouterr().err
@@ -247,6 +249,7 @@ def test_a_failed_log_write_of_the_lazy_init_thread_never_reaches_the_thread_hoo
         thread = threading.Thread(target=initializer._run_lazy_init_in_scope)
         thread.start()
         thread.join(10)
+        assert_task_finished(thread, 10)
 
     assert hook_calls == []
     assert "log filter failure" in capsys.readouterr().err

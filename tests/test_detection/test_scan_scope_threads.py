@@ -1,9 +1,9 @@
-import sys
 import threading
 
 from guard_core._utils.penetration_detection import _configured_manager_and_scope
 from guard_core.handlers.suspatterns_handler import sus_patterns_manager_for
 from guard_core.models import SecurityConfig
+from tests.bounded_threads import BoundedWorkers, FastSwitchGate
 
 REQUESTS_PER_THREAD = 5000
 
@@ -24,8 +24,11 @@ def test_threads_of_two_apps_on_one_prefix_always_get_their_own_detection_state(
         second, bind=True
     )
     mismatches = [0, 0]
+    gate = FastSwitchGate(2)
+    bounded = BoundedWorkers(gate.barrier)
 
     def request_loop(index: int, config: SecurityConfig) -> None:
+        gate.wait()
         for _ in range(REQUESTS_PER_THREAD):
             _, scope = _configured_manager_and_scope(config)
             assert scope is not None
@@ -34,17 +37,15 @@ def test_threads_of_two_apps_on_one_prefix_always_get_their_own_detection_state(
             if preprocessor.max_content_length != config.detection_max_content_length:
                 mismatches[index] += 1
 
-    previous = sys.getswitchinterval()
-    sys.setswitchinterval(1e-6)
+    threads = [
+        threading.Thread(target=bounded.guard(request_loop), args=(0, first)),
+        threading.Thread(target=bounded.guard(request_loop), args=(1, second)),
+    ]
     try:
-        threads = [
-            threading.Thread(target=request_loop, args=(0, first)),
-            threading.Thread(target=request_loop, args=(1, second)),
-        ]
         for thread in threads:
             thread.start()
-        for thread in threads:
-            thread.join()
+        bounded.join(threads)
     finally:
-        sys.setswitchinterval(previous)
+        gate.restore()
+    gate.assert_in_effect(2)
     assert mismatches == [0, 0]

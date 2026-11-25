@@ -7,6 +7,7 @@ from guard_core.sync.handlers.security_headers_handler import (
     SecurityHeadersManager,
     reset_global_state,
 )
+from tests.bounded_threads import BARRIER_TIMEOUT_S, BoundedWorkers
 
 
 @pytest.fixture(autouse=True)
@@ -79,21 +80,21 @@ def test_standard_headers_validated() -> None:
 
 def test_singleton_thread_safety() -> None:
     instances = []
-    barrier = threading.Barrier(10)
+    barrier = threading.Barrier(10, timeout=BARRIER_TIMEOUT_S)
+    bounded = BoundedWorkers(barrier)
 
     def create_instance() -> None:
-        barrier.wait()
+        barrier.wait(BARRIER_TIMEOUT_S)
         instance = SecurityHeadersManager()
         instances.append(instance)
 
     threads = []
     for _ in range(10):
-        thread = threading.Thread(target=create_instance)
+        thread = threading.Thread(target=bounded.guard(create_instance))
         threads.append(thread)
         thread.start()
 
-    for thread in threads:
-        thread.join()
+    bounded.join(threads)
 
     assert len(set(id(inst) for inst in instances)) == 1
     assert all(inst is instances[0] for inst in instances)

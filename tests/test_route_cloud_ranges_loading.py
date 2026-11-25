@@ -8,6 +8,7 @@ from guard_core.decorators import SecurityDecorator
 from guard_core.handlers.cloud_handler import cloud_handler
 from guard_core.models import SecurityConfig
 from guard_core.protocols.agent_protocol import AgentHandlerProtocol
+from tests.bounded_threads import assert_task_finished
 from tests.test_core.conftest import build_route_pipeline, send_request
 
 AWS_RANGE = ipaddress.ip_network("198.51.100.0/24")
@@ -122,6 +123,7 @@ async def test_the_first_request_refresh_loads_route_only_providers() -> None:
         task = cloud_handler._refresh_task
         assert task is not None
         await asyncio.wait_for(task, timeout=5)
+        assert_task_finished(task, 5)
         second = await send_request(pipeline, route_id, ip=CLIENT)
 
     fetch_aws.assert_awaited_once()
@@ -147,6 +149,7 @@ async def test_the_adapter_refresh_is_kept_when_only_global_providers_are_used()
         task = cloud_handler._refresh_task
         assert task is not None
         await asyncio.wait_for(task, timeout=5)
+        assert_task_finished(task, 5)
 
     middleware.refresh_cloud_ip_ranges.assert_awaited_once()
     fetch_aws.assert_not_awaited()

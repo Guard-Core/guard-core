@@ -9,6 +9,7 @@ import pytest
 
 from guard_core.sync.handlers.ipinfo_handler import IPInfoManager
 from guard_core.sync.protocols.redis_protocol import SyncRedisHandlerProtocol
+from tests.bounded_threads import assert_task_finished
 from tests.geo_fixture import CLIENT_IP, country_database_bytes
 
 
@@ -175,6 +176,7 @@ def test_a_database_past_geo_ip_db_max_age_is_refreshed_in_the_background(
         task = manager._background_task
         assert task is not None
         task.join(timeout=5)
+        assert_task_finished(task, 5)
         manager.get_country(CLIENT_IP)
 
     assert download.call_count == 1

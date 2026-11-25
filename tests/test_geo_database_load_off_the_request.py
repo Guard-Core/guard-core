@@ -9,6 +9,7 @@ from guard_core._utils.access_control import check_ip_country
 from guard_core.exceptions import GeoDatabaseLoadError
 from guard_core.handlers.ipinfo_handler import IPInfoManager
 from guard_core.models import SecurityConfig
+from tests.bounded_threads import assert_task_finished
 
 
 async def _verdict(ip: str, config: SecurityConfig, manager: IPInfoManager) -> object:
@@ -35,6 +36,7 @@ async def _finish_background_load(manager: IPInfoManager) -> None:
     task = getattr(manager, "_background_task", None)
     if task is not None:
         await asyncio.wait_for(task, timeout=5)
+        assert_task_finished(task, 5)
 
 
 async def test_a_missing_database_is_downloaded_once_per_backoff_window(

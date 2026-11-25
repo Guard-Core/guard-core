@@ -13,6 +13,7 @@ from guard_core.sync._utils.body_form_scan import (
     _HeaderThenBody,
     _multipart_text_parts,
 )
+from tests.bounded_threads import assert_task_finished
 
 _HEADER = "Content-Type: multipart/form-data; boundary=B\r\nMIME-Version: 1.0\r\n\r\n"
 _CONTENT_TYPE = "multipart/form-data; boundary=B"
@@ -113,6 +114,7 @@ def test_no_more_multipart_parses_run_at_once_than_the_slots_allow(
     release.set()
     for thread in threads:
         thread.join(timeout=10)
+        assert_task_finished(thread, 10)
 
     assert held_now == _MULTIPART_PARSE_SLOTS
     assert inside[1] == _MULTIPART_PARSE_SLOTS
