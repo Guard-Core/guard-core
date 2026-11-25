@@ -26,7 +26,6 @@ from guard_core.sync.handlers._background_stop import (
     background_task_is_live,
     stop_before_redis_closes,
     stop_task_from_another_thread,
-    stop_task_on_its_own_loop,
 )
 from guard_core.sync.handlers._dynamic_rule_application import (
     DynamicRuleApplicationMixin,
@@ -304,7 +303,7 @@ class DynamicRuleManager(
         stop_before_redis_closes(redis_handler, self._stop_update_loop)
 
     def _stop_update_loop(self) -> None:
-        stop_task_on_its_own_loop(self.update_task)
+        self._stop_event.set()
 
     def _refresh_attribution(self, rules: DynamicRulesProtocol | None = None) -> None:
         """Build the attribution view of the applied set. Called wherever the

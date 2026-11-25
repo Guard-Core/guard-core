@@ -1898,6 +1898,17 @@ DOTALL_FIXUPS: list[tuple[str, str]] = [
         "\\1self._refresh_stop.set()",
     ),
     (
+        r"    background_task_is_live,\n    stop_before_redis_closes,\n"
+        r"    stop_task_from_another_thread,\n    stop_task_on_its_own_loop,\n",
+        "    background_task_is_live,\n    stop_before_redis_closes,\n"
+        "    stop_task_from_another_thread,\n",
+    ),
+    (
+        r"(def _stop_update_loop\(self\) -> None:\n\s+)"
+        r"stop_task_on_its_own_loop\(self\.update_task\)",
+        "\\1self._stop_event.set()",
+    ),
+    (
         r"(import weakref\nfrom collections\.abc import Callable, Iterator\n)"
         r"(\nStop = )",
         r"\1from typing import Protocol\n\2",
