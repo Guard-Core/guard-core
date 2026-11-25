@@ -135,7 +135,8 @@ def _search_elapsed_seconds(pattern: str, text: str, timeout: float) -> float | 
     p.join(timeout)
     if p.is_alive():
         p.terminate()
-        p.join()
+        p.join(timeout=60)
+        assert not p.is_alive(), p.name
         return None
     return q.get() if not q.empty() else None
 

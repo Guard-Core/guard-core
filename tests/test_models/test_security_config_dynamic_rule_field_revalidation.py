@@ -169,7 +169,8 @@ def test_set_prevalidated_skip_flag_is_not_shared_across_threads() -> None:
     attacker_thread = threading.Thread(target=attacker)
     toggler_thread.start()
     attacker_thread.start()
-    attacker_thread.join()
+    attacker_thread.join(timeout=60)
+    assert not attacker_thread.is_alive(), attacker_thread.name
     stop.set()
 
     assert not bypassed.is_set()

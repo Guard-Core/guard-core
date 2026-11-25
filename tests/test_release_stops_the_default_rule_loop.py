@@ -117,7 +117,8 @@ def test_release_from_another_thread_with_the_loop_closed_raises_nothing() -> No
 
     thread = threading.Thread(target=release_elsewhere)
     thread.start()
-    thread.join()
+    thread.join(timeout=60)
+    assert not thread.is_alive(), thread.name
     assert errors == []
     assert _loop_task_of(manager) is None
     task.cancel.assert_not_called()
@@ -130,7 +131,8 @@ async def test_release_from_another_thread_cancels_a_loop_running_here() -> None
     manager.update_task = task
     thread = threading.Thread(target=release_app, args=(config,))
     thread.start()
-    thread.join()
+    thread.join(timeout=60)
+    assert not thread.is_alive(), thread.name
     await asyncio.sleep(0.05)
     assert task.cancelled()
 

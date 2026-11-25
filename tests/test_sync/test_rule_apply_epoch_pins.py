@@ -170,7 +170,8 @@ def test_a_release_from_another_thread_before_the_swap_rolls_the_apply_back(
     entered.wait()
     releaser = threading.Thread(target=release_app, args=(config,))
     releaser.start()
-    releaser.join()
+    releaser.join(timeout=60)
+    assert not releaser.is_alive(), releaser.name
     config_b = _config()
     HandlerInitializer(config_b)
     gate.set()
@@ -393,7 +394,8 @@ def test_a_release_from_a_second_thread_during_the_side_effects_ends_the_apply(
     releaser.start()
     with pytest.raises(RunStopped):
         manager._apply_rules(_rules())
-    releaser.join()
+    releaser.join(timeout=60)
+    assert not releaser.is_alive(), releaser.name
     assert _nothing_remains_on_the_next_app(config_b)
     assert config_b.rate_limit == 22
     assert not config.block_cloud_providers

@@ -47,7 +47,8 @@ def test_concurrent_eviction_and_append_does_not_raise() -> None:
     for t in threads:
         t.start()
     for t in threads:
-        t.join()
+        t.join(timeout=60)
+        assert not t.is_alive(), t.name
 
     assert errors == [], f"unexpected concurrency errors: {errors}"
 

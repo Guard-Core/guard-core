@@ -39,6 +39,7 @@ def test_concurrent_writers_and_readers_do_not_raise() -> None:
     time.sleep(2)
     stop.set()
     for t in threads:
-        t.join()
+        t.join(timeout=60)
+        assert not t.is_alive(), t.name
 
     assert errors == [], f"unexpected concurrency errors: {errors}"

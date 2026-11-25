@@ -448,7 +448,8 @@ def _measure_redact_blob_min_duration(repeats: int, unit: str = "a=") -> float |
     proc.join(_STALLED_CHILD_WALL_SECONDS)
     if proc.is_alive():
         proc.terminate()
-        proc.join()
+        proc.join(timeout=60)
+        assert not proc.is_alive(), proc.name
         return None
     return q.get() if not q.empty() else None
 
