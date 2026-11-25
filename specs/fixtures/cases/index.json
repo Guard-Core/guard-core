@@ -289,7 +289,7 @@
    ]
   },
   "misconfiguration_decorators": {
-   "case_count": 38,
+   "case_count": 39,
    "kind": "misconfiguration",
    "consumers": [
     "python"

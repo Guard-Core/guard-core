@@ -22,7 +22,8 @@ def _allowed_at(hour: int, minute: int, restrictions: dict[str, str]) -> bool:
         (8, 59, False),
         (9, 0, True),
         (10, 0, True),
-        (17, 0, True),
+        (16, 59, True),
+        (17, 0, False),
         (17, 1, False),
         (20, 0, False),
     ],
@@ -38,7 +39,14 @@ def test_an_unpadded_hour_is_the_same_bound_as_the_padded_one(
 @pytest.mark.parametrize("end", ["7:00", "07:00"])
 @pytest.mark.parametrize(
     ("hour", "minute", "expected"),
-    [(23, 0, True), (3, 0, True), (7, 0, True), (7, 1, False), (12, 0, False)],
+    [
+        (23, 0, True),
+        (3, 0, True),
+        (6, 59, True),
+        (7, 0, False),
+        (7, 1, False),
+        (12, 0, False),
+    ],
 )
 def test_an_overnight_window_with_an_unpadded_end(
     end: str, hour: int, minute: int, expected: bool

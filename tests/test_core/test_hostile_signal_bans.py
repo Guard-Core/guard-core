@@ -6,7 +6,7 @@ import pytest
 
 from guard_core._utils import access_control
 from guard_core.core.checks import helpers
-from guard_core.decorators import SecurityDecorator
+from guard_core.decorators import SecurityDecorator, get_route_id
 from guard_core.handlers import ipban_handler
 from guard_core.models import SecurityConfig, ThreatBanConfig
 from tests.test_core.conftest import (
@@ -17,6 +17,24 @@ from tests.test_core.conftest import (
 )
 
 DecoratorFactory = Callable[[SecurityDecorator], Any]
+
+
+def _always_closed_window(
+    decorator: SecurityDecorator,
+) -> Callable[[Callable[..., str]], Callable[..., str]]:
+    def decorate(func: Callable[..., str]) -> Callable[..., str]:
+        decorated = decorator.time_window("00:00", "00:01", "UTC")(func)
+        # An empty window is refused at decoration; this dict is the request-time
+        # last guard, which denies on every clock.
+        decorator._route_configs[get_route_id(decorated)].time_restrictions = {
+            "start": "00:00",
+            "end": "00:00",
+            "timezone": "UTC",
+        }
+        return decorated
+
+    return decorate
+
 
 BOT_IP = "203.0.113.7"
 CLOUD_IP = "198.51.100.77"
@@ -281,7 +299,7 @@ async def test_global_ip_denial_stays_conditional_on_penetration_detection() -> 
             id="content-type",
         ),
         pytest.param(
-            lambda d: d.time_window("00:00", "00:00", "UTC"),
+            _always_closed_window,
             {},
             id="time-window",
         ),

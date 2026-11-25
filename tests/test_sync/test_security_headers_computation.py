@@ -225,7 +225,7 @@ def test_cors_explicit_values_are_kept_and_headers_are_copied(
     assert result["max_age"] == 99
 
 
-def test_a_wildcard_origin_loses_credentials_and_logs_the_shared_warning(
+def test_a_wildcard_origin_loses_credentials_and_logs_the_shared_problem_at_error(
     manager: SecurityHeadersManager, caplog: pytest.LogCaptureFixture
 ) -> None:
     with caplog.at_level(logging.WARNING, logger=LOGGER):
@@ -234,8 +234,8 @@ def test_a_wildcard_origin_loses_credentials_and_logs_the_shared_warning(
     assert result is not None
     assert result["allow_credentials"] is False
     assert result["origins"] == ["*"]
-    assert [(r.levelno, r.getMessage()) for r in caplog.records] == [
-        (logging.WARNING, WILDCARD_CORS_CREDENTIALS_PROBLEM)
+    assert [(r.levelname, r.getMessage()) for r in caplog.records] == [
+        ("ERROR", WILDCARD_CORS_CREDENTIALS_PROBLEM)
     ]
 
 

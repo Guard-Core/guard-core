@@ -32,9 +32,12 @@ def time_window_allows(
         current_minute = current_time.hour * 60 + current_time.minute
 
         if start_minute > end_minute:
-            return current_minute >= start_minute or current_minute <= end_minute
-        else:
-            return start_minute <= current_minute <= end_minute
+            return current_minute >= start_minute or current_minute < end_minute
+        if start_minute <= current_minute < end_minute:
+            return True
+        if start_minute == end_minute:
+            raise ValueError("the window is empty: start equals end")
+        return False
 
     except Exception as e:
         detail = (

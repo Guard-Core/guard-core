@@ -635,6 +635,11 @@ def decorator_cases() -> list[MisconfigurationCaseInput]:
             ),
         ),
         _decorator_case(
+            "time_window_empty",
+            ["decorator.time_window.empty"],
+            ("time_window", {"start_time": "9:00", "end_time": "09:00"}),
+        ),
+        _decorator_case(
             "time_window_valid",
             [],
             (
