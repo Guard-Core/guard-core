@@ -28,6 +28,26 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 _RUNNER = _REPO_ROOT / "specs" / "fixtures" / "tools" / "run_fixtures.py"
 
 
+def test_the_replay_child_imports_the_tree_under_test() -> None:
+    # sys.path[0] is the runner's directory, as for the replay child itself
+    probe = (
+        "import sys; sys.path[0] = sys.argv[1]; import guard_core; "
+        "print(guard_core.__file__)"
+    )
+    completed = subprocess.run(
+        [sys.executable, "-c", probe, str(_RUNNER.parent)],
+        capture_output=True,
+        text=True,
+        cwd=_RUNNER.parent,
+        timeout=120,
+    )
+    tree = _REPO_ROOT / "guard_core" / "__init__.py"
+    assert completed.returncode == 0, completed.stderr[-2000:]
+    assert Path(completed.stdout.strip()) == tree, (
+        f"child imported {completed.stdout.strip()}, the tree is {tree}"
+    )
+
+
 def test_every_suite_in_the_index_replays_green_through_the_reference_engine() -> None:
     completed = subprocess.run(
         [sys.executable, str(_RUNNER)],

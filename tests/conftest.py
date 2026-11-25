@@ -1161,3 +1161,18 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     if leaked:
         sys.stderr.write(f"\nthreads the tests left running: {leaked}\n")
         session.exitstatus = pytest.ExitCode.TESTS_FAILED
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _subprocesses_import_the_tree_under_test() -> Iterator[None]:
+    # a child python started by a test finds guard_core through sys.path[0] of its
+    # script, which is not the tree under test: without this it imports whatever
+    # copy the interpreter has installed and replays the corpus against that
+    root = str(Path(__file__).resolve().parent.parent)
+    previous = os.environ.get("PYTHONPATH")
+    os.environ["PYTHONPATH"] = root if not previous else root + os.pathsep + previous
+    yield
+    if previous is None:
+        os.environ.pop("PYTHONPATH", None)
+    else:
+        os.environ["PYTHONPATH"] = previous
