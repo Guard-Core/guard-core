@@ -17,6 +17,7 @@ from guard_core._redis_abandoned_client import abandon_client
 from guard_core._redis_client_loop import EventLoop
 from guard_core.handlers.redis_handler import RedisManager
 from guard_core.models import SecurityConfig
+from tests.bounded_threads import BARRIER_TIMEOUT_S
 from tests.conftest import REDIS_URL, suite_redis_prefix
 
 
@@ -404,15 +405,16 @@ def test_callbacks_racing_sweeps_drop_each_client_exactly_once(
     # every loop is closed and kept alive: sweeps and callbacks contend
     loops = [_strand(client, slow=True) for client in clients]
     tokens = list(abandoned._pending)
-    barrier = threading.Barrier(4)
+    barrier = threading.Barrier(4, timeout=BARRIER_TIMEOUT_S)
     failures: list[BaseException] = []
 
     def contend(action: Callable[[], None]) -> None:
-        barrier.wait()
         try:
+            barrier.wait(BARRIER_TIMEOUT_S)
             action()
         except BaseException as error:
             failures.append(error)
+            barrier.abort()
 
     def callbacks() -> None:
         for token in tokens:
@@ -430,6 +432,7 @@ def test_callbacks_racing_sweeps_drop_each_client_exactly_once(
         worker.start()
     for worker in workers:
         worker.join(30)
+        assert not worker.is_alive(), worker.name
 
     assert failures == [] and len(loops) == len(clients)
     assert sorted(map(id, dropped)) == sorted(map(id, clients))

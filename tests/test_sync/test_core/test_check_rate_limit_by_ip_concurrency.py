@@ -57,14 +57,14 @@ def test_by_ip_dedicated_store_evict_and_append_is_atomic_under_the_lock() -> No
 
     errors: list[BaseException] = []
     previous_interval = sys.getswitchinterval()
+
     # The tiny interval starts once every worker is past thread start-up: under
     # the coverage tracer on 3.10 a switch inside _bootstrap_inner's
     # sys.settrace raises RuntimeError and the thread never reaches the barrier.
-    barrier = threading.Barrier(
-        threads_count,
-        action=lambda: sys.setswitchinterval(1e-6),
-        timeout=BARRIER_TIMEOUT_S,
-    )
+    def switch_fast() -> None:
+        sys.setswitchinterval(1e-6)
+
+    barrier = threading.Barrier(threads_count, switch_fast, timeout=BARRIER_TIMEOUT_S)
     bounded = BoundedWorkers(barrier)
 
     def worker(i: int) -> None:

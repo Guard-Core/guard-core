@@ -2,6 +2,8 @@ import subprocess
 import sys
 import textwrap
 
+from tests.bounded_threads import BARRIER_TIMEOUT_S
+
 _PREAMBLE = textwrap.dedent(
     """
     import io
@@ -51,12 +53,17 @@ _PREAMBLE = textwrap.dedent(
 
 
 def _run_snippet(body: str) -> subprocess.CompletedProcess[str]:
-    script = _PREAMBLE + "\n\n" + textwrap.dedent(body)
+    script = (
+        f"BARRIER_TIMEOUT_S = {BARRIER_TIMEOUT_S}\n"
+        + _PREAMBLE
+        + "\n\n"
+        + textwrap.dedent(body)
+    )
     return subprocess.run(
         [sys.executable, "-c", script],
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=BARRIER_TIMEOUT_S * 2,
     )
 
 
@@ -240,20 +247,22 @@ def test_concurrent_start_across_many_instances_yields_exactly_one_owner() -> No
             n = 6
             handlers = [OtelHandler(Config()) for _ in range(n)]
             errors = []
-            barrier = threading.Barrier(n)
+            barrier = threading.Barrier(n, timeout=BARRIER_TIMEOUT_S)
 
             def run_start(h):
-                barrier.wait()
                 try:
+                    barrier.wait(BARRIER_TIMEOUT_S)
                     h.start()
                 except BaseException as e:
                     errors.append(e)
+                    barrier.abort()
 
             threads = [threading.Thread(target=run_start, args=(h,)) for h in handlers]
             for t in threads:
                 t.start()
             for t in threads:
-                t.join()
+                t.join(BARRIER_TIMEOUT_S)
+                assert not t.is_alive(), t.name
 
             assert errors == [], errors
             owners = [h for h in handlers if h._owned_tracer_provider is not None]
@@ -262,14 +271,15 @@ def test_concurrent_start_across_many_instances_yields_exactly_one_owner() -> No
             assert all(h._meter is not None for h in handlers)
 
             stop_errors = []
-            barrier2 = threading.Barrier(n)
+            barrier2 = threading.Barrier(n, timeout=BARRIER_TIMEOUT_S)
 
             def run_stop(h):
-                barrier2.wait()
                 try:
+                    barrier2.wait(BARRIER_TIMEOUT_S)
                     h.stop()
                 except BaseException as e:
                     stop_errors.append(e)
+                    barrier2.abort()
 
             stop_threads = [
                 threading.Thread(target=run_stop, args=(h,)) for h in handlers
@@ -277,7 +287,8 @@ def test_concurrent_start_across_many_instances_yields_exactly_one_owner() -> No
             for t in stop_threads:
                 t.start()
             for t in stop_threads:
-                t.join()
+                t.join(BARRIER_TIMEOUT_S)
+                assert not t.is_alive(), t.name
 
             assert stop_errors == [], stop_errors
             assert otel_thread_names() == set()

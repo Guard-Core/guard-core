@@ -11,6 +11,7 @@ from guard_core.sync.core.routing.context import RoutingContext
 from guard_core.sync.core.routing.resolver import RouteConfigResolver
 from guard_core.sync.decorators import SecurityDecorator, get_route_id
 from guard_core.sync.decorators import base as decorators_base
+from tests.bounded_threads import BARRIER_TIMEOUT_S, BoundedWorkers
 from tests.test_sync.conftest import SyncMockGuardRequest
 
 _LOGGER = logging.getLogger("route_id_unique")
@@ -172,7 +173,8 @@ def test_dropped_decorators_release_their_ids() -> None:
 
 def test_decorators_decorating_in_parallel_never_share_an_id() -> None:
     workers = 8
-    barrier = threading.Barrier(workers)
+    barrier = threading.Barrier(workers, timeout=BARRIER_TIMEOUT_S)
+    bounded = BoundedWorkers(barrier)
     ids: list[str] = []
     alive: list[SecurityDecorator] = []
     guard_lock = threading.Lock()
@@ -180,17 +182,18 @@ def test_decorators_decorating_in_parallel_never_share_an_id() -> None:
     def work() -> None:
         decorator = SecurityDecorator(_config())
         route = _handler()
-        barrier.wait()
+        barrier.wait(BARRIER_TIMEOUT_S)
         decorator.rate_limit(5, 60)(route)
         with guard_lock:
             alive.append(decorator)
             ids.append(get_route_id(route))
 
-    threads: list[Any] = [threading.Thread(target=work) for _ in range(workers)]
+    threads: list[Any] = [
+        threading.Thread(target=bounded.guard(work)) for _ in range(workers)
+    ]
     for thread in threads:
         thread.start()
-    for thread in threads:
-        thread.join()
+    bounded.join(threads)
 
     assert len(set(ids)) == workers
 

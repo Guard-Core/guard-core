@@ -20,6 +20,7 @@ from guard_core.handlers.cloud_ip_stores import InMemoryCloudIpStore
 from guard_core.models import SecurityConfig
 from guard_core.protocols.response_protocol import GuardResponse
 from guard_core.testing import OfflineCloudIpStore
+from tests.bounded_threads import BARRIER_TIMEOUT_S
 from tests.conftest import MockGuardRequest
 from tests.test_core.conftest import build_middleware
 
@@ -562,11 +563,11 @@ class FailsTogetherStore(OfflineCloudIpStore):
     def __init__(self, readers: int) -> None:
         super().__init__(BLOCKING)
         self.gets = 0
-        self.together = threading.Barrier(readers)
+        self.together = threading.Barrier(readers, timeout=BARRIER_TIMEOUT_S)
 
     async def get(self, provider: str) -> set[str] | None:
         self.gets += 1
-        self.together.wait(10)
+        self.together.wait(BARRIER_TIMEOUT_S)
         raise ConnectionError("store down")
 
 
@@ -587,6 +588,7 @@ def test_event_loops_in_threads_failing_together_count_one_outage(
             thread.start()
         for thread in threads:
             thread.join(30)
+            assert not thread.is_alive(), thread.name
 
     assert store.gets == 3
     assert manager._switch_failures == 1

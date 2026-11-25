@@ -15,6 +15,7 @@ from guard_core.sync.detection_engine._redos_limited_child import (
     child_is_running_or_finished,
     communicate_until_stalled,
 )
+from tests.bounded_threads import BARRIER_TIMEOUT_S
 
 _SPIN = "while True: pass"
 _ONE_C_CALL = "print(sum(range(2 * 10**8)))"
@@ -348,17 +349,18 @@ def test_a_child_reads_only_its_own_stderr_though_the_heartbeat_file_is_reused()
 
 def test_each_thread_keeps_its_own_heartbeat_file() -> None:
     files: list[IO[bytes]] = []
-    done = threading.Barrier(2)
+    done = threading.Barrier(2, timeout=BARRIER_TIMEOUT_S)
 
     def take() -> None:
         files.append(limited_child._heartbeat_file())
-        done.wait(timeout=30)
+        done.wait(timeout=BARRIER_TIMEOUT_S)
 
     workers = [threading.Thread(target=take) for _ in range(2)]
     for worker in workers:
         worker.start()
     for worker in workers:
-        worker.join(timeout=30)
+        worker.join(timeout=BARRIER_TIMEOUT_S)
+        assert not worker.is_alive(), worker.name
     assert len(files) == 2
     assert files[0] is not files[1]
     assert all(handle.closed for handle in files)

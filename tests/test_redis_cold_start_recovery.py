@@ -35,6 +35,7 @@ from guard_core.handlers.redis_handler import (
 from guard_core.models import SecurityConfig
 from guard_core.protocols.middleware_protocol import GuardMiddlewareProtocol
 from tests.async_is_connected import async_false
+from tests.bounded_threads import BARRIER_TIMEOUT_S, BoundedWorkers
 from tests.conftest import REDIS_URL, suite_redis_prefix
 
 RECOVERY_CHECK = "redis_cold_start_recovery"
@@ -876,17 +877,17 @@ async def test_the_gate_admits_exactly_one_thread() -> None:
 
     gate = RedisReconnectGate()
     admitted: list[bool] = []
-    start = threading.Barrier(8)
+    start = threading.Barrier(8, timeout=BARRIER_TIMEOUT_S)
+    bounded = BoundedWorkers(start)
 
     def contend() -> None:
-        start.wait()
+        start.wait(BARRIER_TIMEOUT_S)
         admitted.append(gate.enter())
 
-    threads = [threading.Thread(target=contend) for _ in range(8)]
+    threads = [threading.Thread(target=bounded.guard(contend)) for _ in range(8)]
     for thread in threads:
         thread.start()
-    for thread in threads:
-        thread.join()
+    bounded.join(threads)
     assert admitted.count(True) == 1
 
 
