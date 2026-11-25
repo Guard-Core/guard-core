@@ -358,6 +358,16 @@ MISC_INJECTION_SUITE = [
     ("http_split_encoded_body", "request_body", "x%0a%0a%0aSet-Cookie:%20x=y"),
     ("http_split_literal_body", "request_body", "x\r\nLocation: https://evil.example/"),
     ("http_split_double_encoded_query", "query_param", "x%250d%250aSet-Cookie:%20a=b"),
+    ("http_split_any_header_name_header", "header", "en\r\nX-Injected: y"),
+    ("http_split_any_header_name_encoded_path", "url_path", "/r/x%0aNote:%20y"),
+    ("http_split_unlisted_name_query_clean", "query_param", "x\r\nX-Injected: y"),
+    ("http_split_unlisted_name_body_clean", "request_body", "Hi\r\nNote: call me"),
+    (
+        "http_split_cache_control_query",
+        "query_param",
+        "x%0d%0aCache-Control:%20no-store",
+    ),
+    ("http_split_cache_control_body", "request_body", "x\r\nCache-Control: no-store"),
     (
         "xml_xxe_file",
         "request_body",
