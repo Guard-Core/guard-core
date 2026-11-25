@@ -22,6 +22,9 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
+# `python scripts/...` puts scripts/ first on sys.path, so without this the table
+# would be built from an installed guard_core and not from the tree it sits in.
+sys.path.insert(0, str(ROOT))
 TARGET = ROOT / "guard_core" / "_builtin_import_rows.py"
 FIXTURE_CASES = ROOT / "specs" / "fixtures" / "cases"
 IMPORT_ROW_BUDGET_CHARS = 4500
@@ -191,8 +194,10 @@ def main() -> int:
         return 0
     rows = chosen_rows()
     if "--check" in sys.argv[1:]:
+        import guard_core
         from guard_core._builtin_import_rows import IMPORT_COMPILED_ROWS
 
+        print(f"guard_core imported from {guard_core.__file__}")
         if IMPORT_COMPILED_ROWS == rows:
             print("OK: the import row table is up to date")
             return 0
