@@ -160,7 +160,7 @@ def test_glob_wildcard_validator_keeps_its_verdict(
     )
 
 
-async def test_candidate_loop_charges_the_budget_and_yields_between_candidates() -> (
+async def test_candidate_loop_charges_the_budget_and_yields_every_16_candidates() -> (
     None
 ):
     manager = SusPatternsManager()
@@ -191,5 +191,6 @@ async def test_candidate_loop_charges_the_budget_and_yields_between_candidates()
 
     assert threat is None
     assert timed_out is False
-    assert yields["count"] >= 25
-    assert charges["count"] >= 25
+    # one slice check per sixteen candidates, each past the 10 ms clock's slice
+    assert yields["count"] == 30 // 16
+    assert charges["count"] == 30 // 16

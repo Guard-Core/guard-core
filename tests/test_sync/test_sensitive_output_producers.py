@@ -1211,6 +1211,18 @@ NON_REQUEST_PRODUCERS: dict[str, str] = {
         "per-config header resolution, not a request"
     ),
     "handlers/_suspatterns_regex.py:"
+    "_SusPatternsRegexMixin._check_regex_pattern_with_retry": (
+        "line 431: interpolates _redact_pattern_source(pattern.pattern)[:50] only "
+        "(the compiled rule text, redacted); the scanned request value is never "
+        "referenced"
+    ),
+    "handlers/_suspatterns_regex.py:"
+    "_SusPatternsRegexMixin._matches_in_one_regex_call": (
+        "lines 464,473: interpolates the redacted rule text, ip_address and the "
+        "regex engine's own exception text; the scanned request value is never "
+        "referenced"
+    ),
+    "handlers/_suspatterns_regex.py:"
     "_SusPatternsRegexMixin._check_pattern_with_timeout": (
         "lines 439,448: interpolates _redact_pattern_source(pattern.pattern)[:50] "
         "(the compiled rule text, redacted) and ip_address only; the scanned "

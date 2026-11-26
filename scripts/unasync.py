@@ -62,6 +62,9 @@ SKIP_SRC = {
 SKIP_TESTS = {
     "test_import_floor_rows.py",
     "test_ssrf_cost_pins.py",
+    # Async only: the pin cancels a task. A thread caller cannot depart, so the sync
+    # tree has no such pin; the generator turns task.cancel() into task.join().
+    "test_regex_row_departed_caller.py",
     "test_switch_lock_holds_no_log_call.py",
     "switch_lock_guard.py",
     "test_fixture_generator_only_index.py",
@@ -193,6 +196,7 @@ TEMPLATE_FILES = {
 }
 
 HAND_MAINTAINED = {
+    TEST_SYNC_DIR / "test_newline_body_cost_pins.py",
     TEST_SYNC_DIR / "test_geo_download_cut.py",
     TEST_SYNC_DIR / "test_cloud_fetch_total_deadline.py",
     TEST_SYNC_DIR / "test_core" / "test_cloud_switch_adoption.py",
@@ -1826,6 +1830,13 @@ def apply_subs(content: str, subs: list[tuple[str, str]]) -> str:
 
 
 POST_FIXUPS: list[tuple[str, str]] = [
+    # The row judge waits with asyncio in the async tree and with concurrent.futures
+    # in the sync tree (_suspatterns_regex.py, _judge_row_while_it_runs).
+    (r"        waiting = asyncio\.wrap_future\(wake\)\n", ""),
+    (
+        r"asyncio\.wait\(\s*\{waiting\},\s*timeout=(wait),?\s*\)",
+        r"concurrent.futures.wait([wake], timeout=\1)",
+    ),
     (
         r"^(\s*)(assert_task_finished\(([\w\.]+)(?:, [^)]*)?\))$",
         r"\1assert not \3.is_alive(), \3.name\n\1\2",
