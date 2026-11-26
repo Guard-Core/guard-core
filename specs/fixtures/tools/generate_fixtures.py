@@ -368,6 +368,20 @@ MISC_INJECTION_SUITE = [
         "x%0d%0aCache-Control:%20no-store",
     ),
     ("http_split_cache_control_body", "request_body", "x\r\nCache-Control: no-store"),
+    ("http_split_link_free_text_body_clean", "request_body", "Sig\nLink: example.test"),
+    ("http_split_refresh_free_text_query_clean", "query_param", "a\nRefresh: tomorrow"),
+    (
+        "http_split_link_real_syntax_body",
+        "request_body",
+        "x\r\nLink: </x>; rel=preload",
+    ),
+    ("http_split_refresh_real_syntax_query", "query_param", "x\r\nRefresh: 0; url=/x"),
+    (
+        "http_split_content_type_real_syntax_encoded",
+        "request_body",
+        "x%0d%0aContent-Type:%20text/html",
+    ),
+    ("http_split_location_any_value_body", "request_body", "x\nLocation: here"),
     (
         "xml_xxe_file",
         "request_body",

@@ -1463,7 +1463,7 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|(?:Set-Cookie|Location|Refresh|Content-Type|Content-Length|Content-Disposition|Transfer-Encoding|Content-Security-Policy|Access-Control-Allow-Origin|Access-Control-Allow-Credentials|Link|Cache-Control):)",
+            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|(?:Location|Set-Cookie):|Link:[^\\S\\r\\n]*(?:<|%3C)|Refresh:[^\\S\\r\\n]*\\d|Content-Type:[^\\S\\r\\n]*[!#$%&'*+.^_`|~0-9A-Za-z-]+/[!#$%&'*+.^_`|~0-9A-Za-z-]+|Content-Length:[^\\S\\r\\n]*\\d|Content-Disposition:[^\\S\\r\\n]*(?:inline|attachment|form-data)(?![\\w-])|Cache-Control:[^\\S\\r\\n]*(?:(?:no-store|no-cache|public|private|must-revalidate|proxy-revalidate|no-transform|immutable)(?![\\w-])|(?:max-age|s-maxage|stale-while-revalidate|stale-if-error)=)|Transfer-Encoding:[^\\S\\r\\n]*(?:chunked|gzip|deflate|compress|identity)(?![\\w-])|Access-Control-Allow-Origin:[^\\S\\r\\n]*(?:\\*|null(?![\\w-])|[a-z][a-z0-9+.-]*://)|Access-Control-Allow-Credentials:[^\\S\\r\\n]*true(?![\\w-])|Content-Security-Policy:[^\\S\\r\\n]*(?:[a-z]+-src(?:-elem|-attr)?|base-uri|form-action|frame-ancestors|plugin-types|report-to|report-uri|require-trusted-types-for|sandbox|trusted-types|upgrade-insecure-requests|block-all-mixed-content|navigate-to)(?![\\w-]))",
             "match": "\nSet-Cookie:",
             "position": 3,
             "category": "http_split",
@@ -1471,7 +1471,7 @@
           },
           {
             "type": "regex",
-            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|(?:Set-Cookie|Location|Refresh|Content-Type|Content-Length|Content-Disposition|Transfer-Encoding|Content-Security-Policy|Access-Control-Allow-Origin|Access-Control-Allow-Credentials|Link|Cache-Control):)(?#url-decoded view)",
+            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|(?:Location|Set-Cookie):|Link:[^\\S\\r\\n]*(?:<|%3C)|Refresh:[^\\S\\r\\n]*\\d|Content-Type:[^\\S\\r\\n]*[!#$%&'*+.^_`|~0-9A-Za-z-]+/[!#$%&'*+.^_`|~0-9A-Za-z-]+|Content-Length:[^\\S\\r\\n]*\\d|Content-Disposition:[^\\S\\r\\n]*(?:inline|attachment|form-data)(?![\\w-])|Cache-Control:[^\\S\\r\\n]*(?:(?:no-store|no-cache|public|private|must-revalidate|proxy-revalidate|no-transform|immutable)(?![\\w-])|(?:max-age|s-maxage|stale-while-revalidate|stale-if-error)=)|Transfer-Encoding:[^\\S\\r\\n]*(?:chunked|gzip|deflate|compress|identity)(?![\\w-])|Access-Control-Allow-Origin:[^\\S\\r\\n]*(?:\\*|null(?![\\w-])|[a-z][a-z0-9+.-]*://)|Access-Control-Allow-Credentials:[^\\S\\r\\n]*true(?![\\w-])|Content-Security-Policy:[^\\S\\r\\n]*(?:[a-z]+-src(?:-elem|-attr)?|base-uri|form-action|frame-ancestors|plugin-types|report-to|report-uri|require-trusted-types-for|sandbox|trusted-types|upgrade-insecure-requests|block-all-mixed-content|navigate-to)(?![\\w-]))(?#url-decoded view)",
             "match": "\nSet-Cookie:",
             "position": 3,
             "category": "http_split",
@@ -1526,7 +1526,7 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|(?:Set-Cookie|Location|Refresh|Content-Type|Content-Length|Content-Disposition|Transfer-Encoding|Content-Security-Policy|Access-Control-Allow-Origin|Access-Control-Allow-Credentials|Link|Cache-Control):)(?#url-decoded view)",
+            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|(?:Location|Set-Cookie):|Link:[^\\S\\r\\n]*(?:<|%3C)|Refresh:[^\\S\\r\\n]*\\d|Content-Type:[^\\S\\r\\n]*[!#$%&'*+.^_`|~0-9A-Za-z-]+/[!#$%&'*+.^_`|~0-9A-Za-z-]+|Content-Length:[^\\S\\r\\n]*\\d|Content-Disposition:[^\\S\\r\\n]*(?:inline|attachment|form-data)(?![\\w-])|Cache-Control:[^\\S\\r\\n]*(?:(?:no-store|no-cache|public|private|must-revalidate|proxy-revalidate|no-transform|immutable)(?![\\w-])|(?:max-age|s-maxage|stale-while-revalidate|stale-if-error)=)|Transfer-Encoding:[^\\S\\r\\n]*(?:chunked|gzip|deflate|compress|identity)(?![\\w-])|Access-Control-Allow-Origin:[^\\S\\r\\n]*(?:\\*|null(?![\\w-])|[a-z][a-z0-9+.-]*://)|Access-Control-Allow-Credentials:[^\\S\\r\\n]*true(?![\\w-])|Content-Security-Policy:[^\\S\\r\\n]*(?:[a-z]+-src(?:-elem|-attr)?|base-uri|form-action|frame-ancestors|plugin-types|report-to|report-uri|require-trusted-types-for|sandbox|trusted-types|upgrade-insecure-requests|block-all-mixed-content|navigate-to)(?![\\w-]))(?#url-decoded view)",
             "match": "\nSet-Cookie:",
             "position": 3,
             "category": "http_split",
@@ -1558,7 +1558,7 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|(?:Set-Cookie|Location|Refresh|Content-Type|Content-Length|Content-Disposition|Transfer-Encoding|Content-Security-Policy|Access-Control-Allow-Origin|Access-Control-Allow-Credentials|Link|Cache-Control):)(?#url-decoded view)",
+            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|(?:Location|Set-Cookie):|Link:[^\\S\\r\\n]*(?:<|%3C)|Refresh:[^\\S\\r\\n]*\\d|Content-Type:[^\\S\\r\\n]*[!#$%&'*+.^_`|~0-9A-Za-z-]+/[!#$%&'*+.^_`|~0-9A-Za-z-]+|Content-Length:[^\\S\\r\\n]*\\d|Content-Disposition:[^\\S\\r\\n]*(?:inline|attachment|form-data)(?![\\w-])|Cache-Control:[^\\S\\r\\n]*(?:(?:no-store|no-cache|public|private|must-revalidate|proxy-revalidate|no-transform|immutable)(?![\\w-])|(?:max-age|s-maxage|stale-while-revalidate|stale-if-error)=)|Transfer-Encoding:[^\\S\\r\\n]*(?:chunked|gzip|deflate|compress|identity)(?![\\w-])|Access-Control-Allow-Origin:[^\\S\\r\\n]*(?:\\*|null(?![\\w-])|[a-z][a-z0-9+.-]*://)|Access-Control-Allow-Credentials:[^\\S\\r\\n]*true(?![\\w-])|Content-Security-Policy:[^\\S\\r\\n]*(?:[a-z]+-src(?:-elem|-attr)?|base-uri|form-action|frame-ancestors|plugin-types|report-to|report-uri|require-trusted-types-for|sandbox|trusted-types|upgrade-insecure-requests|block-all-mixed-content|navigate-to)(?![\\w-]))(?#url-decoded view)",
             "match": "\nLocation:",
             "position": 2,
             "category": "http_split",
@@ -1582,7 +1582,7 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|(?:Set-Cookie|Location|Refresh|Content-Type|Content-Length|Content-Disposition|Transfer-Encoding|Content-Security-Policy|Access-Control-Allow-Origin|Access-Control-Allow-Credentials|Link|Cache-Control):)(?#url-decoded view)",
+            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|(?:Location|Set-Cookie):|Link:[^\\S\\r\\n]*(?:<|%3C)|Refresh:[^\\S\\r\\n]*\\d|Content-Type:[^\\S\\r\\n]*[!#$%&'*+.^_`|~0-9A-Za-z-]+/[!#$%&'*+.^_`|~0-9A-Za-z-]+|Content-Length:[^\\S\\r\\n]*\\d|Content-Disposition:[^\\S\\r\\n]*(?:inline|attachment|form-data)(?![\\w-])|Cache-Control:[^\\S\\r\\n]*(?:(?:no-store|no-cache|public|private|must-revalidate|proxy-revalidate|no-transform|immutable)(?![\\w-])|(?:max-age|s-maxage|stale-while-revalidate|stale-if-error)=)|Transfer-Encoding:[^\\S\\r\\n]*(?:chunked|gzip|deflate|compress|identity)(?![\\w-])|Access-Control-Allow-Origin:[^\\S\\r\\n]*(?:\\*|null(?![\\w-])|[a-z][a-z0-9+.-]*://)|Access-Control-Allow-Credentials:[^\\S\\r\\n]*true(?![\\w-])|Content-Security-Policy:[^\\S\\r\\n]*(?:[a-z]+-src(?:-elem|-attr)?|base-uri|form-action|frame-ancestors|plugin-types|report-to|report-uri|require-trusted-types-for|sandbox|trusted-types|upgrade-insecure-requests|block-all-mixed-content|navigate-to)(?![\\w-]))(?#url-decoded view)",
             "match": "\nHTTP/1.1",
             "position": 4,
             "category": "http_split",
@@ -1614,7 +1614,7 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|(?:Set-Cookie|Location|Refresh|Content-Type|Content-Length|Content-Disposition|Transfer-Encoding|Content-Security-Policy|Access-Control-Allow-Origin|Access-Control-Allow-Credentials|Link|Cache-Control):)(?#url-decoded view)",
+            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|(?:Location|Set-Cookie):|Link:[^\\S\\r\\n]*(?:<|%3C)|Refresh:[^\\S\\r\\n]*\\d|Content-Type:[^\\S\\r\\n]*[!#$%&'*+.^_`|~0-9A-Za-z-]+/[!#$%&'*+.^_`|~0-9A-Za-z-]+|Content-Length:[^\\S\\r\\n]*\\d|Content-Disposition:[^\\S\\r\\n]*(?:inline|attachment|form-data)(?![\\w-])|Cache-Control:[^\\S\\r\\n]*(?:(?:no-store|no-cache|public|private|must-revalidate|proxy-revalidate|no-transform|immutable)(?![\\w-])|(?:max-age|s-maxage|stale-while-revalidate|stale-if-error)=)|Transfer-Encoding:[^\\S\\r\\n]*(?:chunked|gzip|deflate|compress|identity)(?![\\w-])|Access-Control-Allow-Origin:[^\\S\\r\\n]*(?:\\*|null(?![\\w-])|[a-z][a-z0-9+.-]*://)|Access-Control-Allow-Credentials:[^\\S\\r\\n]*true(?![\\w-])|Content-Security-Policy:[^\\S\\r\\n]*(?:[a-z]+-src(?:-elem|-attr)?|base-uri|form-action|frame-ancestors|plugin-types|report-to|report-uri|require-trusted-types-for|sandbox|trusted-types|upgrade-insecure-requests|block-all-mixed-content|navigate-to)(?![\\w-]))(?#url-decoded view)",
             "match": "\nSet-Cookie:",
             "position": 3,
             "category": "http_split",
@@ -1638,7 +1638,7 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|(?:Set-Cookie|Location|Refresh|Content-Type|Content-Length|Content-Disposition|Transfer-Encoding|Content-Security-Policy|Access-Control-Allow-Origin|Access-Control-Allow-Credentials|Link|Cache-Control):)",
+            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|(?:Location|Set-Cookie):|Link:[^\\S\\r\\n]*(?:<|%3C)|Refresh:[^\\S\\r\\n]*\\d|Content-Type:[^\\S\\r\\n]*[!#$%&'*+.^_`|~0-9A-Za-z-]+/[!#$%&'*+.^_`|~0-9A-Za-z-]+|Content-Length:[^\\S\\r\\n]*\\d|Content-Disposition:[^\\S\\r\\n]*(?:inline|attachment|form-data)(?![\\w-])|Cache-Control:[^\\S\\r\\n]*(?:(?:no-store|no-cache|public|private|must-revalidate|proxy-revalidate|no-transform|immutable)(?![\\w-])|(?:max-age|s-maxage|stale-while-revalidate|stale-if-error)=)|Transfer-Encoding:[^\\S\\r\\n]*(?:chunked|gzip|deflate|compress|identity)(?![\\w-])|Access-Control-Allow-Origin:[^\\S\\r\\n]*(?:\\*|null(?![\\w-])|[a-z][a-z0-9+.-]*://)|Access-Control-Allow-Credentials:[^\\S\\r\\n]*true(?![\\w-])|Content-Security-Policy:[^\\S\\r\\n]*(?:[a-z]+-src(?:-elem|-attr)?|base-uri|form-action|frame-ancestors|plugin-types|report-to|report-uri|require-trusted-types-for|sandbox|trusted-types|upgrade-insecure-requests|block-all-mixed-content|navigate-to)(?![\\w-]))",
             "match": "\nLocation:",
             "position": 2,
             "category": "http_split",
@@ -1646,7 +1646,7 @@
           },
           {
             "type": "regex",
-            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|(?:Set-Cookie|Location|Refresh|Content-Type|Content-Length|Content-Disposition|Transfer-Encoding|Content-Security-Policy|Access-Control-Allow-Origin|Access-Control-Allow-Credentials|Link|Cache-Control):)(?#url-decoded view)",
+            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|(?:Location|Set-Cookie):|Link:[^\\S\\r\\n]*(?:<|%3C)|Refresh:[^\\S\\r\\n]*\\d|Content-Type:[^\\S\\r\\n]*[!#$%&'*+.^_`|~0-9A-Za-z-]+/[!#$%&'*+.^_`|~0-9A-Za-z-]+|Content-Length:[^\\S\\r\\n]*\\d|Content-Disposition:[^\\S\\r\\n]*(?:inline|attachment|form-data)(?![\\w-])|Cache-Control:[^\\S\\r\\n]*(?:(?:no-store|no-cache|public|private|must-revalidate|proxy-revalidate|no-transform|immutable)(?![\\w-])|(?:max-age|s-maxage|stale-while-revalidate|stale-if-error)=)|Transfer-Encoding:[^\\S\\r\\n]*(?:chunked|gzip|deflate|compress|identity)(?![\\w-])|Access-Control-Allow-Origin:[^\\S\\r\\n]*(?:\\*|null(?![\\w-])|[a-z][a-z0-9+.-]*://)|Access-Control-Allow-Credentials:[^\\S\\r\\n]*true(?![\\w-])|Content-Security-Policy:[^\\S\\r\\n]*(?:[a-z]+-src(?:-elem|-attr)?|base-uri|form-action|frame-ancestors|plugin-types|report-to|report-uri|require-trusted-types-for|sandbox|trusted-types|upgrade-insecure-requests|block-all-mixed-content|navigate-to)(?![\\w-]))(?#url-decoded view)",
             "match": "\nLocation:",
             "position": 2,
             "category": "http_split",
@@ -1670,7 +1670,7 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|(?:Set-Cookie|Location|Refresh|Content-Type|Content-Length|Content-Disposition|Transfer-Encoding|Content-Security-Policy|Access-Control-Allow-Origin|Access-Control-Allow-Credentials|Link|Cache-Control):)(?#url-decoded view)",
+            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|(?:Location|Set-Cookie):|Link:[^\\S\\r\\n]*(?:<|%3C)|Refresh:[^\\S\\r\\n]*\\d|Content-Type:[^\\S\\r\\n]*[!#$%&'*+.^_`|~0-9A-Za-z-]+/[!#$%&'*+.^_`|~0-9A-Za-z-]+|Content-Length:[^\\S\\r\\n]*\\d|Content-Disposition:[^\\S\\r\\n]*(?:inline|attachment|form-data)(?![\\w-])|Cache-Control:[^\\S\\r\\n]*(?:(?:no-store|no-cache|public|private|must-revalidate|proxy-revalidate|no-transform|immutable)(?![\\w-])|(?:max-age|s-maxage|stale-while-revalidate|stale-if-error)=)|Transfer-Encoding:[^\\S\\r\\n]*(?:chunked|gzip|deflate|compress|identity)(?![\\w-])|Access-Control-Allow-Origin:[^\\S\\r\\n]*(?:\\*|null(?![\\w-])|[a-z][a-z0-9+.-]*://)|Access-Control-Allow-Credentials:[^\\S\\r\\n]*true(?![\\w-])|Content-Security-Policy:[^\\S\\r\\n]*(?:[a-z]+-src(?:-elem|-attr)?|base-uri|form-action|frame-ancestors|plugin-types|report-to|report-uri|require-trusted-types-for|sandbox|trusted-types|upgrade-insecure-requests|block-all-mixed-content|navigate-to)(?![\\w-]))(?#url-decoded view)",
             "match": "\nSet-Cookie:",
             "position": 2,
             "category": "http_split",
@@ -1780,8 +1780,8 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|(?:Set-Cookie|Location|Refresh|Content-Type|Content-Length|Content-Disposition|Transfer-Encoding|Content-Security-Policy|Access-Control-Allow-Origin|Access-Control-Allow-Credentials|Link|Cache-Control):)(?#url-decoded view)",
-            "match": "\nCache-Control:",
+            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|(?:Location|Set-Cookie):|Link:[^\\S\\r\\n]*(?:<|%3C)|Refresh:[^\\S\\r\\n]*\\d|Content-Type:[^\\S\\r\\n]*[!#$%&'*+.^_`|~0-9A-Za-z-]+/[!#$%&'*+.^_`|~0-9A-Za-z-]+|Content-Length:[^\\S\\r\\n]*\\d|Content-Disposition:[^\\S\\r\\n]*(?:inline|attachment|form-data)(?![\\w-])|Cache-Control:[^\\S\\r\\n]*(?:(?:no-store|no-cache|public|private|must-revalidate|proxy-revalidate|no-transform|immutable)(?![\\w-])|(?:max-age|s-maxage|stale-while-revalidate|stale-if-error)=)|Transfer-Encoding:[^\\S\\r\\n]*(?:chunked|gzip|deflate|compress|identity)(?![\\w-])|Access-Control-Allow-Origin:[^\\S\\r\\n]*(?:\\*|null(?![\\w-])|[a-z][a-z0-9+.-]*://)|Access-Control-Allow-Credentials:[^\\S\\r\\n]*true(?![\\w-])|Content-Security-Policy:[^\\S\\r\\n]*(?:[a-z]+-src(?:-elem|-attr)?|base-uri|form-action|frame-ancestors|plugin-types|report-to|report-uri|require-trusted-types-for|sandbox|trusted-types|upgrade-insecure-requests|block-all-mixed-content|navigate-to)(?![\\w-]))(?#url-decoded view)",
+            "match": "\nCache-Control: no-store",
             "position": 2,
             "category": "http_split",
             "weight": 1.0
@@ -1804,16 +1804,16 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|(?:Set-Cookie|Location|Refresh|Content-Type|Content-Length|Content-Disposition|Transfer-Encoding|Content-Security-Policy|Access-Control-Allow-Origin|Access-Control-Allow-Credentials|Link|Cache-Control):)",
-            "match": "\nCache-Control:",
+            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|(?:Location|Set-Cookie):|Link:[^\\S\\r\\n]*(?:<|%3C)|Refresh:[^\\S\\r\\n]*\\d|Content-Type:[^\\S\\r\\n]*[!#$%&'*+.^_`|~0-9A-Za-z-]+/[!#$%&'*+.^_`|~0-9A-Za-z-]+|Content-Length:[^\\S\\r\\n]*\\d|Content-Disposition:[^\\S\\r\\n]*(?:inline|attachment|form-data)(?![\\w-])|Cache-Control:[^\\S\\r\\n]*(?:(?:no-store|no-cache|public|private|must-revalidate|proxy-revalidate|no-transform|immutable)(?![\\w-])|(?:max-age|s-maxage|stale-while-revalidate|stale-if-error)=)|Transfer-Encoding:[^\\S\\r\\n]*(?:chunked|gzip|deflate|compress|identity)(?![\\w-])|Access-Control-Allow-Origin:[^\\S\\r\\n]*(?:\\*|null(?![\\w-])|[a-z][a-z0-9+.-]*://)|Access-Control-Allow-Credentials:[^\\S\\r\\n]*true(?![\\w-])|Content-Security-Policy:[^\\S\\r\\n]*(?:[a-z]+-src(?:-elem|-attr)?|base-uri|form-action|frame-ancestors|plugin-types|report-to|report-uri|require-trusted-types-for|sandbox|trusted-types|upgrade-insecure-requests|block-all-mixed-content|navigate-to)(?![\\w-]))",
+            "match": "\nCache-Control: no-store",
             "position": 2,
             "category": "http_split",
             "weight": 1.0
           },
           {
             "type": "regex",
-            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|(?:Set-Cookie|Location|Refresh|Content-Type|Content-Length|Content-Disposition|Transfer-Encoding|Content-Security-Policy|Access-Control-Allow-Origin|Access-Control-Allow-Credentials|Link|Cache-Control):)(?#url-decoded view)",
-            "match": "\nCache-Control:",
+            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|(?:Location|Set-Cookie):|Link:[^\\S\\r\\n]*(?:<|%3C)|Refresh:[^\\S\\r\\n]*\\d|Content-Type:[^\\S\\r\\n]*[!#$%&'*+.^_`|~0-9A-Za-z-]+/[!#$%&'*+.^_`|~0-9A-Za-z-]+|Content-Length:[^\\S\\r\\n]*\\d|Content-Disposition:[^\\S\\r\\n]*(?:inline|attachment|form-data)(?![\\w-])|Cache-Control:[^\\S\\r\\n]*(?:(?:no-store|no-cache|public|private|must-revalidate|proxy-revalidate|no-transform|immutable)(?![\\w-])|(?:max-age|s-maxage|stale-while-revalidate|stale-if-error)=)|Transfer-Encoding:[^\\S\\r\\n]*(?:chunked|gzip|deflate|compress|identity)(?![\\w-])|Access-Control-Allow-Origin:[^\\S\\r\\n]*(?:\\*|null(?![\\w-])|[a-z][a-z0-9+.-]*://)|Access-Control-Allow-Credentials:[^\\S\\r\\n]*true(?![\\w-])|Content-Security-Policy:[^\\S\\r\\n]*(?:[a-z]+-src(?:-elem|-attr)?|base-uri|form-action|frame-ancestors|plugin-types|report-to|report-uri|require-trusted-types-for|sandbox|trusted-types|upgrade-insecure-requests|block-all-mixed-content|navigate-to)(?![\\w-]))(?#url-decoded view)",
+            "match": "\nCache-Control: no-store",
             "position": 2,
             "category": "http_split",
             "weight": 1.0
@@ -1821,6 +1821,156 @@
         ],
         "original_length": 26,
         "processed_length": 25,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "http_split_link_free_text_body_clean",
+      "input": {
+        "content": "Sig\nLink: example.test",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": false,
+        "threat_score": 0.0,
+        "threats": [],
+        "original_length": 22,
+        "processed_length": 22,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "http_split_refresh_free_text_query_clean",
+      "input": {
+        "content": "a\nRefresh: tomorrow",
+        "context": "query_param"
+      },
+      "expected": {
+        "is_threat": false,
+        "threat_score": 0.0,
+        "threats": [],
+        "original_length": 19,
+        "processed_length": 19,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "http_split_link_real_syntax_body",
+      "input": {
+        "content": "x\r\nLink: </x>; rel=preload",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|(?:Location|Set-Cookie):|Link:[^\\S\\r\\n]*(?:<|%3C)|Refresh:[^\\S\\r\\n]*\\d|Content-Type:[^\\S\\r\\n]*[!#$%&'*+.^_`|~0-9A-Za-z-]+/[!#$%&'*+.^_`|~0-9A-Za-z-]+|Content-Length:[^\\S\\r\\n]*\\d|Content-Disposition:[^\\S\\r\\n]*(?:inline|attachment|form-data)(?![\\w-])|Cache-Control:[^\\S\\r\\n]*(?:(?:no-store|no-cache|public|private|must-revalidate|proxy-revalidate|no-transform|immutable)(?![\\w-])|(?:max-age|s-maxage|stale-while-revalidate|stale-if-error)=)|Transfer-Encoding:[^\\S\\r\\n]*(?:chunked|gzip|deflate|compress|identity)(?![\\w-])|Access-Control-Allow-Origin:[^\\S\\r\\n]*(?:\\*|null(?![\\w-])|[a-z][a-z0-9+.-]*://)|Access-Control-Allow-Credentials:[^\\S\\r\\n]*true(?![\\w-])|Content-Security-Policy:[^\\S\\r\\n]*(?:[a-z]+-src(?:-elem|-attr)?|base-uri|form-action|frame-ancestors|plugin-types|report-to|report-uri|require-trusted-types-for|sandbox|trusted-types|upgrade-insecure-requests|block-all-mixed-content|navigate-to)(?![\\w-]))",
+            "match": "\nLink: <",
+            "position": 2,
+            "category": "http_split",
+            "weight": 1.0
+          },
+          {
+            "type": "regex",
+            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|(?:Location|Set-Cookie):|Link:[^\\S\\r\\n]*(?:<|%3C)|Refresh:[^\\S\\r\\n]*\\d|Content-Type:[^\\S\\r\\n]*[!#$%&'*+.^_`|~0-9A-Za-z-]+/[!#$%&'*+.^_`|~0-9A-Za-z-]+|Content-Length:[^\\S\\r\\n]*\\d|Content-Disposition:[^\\S\\r\\n]*(?:inline|attachment|form-data)(?![\\w-])|Cache-Control:[^\\S\\r\\n]*(?:(?:no-store|no-cache|public|private|must-revalidate|proxy-revalidate|no-transform|immutable)(?![\\w-])|(?:max-age|s-maxage|stale-while-revalidate|stale-if-error)=)|Transfer-Encoding:[^\\S\\r\\n]*(?:chunked|gzip|deflate|compress|identity)(?![\\w-])|Access-Control-Allow-Origin:[^\\S\\r\\n]*(?:\\*|null(?![\\w-])|[a-z][a-z0-9+.-]*://)|Access-Control-Allow-Credentials:[^\\S\\r\\n]*true(?![\\w-])|Content-Security-Policy:[^\\S\\r\\n]*(?:[a-z]+-src(?:-elem|-attr)?|base-uri|form-action|frame-ancestors|plugin-types|report-to|report-uri|require-trusted-types-for|sandbox|trusted-types|upgrade-insecure-requests|block-all-mixed-content|navigate-to)(?![\\w-]))(?#url-decoded view)",
+            "match": "\nLink: <",
+            "position": 2,
+            "category": "http_split",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 26,
+        "processed_length": 25,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "http_split_refresh_real_syntax_query",
+      "input": {
+        "content": "x\r\nRefresh: 0; url=/x",
+        "context": "query_param"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|(?:Location|Set-Cookie):|Link:[^\\S\\r\\n]*(?:<|%3C)|Refresh:[^\\S\\r\\n]*\\d|Content-Type:[^\\S\\r\\n]*[!#$%&'*+.^_`|~0-9A-Za-z-]+/[!#$%&'*+.^_`|~0-9A-Za-z-]+|Content-Length:[^\\S\\r\\n]*\\d|Content-Disposition:[^\\S\\r\\n]*(?:inline|attachment|form-data)(?![\\w-])|Cache-Control:[^\\S\\r\\n]*(?:(?:no-store|no-cache|public|private|must-revalidate|proxy-revalidate|no-transform|immutable)(?![\\w-])|(?:max-age|s-maxage|stale-while-revalidate|stale-if-error)=)|Transfer-Encoding:[^\\S\\r\\n]*(?:chunked|gzip|deflate|compress|identity)(?![\\w-])|Access-Control-Allow-Origin:[^\\S\\r\\n]*(?:\\*|null(?![\\w-])|[a-z][a-z0-9+.-]*://)|Access-Control-Allow-Credentials:[^\\S\\r\\n]*true(?![\\w-])|Content-Security-Policy:[^\\S\\r\\n]*(?:[a-z]+-src(?:-elem|-attr)?|base-uri|form-action|frame-ancestors|plugin-types|report-to|report-uri|require-trusted-types-for|sandbox|trusted-types|upgrade-insecure-requests|block-all-mixed-content|navigate-to)(?![\\w-]))",
+            "match": "\nRefresh: 0",
+            "position": 2,
+            "category": "http_split",
+            "weight": 1.0
+          },
+          {
+            "type": "regex",
+            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|(?:Location|Set-Cookie):|Link:[^\\S\\r\\n]*(?:<|%3C)|Refresh:[^\\S\\r\\n]*\\d|Content-Type:[^\\S\\r\\n]*[!#$%&'*+.^_`|~0-9A-Za-z-]+/[!#$%&'*+.^_`|~0-9A-Za-z-]+|Content-Length:[^\\S\\r\\n]*\\d|Content-Disposition:[^\\S\\r\\n]*(?:inline|attachment|form-data)(?![\\w-])|Cache-Control:[^\\S\\r\\n]*(?:(?:no-store|no-cache|public|private|must-revalidate|proxy-revalidate|no-transform|immutable)(?![\\w-])|(?:max-age|s-maxage|stale-while-revalidate|stale-if-error)=)|Transfer-Encoding:[^\\S\\r\\n]*(?:chunked|gzip|deflate|compress|identity)(?![\\w-])|Access-Control-Allow-Origin:[^\\S\\r\\n]*(?:\\*|null(?![\\w-])|[a-z][a-z0-9+.-]*://)|Access-Control-Allow-Credentials:[^\\S\\r\\n]*true(?![\\w-])|Content-Security-Policy:[^\\S\\r\\n]*(?:[a-z]+-src(?:-elem|-attr)?|base-uri|form-action|frame-ancestors|plugin-types|report-to|report-uri|require-trusted-types-for|sandbox|trusted-types|upgrade-insecure-requests|block-all-mixed-content|navigate-to)(?![\\w-]))(?#url-decoded view)",
+            "match": "\nRefresh: 0",
+            "position": 2,
+            "category": "http_split",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 21,
+        "processed_length": 20,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "http_split_content_type_real_syntax_encoded",
+      "input": {
+        "content": "x%0d%0aContent-Type:%20text/html",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|(?:Location|Set-Cookie):|Link:[^\\S\\r\\n]*(?:<|%3C)|Refresh:[^\\S\\r\\n]*\\d|Content-Type:[^\\S\\r\\n]*[!#$%&'*+.^_`|~0-9A-Za-z-]+/[!#$%&'*+.^_`|~0-9A-Za-z-]+|Content-Length:[^\\S\\r\\n]*\\d|Content-Disposition:[^\\S\\r\\n]*(?:inline|attachment|form-data)(?![\\w-])|Cache-Control:[^\\S\\r\\n]*(?:(?:no-store|no-cache|public|private|must-revalidate|proxy-revalidate|no-transform|immutable)(?![\\w-])|(?:max-age|s-maxage|stale-while-revalidate|stale-if-error)=)|Transfer-Encoding:[^\\S\\r\\n]*(?:chunked|gzip|deflate|compress|identity)(?![\\w-])|Access-Control-Allow-Origin:[^\\S\\r\\n]*(?:\\*|null(?![\\w-])|[a-z][a-z0-9+.-]*://)|Access-Control-Allow-Credentials:[^\\S\\r\\n]*true(?![\\w-])|Content-Security-Policy:[^\\S\\r\\n]*(?:[a-z]+-src(?:-elem|-attr)?|base-uri|form-action|frame-ancestors|plugin-types|report-to|report-uri|require-trusted-types-for|sandbox|trusted-types|upgrade-insecure-requests|block-all-mixed-content|navigate-to)(?![\\w-]))(?#url-decoded view)",
+            "match": "\nContent-Type: text/html",
+            "position": 2,
+            "category": "http_split",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 32,
+        "processed_length": 25,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "http_split_location_any_value_body",
+      "input": {
+        "content": "x\nLocation: here",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|(?:Location|Set-Cookie):|Link:[^\\S\\r\\n]*(?:<|%3C)|Refresh:[^\\S\\r\\n]*\\d|Content-Type:[^\\S\\r\\n]*[!#$%&'*+.^_`|~0-9A-Za-z-]+/[!#$%&'*+.^_`|~0-9A-Za-z-]+|Content-Length:[^\\S\\r\\n]*\\d|Content-Disposition:[^\\S\\r\\n]*(?:inline|attachment|form-data)(?![\\w-])|Cache-Control:[^\\S\\r\\n]*(?:(?:no-store|no-cache|public|private|must-revalidate|proxy-revalidate|no-transform|immutable)(?![\\w-])|(?:max-age|s-maxage|stale-while-revalidate|stale-if-error)=)|Transfer-Encoding:[^\\S\\r\\n]*(?:chunked|gzip|deflate|compress|identity)(?![\\w-])|Access-Control-Allow-Origin:[^\\S\\r\\n]*(?:\\*|null(?![\\w-])|[a-z][a-z0-9+.-]*://)|Access-Control-Allow-Credentials:[^\\S\\r\\n]*true(?![\\w-])|Content-Security-Policy:[^\\S\\r\\n]*(?:[a-z]+-src(?:-elem|-attr)?|base-uri|form-action|frame-ancestors|plugin-types|report-to|report-uri|require-trusted-types-for|sandbox|trusted-types|upgrade-insecure-requests|block-all-mixed-content|navigate-to)(?![\\w-]))",
+            "match": "\nLocation:",
+            "position": 1,
+            "category": "http_split",
+            "weight": 1.0
+          },
+          {
+            "type": "regex",
+            "pattern": "[\\r\\n][^\\S\\r\\n]*(?:HTTP\\/[0-9.]+|(?:Location|Set-Cookie):|Link:[^\\S\\r\\n]*(?:<|%3C)|Refresh:[^\\S\\r\\n]*\\d|Content-Type:[^\\S\\r\\n]*[!#$%&'*+.^_`|~0-9A-Za-z-]+/[!#$%&'*+.^_`|~0-9A-Za-z-]+|Content-Length:[^\\S\\r\\n]*\\d|Content-Disposition:[^\\S\\r\\n]*(?:inline|attachment|form-data)(?![\\w-])|Cache-Control:[^\\S\\r\\n]*(?:(?:no-store|no-cache|public|private|must-revalidate|proxy-revalidate|no-transform|immutable)(?![\\w-])|(?:max-age|s-maxage|stale-while-revalidate|stale-if-error)=)|Transfer-Encoding:[^\\S\\r\\n]*(?:chunked|gzip|deflate|compress|identity)(?![\\w-])|Access-Control-Allow-Origin:[^\\S\\r\\n]*(?:\\*|null(?![\\w-])|[a-z][a-z0-9+.-]*://)|Access-Control-Allow-Credentials:[^\\S\\r\\n]*true(?![\\w-])|Content-Security-Policy:[^\\S\\r\\n]*(?:[a-z]+-src(?:-elem|-attr)?|base-uri|form-action|frame-ancestors|plugin-types|report-to|report-uri|require-trusted-types-for|sandbox|trusted-types|upgrade-insecure-requests|block-all-mixed-content|navigate-to)(?![\\w-]))(?#url-decoded view)",
+            "match": "\nLocation:",
+            "position": 1,
+            "category": "http_split",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 16,
+        "processed_length": 16,
         "detection_method": "enhanced"
       }
     },
