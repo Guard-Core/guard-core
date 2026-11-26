@@ -21,6 +21,7 @@ from guard_core._utils.pair_redaction import (
 from guard_core._utils.pair_value_scan import _QUOTE_CHARS
 from guard_core._utils.sensitive_names import (
     has_sensitive_name_token,
+    mask_credential_runs,
     name_is_sensitive,
     value_is_email_or_secret_token,
 )
@@ -182,10 +183,12 @@ def _redact_sensitive_path(
         path, sensitive, sensitive_body_fields, max_depth
     )
     if whole is not None:
-        return whole
-    return "/".join(
-        _redact_path_segment(segment, sensitive, sensitive_body_fields, max_depth)
-        for segment in _split_path_segments(path)
+        return mask_credential_runs(whole)
+    return mask_credential_runs(
+        "/".join(
+            _redact_path_segment(segment, sensitive, sensitive_body_fields, max_depth)
+            for segment in _split_path_segments(path)
+        )
     )
 
 
@@ -252,11 +255,11 @@ def redact_url_for_display(
         and redacted_path == parts.path
     ):
         return escaped_url
-    redacted_query = _redact_json_or_pairs_segment(
-        parts.query, sensitive, body_fields, max_depth
+    redacted_query = mask_credential_runs(
+        _redact_json_or_pairs_segment(parts.query, sensitive, body_fields, max_depth)
     )
-    redacted_fragment = _redact_json_or_pairs_segment(
-        parts.fragment, sensitive, body_fields, max_depth
+    redacted_fragment = mask_credential_runs(
+        _redact_json_or_pairs_segment(parts.fragment, sensitive, body_fields, max_depth)
     )
     return urlunsplit(
         (
@@ -325,9 +328,11 @@ def redact_blob_for_display(
             _bounded_percent_decode(text), sensitive, body_fields, max_depth
         )
     if json_redacted is not None:
-        return json_redacted
+        return mask_credential_runs(json_redacted)
     xml_redacted = _redact_xml_elements(text, sensitive)
-    return _redact_pairs_in_text(xml_redacted, sensitive, body_fields, max_depth)
+    return mask_credential_runs(
+        _redact_pairs_in_text(xml_redacted, sensitive, body_fields, max_depth)
+    )
 
 
 PREVIEW_REDACTION_WINDOW_CHARS = 4096

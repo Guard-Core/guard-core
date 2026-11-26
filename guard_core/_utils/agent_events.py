@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from typing import Protocol
 
 from guard_core._utils.route_gate import route_template_event_fields
+from guard_core._utils.sensitive_names import mask_credential_runs
 from guard_core.protocols.agent_protocol import AgentHandlerProtocol
 from guard_core.protocols.request_protocol import GuardRequest
 
@@ -69,7 +70,7 @@ async def send_agent_event(
         country = None
 
         if request:
-            endpoint = request.url_path
+            endpoint = mask_credential_runs(request.url_path)
             method = request.method
             user_agent = request.headers.get("User-Agent")
 
