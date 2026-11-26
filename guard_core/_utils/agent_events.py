@@ -70,7 +70,7 @@ async def send_agent_event(
         country = None
 
         if request:
-            endpoint = mask_credential_runs(request.url_path)
+            endpoint = mask_credential_runs(str(request.url_path))
             method = request.method
             user_agent = request.headers.get("User-Agent")
 

@@ -150,7 +150,7 @@ class SecurityCheckPipeline:
     def _log_extra(self, check: SecurityCheck, request: SyncGuardRequest) -> dict:
         return {
             "check": check.check_name,
-            "path": mask_credential_runs(request.url_path),
+            "path": mask_credential_runs(str(request.url_path)),
             "method": request.method,
         }
 
@@ -268,7 +268,7 @@ class SecurityCheckPipeline:
         self.logger.error(
             f"Error rebuilding security checks: {error}",
             extra={
-                "path": mask_credential_runs(request.url_path),
+                "path": mask_credential_runs(str(request.url_path)),
                 "method": request.method,
             },
             exc_info=True,
