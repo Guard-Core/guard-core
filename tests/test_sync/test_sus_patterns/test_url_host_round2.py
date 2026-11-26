@@ -69,19 +69,21 @@ MATRIX_R2: list[tuple[str, str, str]] = [
     ("http://[::1]:80/", "TTTT", "TTTT"),  # f5e81ca9 TTTT, previous head TTTT
     ("http://127.0.0.1./", "----", "TTTT"),  # f5e81ca9 ----, previous head TTTT
     ("http://example.com../", "----", "----"),  # f5e81ca9 ----, previous head ----
-    ("../a/a/a/a/a/a/a/a.pem", "----", "TT--"),  # f5e81ca9 ----, previous head ----
+    # D-388: the single-step secret-path row also runs on url_path, so these five
+    # read TTT- (query, body and path; v4.4.0 flags none of them).
+    ("../a/a/a/a/a/a/a/a.pem", "----", "TTT-"),  # D-388
     (
         "..//private/a/a/a/a/a/x.p12",
         "----",
-        "TT--",
-    ),  # f5e81ca9 ----, previous head ----
+        "TTT-",
+    ),  # D-388
     (
         "../private/a/a/a/a/a/a/password",
         "----",
-        "TT--",
-    ),  # f5e81ca9 ----, previous head ----
-    ("..%5ccerts/a.pem", "----", "TT--"),  # f5e81ca9 ----, previous head ----
-    ("..%5cbackup\\secret", "----", "TT--"),  # f5e81ca9 ----, previous head ----
+        "TTT-",
+    ),  # D-388
+    ("..%5ccerts/a.pem", "----", "TTT-"),  # D-388
+    ("..%5cbackup\\secret", "----", "TTT-"),  # D-388
     ("../keyboard.pem.html", "----", "----"),  # f5e81ca9 ----, previous head ----
     ("../secret-santa.html", "----", "----"),  # f5e81ca9 ----, previous head ----
     ("../private-note.txt", "----", "----"),  # f5e81ca9 ----, previous head ----

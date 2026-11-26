@@ -164,8 +164,18 @@ def test_benign_relative_path_does_not_trigger_new_patterns(
 def test_lone_literal_dotdot_to_nonsensitive_target_is_not_flagged(
     manager: SusPatternsManager,
 ) -> None:
-    result = manager.detect("../secret", "203.0.113.9", context="url_path")
-    assert result["is_threat"] is False
+    for context in ("url_path", "query_param", "request_body"):
+        result = manager.detect("../notes", "203.0.113.9", context=context)
+        assert result["is_threat"] is False, context
+
+
+def test_dotdot_to_secret_named_file_is_flagged_in_path_query_and_body(
+    manager: SusPatternsManager,
+) -> None:
+    # D-388: the single-step secret-path row runs on url_path as well.
+    for context in ("url_path", "query_param", "request_body"):
+        result = manager.detect("../secret", "203.0.113.9", context=context)
+        assert result["is_threat"] is True, context
 
 
 def test_colon_after_dotdot_is_not_a_semicolon_bypass(
