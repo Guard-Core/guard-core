@@ -562,6 +562,9 @@ async def test_fetch_gcp_ignores_prefixes_lacking_both_ipv4_and_ipv6() -> None:
         async def __aexit__(self, *_a: object) -> None:
             return None
 
+        def mount(self, *_a: object) -> None:
+            return None
+
         async def get(self, *_a: object, **_kw: object) -> MagicMock:
             response = MagicMock()
             response.raise_for_status = MagicMock()

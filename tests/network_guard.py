@@ -1,7 +1,14 @@
+import atexit
 import ipaddress
 import os
 import socket
+import subprocess
+import sys
+import tempfile
 import traceback
+from collections.abc import Callable
+from pathlib import Path
+from typing import cast
 from urllib.parse import urlparse
 
 import pytest
@@ -10,6 +17,8 @@ _LOOPBACK_NAMES = frozenset({"localhost", "localhost.localdomain"})
 _STACK_FRAMES = 12
 _DEFAULT_REDIS_URL = "redis://localhost:6379"
 _DEFAULT_REDIS_PORT = 6379
+_CHILD_GUARD_DIR = str(Path(__file__).parent / "child_network_guard")
+_CHILD_VIOLATIONS_ENV = "GUARD_TESTS_CHILD_VIOLATIONS"
 
 
 class NetworkAccessError(OSError):
@@ -96,6 +105,33 @@ def _guarded_connect_ex(self: socket.socket, address: _Address) -> int:
     return _real_connect_ex(self, address)
 
 
+def _with_the_child_guard(path: object) -> str:
+    return _CHILD_GUARD_DIR + (os.pathsep + str(path) if path else "")
+
+
+_real_popen_init = cast("Callable[..., None]", subprocess.Popen.__init__)
+
+
+def _guarded_popen_init(
+    self: "subprocess.Popen[bytes]", *args: object, **kwargs: object
+) -> None:
+    """A child given its own ``env`` would lose the PYTHONPATH the suite set, so an
+    interpreter the suite starts that way gets the guard directory put back."""
+    command = args[0] if args else kwargs.get("args")
+    env = kwargs.get("env")
+    if (
+        isinstance(command, (list, tuple))
+        and command
+        and str(command[0]) == sys.executable
+        and isinstance(env, dict)
+    ):
+        kwargs["env"] = {
+            **env,
+            "PYTHONPATH": _with_the_child_guard(env.get("PYTHONPATH")),
+        }
+    _real_popen_init(self, *args, **kwargs)
+
+
 _installer = pytest.MonkeyPatch()
 
 
@@ -104,13 +140,38 @@ def install() -> None:
     # Not unittest.mock.patch: a test that calls patch.stopall() would lift it.
     _installer.setattr(socket.socket, "connect", _guarded_connect)
     _installer.setattr(socket.socket, "connect_ex", _guarded_connect_ex)
+    _guard_every_child_interpreter()
+
+
+def _guard_every_child_interpreter() -> None:
+    """Every interpreter the suite starts loads tests/child_network_guard/
+    sitecustomize.py: a child inherits PYTHONPATH (a multiprocessing spawn or
+    forkserver child included), and a subprocess given its own env gets the
+    directory put back by the Popen hook."""
+    handle, record = tempfile.mkstemp(prefix="guard-tests-child-violations-")
+    os.close(handle)
+    atexit.register(os.unlink, record)
+    os.environ[_CHILD_VIOLATIONS_ENV] = record
+    os.environ["PYTHONPATH"] = _with_the_child_guard(os.environ.get("PYTHONPATH"))
+    _installer.setattr(subprocess.Popen, "__init__", _guarded_popen_init)
+
+
+def _drain_child_violations() -> list[str]:
+    record = os.environ.get(_CHILD_VIOLATIONS_ENV)
+    if not record:
+        return []
+    path = Path(record)
+    lines = path.read_text().splitlines()
+    path.write_text("")
+    return [f"a child process: {line}" for line in lines]
 
 
 def reset() -> None:
     _violations.clear()
+    _drain_child_violations()
 
 
 def drain() -> list[str]:
-    drained = list(_violations)
+    drained = list(_violations) + _drain_child_violations()
     _violations.clear()
     return drained

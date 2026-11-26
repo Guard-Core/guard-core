@@ -47,6 +47,7 @@ after each redis-backed case.
 
 from __future__ import annotations
 
+import ipaddress
 import logging
 import os
 import shutil
@@ -92,6 +93,7 @@ from guard_core.core.validation.context import ValidationContext
 from guard_core.core.validation.validator import RequestValidator
 from guard_core.decorators.base import BaseSecurityDecorator
 from guard_core.decorators.route_config import RouteConfig, RouteConfigRevision
+from guard_core.handlers import cloud_handler as cloud_module
 from guard_core.handlers.behavior_handler import BehaviorRule, BehaviorTracker
 from guard_core.handlers.cloud_handler import cloud_handler
 from guard_core.handlers.dynamic_rule_handler import DynamicRuleManager
@@ -827,9 +829,19 @@ def _pinned_cloud_details(
     return _details
 
 
+async def _range_source_answers_nothing(
+    provider: str,
+) -> tuple[set[ipaddress.IPv4Network | ipaddress.IPv6Network], dict[str, str]]:
+    """The cloud range fetch a pipeline check schedules reaches the internet; a case
+    reads the ranges through ``cloud_stub``, never from a fetch."""
+    return set(), {}
+
+
 async def run_events_case(case: EventsCaseInput) -> list[JsonObject]:
     """Drive the case; returns the ordered flat list of event envelopes."""
     harness = EventsCase(case)
+    fetch_before_the_case = cloud_module._fetch_provider_ranges
+    cloud_module._fetch_provider_ranges = _range_source_answers_nothing
     # The cloud and ban handlers are process-global singletons; pin and
     # restore their patched members around the whole case.
     saved_cloud = {
@@ -856,6 +868,7 @@ async def run_events_case(case: EventsCaseInput) -> list[JsonObject]:
             else:
                 await harness._drive(step)
     finally:
+        cloud_module._fetch_provider_ranges = fetch_before_the_case
         for attr, value in saved_cloud.items():
             setattr(cloud_handler, attr, value)
         ip_ban_manager.__dict__.pop("ban_ip", None)

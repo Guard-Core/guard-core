@@ -149,6 +149,7 @@ SKIP_TESTS = {
     "test_thread_guard.py",
     "async_is_connected.py",
     "test_network_guard.py",
+    "test_child_network_guard.py",
     "test_ruff_pin.py",
     "test_sync_fixture_guard.py",
     "test_safety_gates_corpus_consistency.py",
@@ -187,11 +188,13 @@ TEMPLATE_FILES = {
     SYNC_DIR / "protocols" / "cloud_ip_store_protocol.py",
     SYNC_DIR / "_cloud_ip_store_protocol.py",
     SYNC_DIR / "handlers" / "_ipinfo_download_cut.py",
+    SYNC_DIR / "handlers" / "_cloud_total_deadline.py",
     SYNC_DIR / "py.typed",
 }
 
 HAND_MAINTAINED = {
     TEST_SYNC_DIR / "test_geo_download_cut.py",
+    TEST_SYNC_DIR / "test_cloud_fetch_total_deadline.py",
     TEST_SYNC_DIR / "test_core" / "test_cloud_switch_adoption.py",
     TEST_SYNC_DIR / "test_core" / "test_switch_read_thread_report.py",
     TEST_SYNC_DIR / "test_geo_download_setup.py",
@@ -495,6 +498,16 @@ _SYNC_LAZY_START_THREAD = (
     "    )\n"
     "    thread.start()\n"
     "    return thread\n"
+    "\n"
+    "\n"
+    "def run_until_stopped(stop: threading.Event, run: Callable[[], None]) -> None:\n"
+    '    """Run a background refresh on this thread: its checkpoints end it once\n'
+    '    ``stop`` is set, which the Redis client\'s close does."""\n'
+    "    LAZY_START_STOP.set(stop)\n"
+    "    try:\n"
+    "        run()\n"
+    "    except LazyStartStopped:\n"
+    "        return\n"
 )
 
 _ASYNC_STOP_TASK_SRC = (
@@ -1540,6 +1553,31 @@ SUBS: list[tuple[str, str]] = [
         '_TOTAL_BOUND_EXCEEDED = "GeoIP download exceeded the total time bound"\n\n\n'
         "class IpInfoDownloadMixin",
     ),
+    (
+        r"await session\.get\(\s*(\w+),\s*timeout=aiohttp\.ClientTimeout"
+        r"\(total=(\w+)\),?\s*\)",
+        r"get_within_total(session, \1, \2)",
+    ),
+    (
+        r"await session\.get\(\s*(\w+),\s*headers=headers,\s*"
+        r"timeout=aiohttp\.ClientTimeout\(total=(\w+)\),\s*\)",
+        r"get_within_total(session, \1, \2, headers=headers)",
+    ),
+    (
+        r"await session\.get\(\s*(\w+),\s*timeout=aiohttp\.ClientTimeout"
+        r"\(total=(\w+)\),\s*allow_redirects=False,\s*\)",
+        r"get_within_total(session, \1, \2, allow_redirects=False)",
+    ),
+    (
+        r"^    VULTR_RANGES_URL,\n\)\n",
+        "    VULTR_RANGES_URL,\n)\n"
+        "from guard_core.sync.handlers._cloud_total_deadline import get_within_total\n",
+    ),
+    (
+        r"import AZURE_DOWNLOAD_PAGE_URL\n",
+        "import AZURE_DOWNLOAD_PAGE_URL\n"
+        "from guard_core.sync.handlers._cloud_total_deadline import get_within_total\n",
+    ),
     (r"import aiohttp", "import requests"),
     (r'TREE_DOWNLOADER = "aiohttp"', 'TREE_DOWNLOADER = "requests"'),
     (r"TREE_AWAITS: Final = True", "TREE_AWAITS: Final = False"),
@@ -1772,6 +1810,7 @@ TEST_SKIP_DIRS = {
     "__pycache__",
     "test_sync",
     "attack_simulation",
+    "child_network_guard",
     "detection_gate",
     "live_smoke",
     "redaction_gate",
@@ -1850,6 +1889,52 @@ DOTALL_FIXUPS: list[tuple[str, str]] = [
         r"stop_before_redis_closes\n"
         r"(from guard_core\.sync\.handlers\._cloud_store_switch import)",
         r"\1 start_lazy_init_thread\n\2",
+    ),
+    (
+        r"    lazy_start_checkpoint,\n    stop_before_redis_closes,\n"
+        r"    stop_task_on_its_own_loop,\n",
+        "    lazy_start_checkpoint,\n    run_until_stopped,\n"
+        "    stop_before_redis_closes,\n",
+    ),
+    (
+        r"(    _refresh_task: threading\.Thread \| None\n)",
+        "\\1    _refresh_stop: threading.Event\n",
+    ),
+    (
+        r"(        instance\._refresh_in_flight = False\n)",
+        "\\1        instance._refresh_stop = threading.Event()\n",
+    ),
+    (
+        r"(except Exception:\n)([ \t]+)"
+        r"(with reporting_a_failed_log_write\(\):\n\s+"
+        r'self\.logger\.exception\("Background cloud IP refresh failed"\))',
+        "\\1\\2lazy_start_checkpoint()\n\\2\\3",
+    ),
+    (
+        r"([ \t]+)(self\._refresh_in_flight = True\n)",
+        "\\1\\2\\1self._refresh_stop = threading.Event()\n",
+    ),
+    (
+        r"([ \t]+)def _run_refresh\(\) -> None:\n",
+        "\\1def _run_refresh() -> None:\n"
+        "\\1    run_until_stopped(self._refresh_stop, _refresh_once)\n\n"
+        "\\1def _refresh_once() -> None:\n",
+    ),
+    (
+        r"(def _stop_refresh_task\(self\) -> None:\n\s+)"
+        r"stop_task_on_its_own_loop\(self\._refresh_task\)",
+        "\\1self._refresh_stop.set()",
+    ),
+    (
+        r"    background_task_is_live,\n    stop_before_redis_closes,\n"
+        r"    stop_task_from_another_thread,\n    stop_task_on_its_own_loop,\n",
+        "    background_task_is_live,\n    stop_before_redis_closes,\n"
+        "    stop_task_from_another_thread,\n",
+    ),
+    (
+        r"(def _stop_update_loop\(self\) -> None:\n\s+)"
+        r"stop_task_on_its_own_loop\(self\.update_task\)",
+        "\\1self._stop_event.set()",
     ),
     (
         r"(import weakref\nfrom collections\.abc import Callable, Iterator\n)"
