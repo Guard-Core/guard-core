@@ -14,6 +14,7 @@ from guard_core.sync._utils.app_scope import (
 )
 from guard_core.sync._utils.block_events import fire_block_hook
 from guard_core.sync._utils.request_logging import redact_header_value_for_display
+from guard_core.sync._utils.sensitive_names import mask_credential_runs
 from guard_core.sync.core.checks._ban_flow import BanFlow
 from guard_core.sync.core.checks._pending_ban import PendingBan, resolve_pending_ban
 from guard_core.sync.core.checks._usage_rules_step import (
@@ -149,7 +150,7 @@ class SecurityCheckPipeline:
     def _log_extra(self, check: SecurityCheck, request: SyncGuardRequest) -> dict:
         return {
             "check": check.check_name,
-            "path": request.url_path,
+            "path": mask_credential_runs(request.url_path),
             "method": request.method,
         }
 
@@ -266,7 +267,10 @@ class SecurityCheckPipeline:
     ) -> GuardResponse | None:
         self.logger.error(
             f"Error rebuilding security checks: {error}",
-            extra={"path": request.url_path, "method": request.method},
+            extra={
+                "path": mask_credential_runs(request.url_path),
+                "method": request.method,
+            },
             exc_info=True,
         )
         config = self._config

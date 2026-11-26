@@ -12,6 +12,7 @@ from guard_core._utils.request_logging import (
     redact_url_for_display,
 )
 from guard_core._utils.sensitive_names import mask_credential_runs
+from guard_core.core.checks.pipeline import SecurityCheckPipeline
 from guard_core.handlers.suspatterns_handler import sus_patterns_handler
 from guard_core.models import SecurityConfig
 from guard_core.utils import detect_penetration_attempt, send_agent_event
@@ -167,3 +168,18 @@ async def test_the_detector_still_reads_the_unmasked_path(
     request = MockGuardRequest(path=f"/files/{secret}/x")
     await detect_penetration_attempt(request)
     assert f"/files/{secret}/x" in [c.kwargs["content"] for c in spy.call_args_list]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("secret", FAMILIES.values(), ids=FAMILIES.keys())
+async def test_the_pipeline_error_records_carry_the_masked_path(
+    secret: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    pipeline = SecurityCheckPipeline([], config=SecurityConfig(fail_secure=False))
+    request = MockGuardRequest(path=f"/files/{secret}")
+    with caplog.at_level(logging.ERROR):
+        await pipeline._handle_rebuild_error(request, ValueError("x"))
+    assert [r.__dict__["path"] for r in caplog.records] == ["/files/[REDACTED]"]
+    check = MagicMock()
+    check.check_name = "c"
+    assert pipeline._log_extra(check, request)["path"] == "/files/[REDACTED]"
