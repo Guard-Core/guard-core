@@ -120,7 +120,7 @@
      }
     ],
     "original_length": 8192,
-    "processed_length": 8191,
+    "processed_length": 6655,
     "detection_method": "enhanced"
    },
    "note": "reject path is not cheaper than the pass path"
@@ -145,7 +145,7 @@
      }
     ],
     "original_length": 260608,
-    "processed_length": 260607,
+    "processed_length": 260511,
     "detection_method": "enhanced"
    },
    "note": "attack inside the final 4 KiB: cap_with_tail must keep it"
@@ -170,7 +170,7 @@
      }
     ],
     "original_length": 1048576,
-    "processed_length": 1048575,
+    "processed_length": 1048479,
     "detection_method": "enhanced"
    },
    "note": "over-cap mid-body attack whose shape matches no attack-region indicator: the reference's indicator-driven preservation does not keep it and the verdict is benign; ports must replicate exactly"

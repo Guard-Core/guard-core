@@ -1,8 +1,8 @@
 {
  "spec_version": "5.0.0",
  "engine_version": "5.0.0",
- "engine_commit": "af98b083baea393a29c4468269158cfc391c1fd0",
- "generated_at": "2026-11-18T12:35:53.392979+00:00",
+ "engine_commit": "10917a16c5eae0e6031ca3a06b6463c4a16f69b9",
+ "generated_at": "2026-11-26T04:31:29.783899+00:00",
  "fixed_ip": "203.0.113.7",
  "config_knobs": {
   "detection_compiler_timeout": 2.0,
@@ -409,42 +409,42 @@
   "k": 5,
   "floor_ms": 250,
   "timing_runs": 5,
-  "generated_at": "2026-11-18T06:05:18+00:00",
+  "generated_at": "2026-11-26T04:31:56+00:00",
   "budgets": {
    "cost_prose_8kib": {
-    "reference_ms": 10.2,
+    "reference_ms": 10.8,
     "expected_is_threat": false
    },
    "cost_prose_64kib": {
-    "reference_ms": 58.9,
+    "reference_ms": 62.6,
     "expected_is_threat": false
    },
    "cost_prose_256kib": {
-    "reference_ms": 213.5,
+    "reference_ms": 232.5,
     "expected_is_threat": false
    },
    "cost_prose_1mib": {
-    "reference_ms": 810.3,
+    "reference_ms": 870.3,
     "expected_is_threat": false
    },
    "cost_encoded_64kib": {
-    "reference_ms": 55.2,
+    "reference_ms": 56.3,
     "expected_is_threat": false
    },
    "cost_binnoise_64kib": {
-    "reference_ms": 54.7,
+    "reference_ms": 61.7,
     "expected_is_threat": false
    },
    "cost_threat_8kib": {
-    "reference_ms": 8.6,
+    "reference_ms": 9.3,
     "expected_is_threat": true
    },
    "cost_threat_tail_256kib": {
-    "reference_ms": 251.4,
+    "reference_ms": 262.2,
     "expected_is_threat": true
    },
    "cost_threat_mid_1mib": {
-    "reference_ms": 886.1,
+    "reference_ms": 943.7,
     "expected_is_threat": true
    }
   }

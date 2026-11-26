@@ -15,7 +15,7 @@
         "threat_score": 0.0,
         "threats": [],
         "original_length": 91097,
-        "processed_length": 85448,
+        "processed_length": 85439,
         "detection_method": "enhanced"
       }
     },
@@ -224,7 +224,7 @@
           }
         ],
         "original_length": 422,
-        "processed_length": 222,
+        "processed_length": 221,
         "detection_method": "enhanced"
       }
     },
