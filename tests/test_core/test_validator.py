@@ -167,10 +167,17 @@ def test_is_trusted_proxy_cidr_no_match(validator: RequestValidator) -> None:
     assert result is False
 
 
+def _fix_clock(monkeypatch: pytest.MonkeyPatch, instant: datetime) -> None:
+    clock = Mock()
+    clock.now = lambda tz: instant.astimezone(tz)
+    monkeypatch.setattr(validator_module, "datetime", clock)
+
+
 async def test_check_time_window_within_range(
-    validator: RequestValidator,
+    validator: RequestValidator, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    current = datetime.now(timezone.utc)
+    current = datetime(2026, 11, 25, 12, 30, tzinfo=timezone.utc)
+    _fix_clock(monkeypatch, current)
 
     hour = current.hour
     start_hour = (hour - 1) % 24
@@ -187,9 +194,10 @@ async def test_check_time_window_within_range(
 
 
 async def test_check_time_window_outside_range(
-    validator: RequestValidator,
+    validator: RequestValidator, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    current = datetime.now(timezone.utc)
+    current = datetime(2026, 11, 25, 12, 30, tzinfo=timezone.utc)
+    _fix_clock(monkeypatch, current)
 
     hour = current.hour
     start_hour = (hour + 6) % 24

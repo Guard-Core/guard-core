@@ -1,4 +1,8 @@
+from contextlib import AbstractContextManager
+from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
 
 from guard_core.core.checks.implementations.authentication import AuthenticationCheck
 from guard_core.core.checks.implementations.cloud_ip_refresh import CloudIpRefreshCheck
@@ -849,14 +853,44 @@ async def test_time_window_no_route_config() -> None:
     assert result is None
 
 
+def _utc_clock_at(clock: str) -> AbstractContextManager[MagicMock]:
+    hours, minutes, seconds = map(int, clock.split(":"))
+    instant = datetime(2026, 11, 25, hours, minutes, seconds, tzinfo=timezone.utc)
+    return patch(
+        f"{_IMPL}.time_window.datetime",
+        MagicMock(now=lambda tz: instant.astimezone(tz)),
+    )
+
+
 async def test_time_window_allowed() -> None:
     mw = _make_middleware()
     check = TimeWindowCheck(mw)
     rc = RouteConfig()
     rc.time_restrictions = {"start": "00:00", "end": "23:59", "timezone": "UTC"}
     req = _make_request_with_route_config(rc)
-    result = await check.check(req)
+    with _utc_clock_at("12:00:00"):
+        result = await check.check(req)
     assert result is None
+
+
+@pytest.mark.parametrize(
+    ("clock", "allowed"),
+    [
+        ("00:00:00", True),
+        ("00:00:30", True),
+        ("23:58:59", True),
+        ("23:59:00", False),
+        ("23:59:30", False),
+    ],
+)
+async def test_time_window_midnight_to_2359_edges(clock: str, allowed: bool) -> None:
+    mw = _make_middleware()
+    check = TimeWindowCheck(mw)
+    with _utc_clock_at(clock):
+        result = await check._check_time_window(
+            {"start": "00:00", "end": "23:59", "timezone": "UTC"}
+        )
+    assert result is allowed
 
 
 async def test_time_window_blocked() -> None:
