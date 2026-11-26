@@ -12,6 +12,7 @@ from guard_core.sync.handlers._cloud_range_urls import (
     LINODE_RANGES_URL,
     VULTR_RANGES_URL,
 )
+from guard_core.sync.handlers._cloud_total_deadline import get_within_total
 
 logger = logging.getLogger("guard_core.sync.handlers.cloud")
 
@@ -23,10 +24,7 @@ def fetch_aws_ip_ranges() -> tuple[
 
     try:
         with requests.Session() as session:
-            response = session.get(
-                AWS_RANGES_URL,
-                timeout=10,
-            )
+            response = get_within_total(session, AWS_RANGES_URL, 10)
             response.raise_for_status()
             data = response.json()
         networks: set[ipaddress.IPv4Network | ipaddress.IPv6Network] = set()
@@ -58,10 +56,7 @@ def fetch_gcp_ip_ranges() -> tuple[
 
     try:
         with requests.Session() as session:
-            response = session.get(
-                GCP_RANGES_URL,
-                timeout=10,
-            )
+            response = get_within_total(session, GCP_RANGES_URL, 10)
             response.raise_for_status()
             data = response.json()
         networks: set[ipaddress.IPv4Network | ipaddress.IPv6Network] = set()
@@ -91,10 +86,7 @@ def _fetch_csv_prefix_networks(
     import requests
 
     with requests.Session() as session:
-        response = session.get(
-            url,
-            timeout=10,
-        )
+        response = get_within_total(session, url, 10)
         response.raise_for_status()
         body = response.text
 
@@ -136,10 +128,7 @@ def fetch_vultr_ip_ranges() -> set[ipaddress.IPv4Network | ipaddress.IPv6Network
 
     try:
         with requests.Session() as session:
-            response = session.get(
-                VULTR_RANGES_URL,
-                timeout=10,
-            )
+            response = get_within_total(session, VULTR_RANGES_URL, 10)
             response.raise_for_status()
             data = response.json()
 

@@ -12,6 +12,7 @@ from guard_core.sync.handlers._cloud_prefix_parse import (
     parse_prefix_or_note,
 )
 from guard_core.sync.handlers._cloud_range_urls import AZURE_DOWNLOAD_PAGE_URL
+from guard_core.sync.handlers._cloud_total_deadline import get_within_total
 
 logger = logging.getLogger("guard_core.sync.handlers.cloud")
 
@@ -60,10 +61,8 @@ def _download_azure_service_tags(
         attempt_timeout = min(_AZURE_DOWNLOAD_ATTEMPT_TIMEOUT_SECONDS, remaining)
         with requests.Session() as session:
             try:
-                response = session.get(
-                    download_url,
-                    timeout=attempt_timeout,
-                    allow_redirects=False,
+                response = get_within_total(
+                    session, download_url, attempt_timeout, allow_redirects=False
                 )
             except Exception:
                 remaining = deadline - time.monotonic()
@@ -194,10 +193,8 @@ def fetch_azure_ip_ranges() -> set[ipaddress.IPv4Network | ipaddress.IPv6Network
             "Chrome/91.0.4472.124 Safari/537.36"
         }
         with requests.Session() as session:
-            response = session.get(
-                AZURE_DOWNLOAD_PAGE_URL,
-                headers=headers,
-                timeout=page_timeout,
+            response = get_within_total(
+                session, AZURE_DOWNLOAD_PAGE_URL, page_timeout, headers=headers
             )
             response.raise_for_status()
             page_text = response.text

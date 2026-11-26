@@ -25,6 +25,9 @@ class _Session:
     def __exit__(self, *_args: object) -> None:
         return None
 
+    def mount(self, *_args: object) -> None:
+        return None
+
     def get(self, *_args: object, **_kwargs: object) -> _Response:
         return _Response(self.document)
 

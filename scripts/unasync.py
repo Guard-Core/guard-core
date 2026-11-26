@@ -188,11 +188,13 @@ TEMPLATE_FILES = {
     SYNC_DIR / "protocols" / "cloud_ip_store_protocol.py",
     SYNC_DIR / "_cloud_ip_store_protocol.py",
     SYNC_DIR / "handlers" / "_ipinfo_download_cut.py",
+    SYNC_DIR / "handlers" / "_cloud_total_deadline.py",
     SYNC_DIR / "py.typed",
 }
 
 HAND_MAINTAINED = {
     TEST_SYNC_DIR / "test_geo_download_cut.py",
+    TEST_SYNC_DIR / "test_cloud_fetch_total_deadline.py",
     TEST_SYNC_DIR / "test_core" / "test_cloud_switch_adoption.py",
     TEST_SYNC_DIR / "test_core" / "test_switch_read_thread_report.py",
     TEST_SYNC_DIR / "test_geo_download_setup.py",
@@ -1550,6 +1552,31 @@ SUBS: list[tuple[str, str]] = [
         "    from urllib3.response import HTTPResponse\n\n"
         '_TOTAL_BOUND_EXCEEDED = "GeoIP download exceeded the total time bound"\n\n\n'
         "class IpInfoDownloadMixin",
+    ),
+    (
+        r"await session\.get\(\s*(\w+),\s*timeout=aiohttp\.ClientTimeout"
+        r"\(total=(\w+)\),?\s*\)",
+        r"get_within_total(session, \1, \2)",
+    ),
+    (
+        r"await session\.get\(\s*(\w+),\s*headers=headers,\s*"
+        r"timeout=aiohttp\.ClientTimeout\(total=(\w+)\),\s*\)",
+        r"get_within_total(session, \1, \2, headers=headers)",
+    ),
+    (
+        r"await session\.get\(\s*(\w+),\s*timeout=aiohttp\.ClientTimeout"
+        r"\(total=(\w+)\),\s*allow_redirects=False,\s*\)",
+        r"get_within_total(session, \1, \2, allow_redirects=False)",
+    ),
+    (
+        r"^    VULTR_RANGES_URL,\n\)\n",
+        "    VULTR_RANGES_URL,\n)\n"
+        "from guard_core.sync.handlers._cloud_total_deadline import get_within_total\n",
+    ),
+    (
+        r"import AZURE_DOWNLOAD_PAGE_URL\n",
+        "import AZURE_DOWNLOAD_PAGE_URL\n"
+        "from guard_core.sync.handlers._cloud_total_deadline import get_within_total\n",
     ),
     (r"import aiohttp", "import requests"),
     (r'TREE_DOWNLOADER = "aiohttp"', 'TREE_DOWNLOADER = "requests"'),

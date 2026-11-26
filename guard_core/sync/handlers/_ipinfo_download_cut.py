@@ -24,11 +24,11 @@ class DownloadCut:
         self._timer.daemon = True
 
     def arm(self) -> None:
-        self._deadline = time.monotonic() + self._total
+        self._deadline = time.perf_counter() + self._total
         self._timer.start()
 
     def time_left(self) -> float:
-        return max(self._deadline - time.monotonic(), 0.0)
+        return max(self._deadline - time.perf_counter(), 0.0)
 
     def record(self, sock: object) -> None:
         os_socket: object = sock

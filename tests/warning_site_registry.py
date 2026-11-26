@@ -743,6 +743,9 @@ SITES: dict[tuple[str, str], tuple[str, ...]] = {
     ("handlers/cloud_handler.py", "CloudManager.schedule_refresh._run_refresh"): (
         "io_failure",
     ),
+    ("handlers/cloud_handler.py", "CloudManager.schedule_refresh._refresh_once"): (
+        "io_failure",
+    ),
     (
         "handlers/dynamic_rule_handler.py",
         "DynamicRuleManager._apply_rules_from_entry",
