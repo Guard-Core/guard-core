@@ -154,3 +154,16 @@ def test_the_scan_is_linear_on_text_built_to_nearly_match(unit: str) -> None:
     started = time.perf_counter()
     mask_credential_runs(unit * (1_000_000 // len(unit)))
     assert time.perf_counter() - started < 2.0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("secret", FAMILIES.values(), ids=FAMILIES.keys())
+async def test_the_detector_still_reads_the_unmasked_path(
+    secret: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sus_patterns_handler.configure(SecurityConfig())
+    spy = AsyncMock(wraps=sus_patterns_handler.detect)
+    monkeypatch.setattr(sus_patterns_handler, "detect", spy)
+    request = MockGuardRequest(path=f"/files/{secret}/x")
+    await detect_penetration_attempt(request)
+    assert f"/files/{secret}/x" in [c.kwargs["content"] for c in spy.call_args_list]
