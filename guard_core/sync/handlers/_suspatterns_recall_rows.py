@@ -2,6 +2,7 @@ from guard_core.sync.handlers._suspatterns_file_upload import (
     _FILE_UPLOAD_BENIGN_TERMINAL_ALTERNATION,
     _FILE_UPLOAD_DOUBLE_EXT_ALTERNATION,
 )
+from guard_core.sync.handlers._suspatterns_sources import _HTTP_SPLIT_CRLF_RE
 
 _INTERNAL_IPV4_PREFIX_RE = (
     r"(?:127(?:\.\d{1,3}){3}|10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}"
@@ -113,8 +114,14 @@ _FILE_INCLUSION_REMOTE_NULL_TERMINATED_RE = (
     r"\?\Z"
 )
 
-_HTTP_SPLIT_CRLF_DECODED_RE = (
-    r"[\r\n][^\S\r\n]*(?:HTTP\/[0-9.]+|Location:|Set-Cookie:)(?#url-decoded view)"
+_HTTP_SPLIT_CRLF_DECODED_RE = _HTTP_SPLIT_CRLF_RE + r"(?#url-decoded view)"
+_HTTP_SPLIT_HEADER_NAME_TOKEN = r"[!#$%&'*+.^_`|~0-9A-Za-z-]+"
+_HTTP_SPLIT_ANY_HEADER_NAME_RE = (
+    r"[\r\n][^\S\r\n]*(?:HTTP\/[0-9.]+|" + _HTTP_SPLIT_HEADER_NAME_TOKEN + r":)"
+    r"(?#any header name)"
+)
+_HTTP_SPLIT_ANY_HEADER_NAME_DECODED_RE = (
+    _HTTP_SPLIT_ANY_HEADER_NAME_RE + r"(?#url-decoded view)"
 )
 
 _FILE_UPLOAD_BARE_NAME_RE = (

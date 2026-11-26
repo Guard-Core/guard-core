@@ -9,6 +9,7 @@ from guard_core._utils.detection_scan import (
     LazyPreview,
     _check_request_component,
     _fresh_value_budget,
+    _joined_remainder_scan,
     _scan_skips,
     _scan_time_budget_exhausted,
     _semantic_excluded_headers,
@@ -32,6 +33,16 @@ def _scanning_whole_value_rows_only() -> Iterator[None]:
         _whole_value_rows_only.reset(token)
 
 
+@contextmanager
+def _scanning_a_joined_remainder() -> Iterator[None]:
+    token = _joined_remainder_scan.set(True)
+    try:
+        yield
+    finally:
+        _joined_remainder_scan.reset(token)
+
+
+_LINE_BREAK_UNIT_RE = re.compile(r"[\r\n]|%(?:25)*0[adAD]")
 _UNIT_PASS_MAX_CHARS = 1024
 _WHOLE_BASE64_RE = re.compile(r"[A-Za-z0-9+/_-]{16,}={0,2}")
 
@@ -212,6 +223,47 @@ async def _scan_whole_value_rows_per_unit(
     return False, "", []
 
 
+async def _scan_line_break_units(
+    skipped: list[_Skipped],
+    context: str,
+    component_name: str,
+    client_ip: str,
+    correlation_id: str,
+    categories: frozenset[str] | None,
+    log_level: str | None,
+    preview_of: Callable[[str], str | None],
+    *,
+    patterns: "SusPatternsManager | None" = None,
+) -> tuple[bool, str, list[dict]]:
+    if categories is not None and "http_split" not in categories:
+        return False, "", []
+    for _piece, sensitive, units in skipped:
+        for unit in units:
+            if _LINE_BREAK_UNIT_RE.search(unit) is None:
+                continue
+            if _scan_time_budget_exhausted():
+                raise _time_budget_ended_error(component_name)
+            with _fresh_value_budget():
+                detected, trigger, threats = await _check_request_component(
+                    unit,
+                    context,
+                    component_name,
+                    client_ip,
+                    correlation_id,
+                    {"http_split"},
+                    log_level,
+                    scan_embedded_json=False,
+                    content_preview=_REDACTED_PIECE
+                    if sensitive
+                    else (preview_of(unit) or unit),
+                    patterns=patterns,
+                )
+            _raise_if_only_the_time_budget_ended(threats, detected, component_name)
+            if detected:
+                return True, f"{component_name}: {trigger}", threats
+    return False, "", []
+
+
 async def _scan_surface_remainder(
     remainder: _SurfaceRemainder,
     separator: str,
@@ -238,7 +290,7 @@ async def _scan_surface_remainder(
                 if semantic_excluded
                 else f"{context_kind}:remainder block"
             )
-            with _fresh_value_budget():
+            with _fresh_value_budget(), _scanning_a_joined_remainder():
                 detected, trigger, threats = await _check_request_component(
                     separator.join(piece for piece, _, _ in skipped),
                     context,
@@ -263,6 +315,18 @@ async def _scan_surface_remainder(
                 preview_of,
                 patterns=patterns,
             )
+            if not (detected or unit_hit[0]):
+                unit_hit = await _scan_line_break_units(
+                    skipped,
+                    context,
+                    component_name,
+                    client_ip,
+                    correlation_id,
+                    categories,
+                    log_level,
+                    preview_of,
+                    patterns=patterns,
+                )
             if detected or unit_hit[0]:
                 return (
                     True,

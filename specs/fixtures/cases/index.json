@@ -88,7 +88,7 @@
    ]
   },
   "misc_injection": {
-   "case_count": 78,
+   "case_count": 96,
    "kind": "detect",
    "consumers": [
     "python",

@@ -6,9 +6,15 @@ from guard_core.sync.handlers._suspatterns_pattern_table import (
     DETECTION_RECON_RAW_VIEW_PATTERN_SOURCES,
 )
 from guard_core.sync.handlers._suspatterns_shell_sources import (
+    DETECTION_ANY_HEADER_NAME_PATTERN_SOURCES,
+    DETECTION_LISTED_HTTP_SPLIT_PATTERN_SOURCES,
     DETECTION_RAW_VIEW_PATTERN_SOURCES,
     DETECTION_URL_DECODED_VIEW_PATTERN_SOURCES,
 )
+
+HTTP_SPLIT_ANY_NAME = "any header name"
+HTTP_SPLIT_LISTED_NAMES = "listed names"
+HTTP_SPLIT_NO_ROWS = "no http_split rows"
 
 
 def _excluded_from_raw_only(
@@ -64,9 +70,18 @@ def _pattern_should_be_skipped(
     enabled_categories: set[str] | None,
     url_decoded_view_only: bool | None = None,
     nul_tail_rows: bool = False,
+    http_split_rule: str = HTTP_SPLIT_ANY_NAME,
 ) -> bool:
     if _pattern_excluded_from_view(
         pattern, raw_view_only, url_decoded_view_only, nul_tail_rows
+    ):
+        return True
+    if http_split_rule != HTTP_SPLIT_ANY_NAME and (
+        pattern.pattern in DETECTION_ANY_HEADER_NAME_PATTERN_SOURCES
+        or (
+            http_split_rule == HTTP_SPLIT_NO_ROWS
+            and pattern.pattern in DETECTION_LISTED_HTTP_SPLIT_PATTERN_SOURCES
+        )
     ):
         return True
     if not skip_filter and normalized_context not in contexts:
@@ -92,8 +107,10 @@ def _applicable_cache_key(
     normalized_context: str,
     enabled_categories: set[str] | None,
     nul_tail_rows: bool,
+    http_split_rule: str = HTTP_SPLIT_ANY_NAME,
 ) -> tuple[object, ...]:
     return (
+        http_split_rule,
         nul_tail_rows,
         raw_view_only,
         url_decoded_view_only,
@@ -121,6 +138,7 @@ def _applicable_patterns(
     normalized_context: str,
     enabled_categories: set[str] | None,
     nul_tail_rows: bool = False,
+    http_split_rule: str = HTTP_SPLIT_ANY_NAME,
 ) -> tuple[list[PatternRow], bool]:
     key = _applicable_cache_key(
         raw_view_only,
@@ -129,6 +147,7 @@ def _applicable_patterns(
         normalized_context,
         enabled_categories,
         nul_tail_rows,
+        http_split_rule,
     )
     cached = _applicable_pattern_cache.get(key)
     if cached is not None and cached[0] == all_patterns:
@@ -146,6 +165,7 @@ def _applicable_patterns(
             enabled_categories=enabled_categories,
             url_decoded_view_only=url_decoded_view_only,
             nul_tail_rows=nul_tail_rows,
+            http_split_rule=http_split_rule,
         )
     ]
     skipped_tail = _tail_was_skipped(all_patterns, applicable)
