@@ -44,3 +44,46 @@ MULTI_LINE_BENIGN_SAMPLES = [
     "Chat\nme: ok\nyou: sure\nme: great",
     "Hello\nWebsite: https://example.test/page\nThanks",
 ]
+
+REAL_SYNTAX_VALUES = {
+    "Set-Cookie": "a=b",
+    "Location": "/x",
+    "Refresh": "0; url=/x",
+    "Content-Type": "text/html",
+    "Content-Length": "5",
+    "Content-Disposition": "attachment; filename=a",
+    "Transfer-Encoding": "chunked",
+    "Content-Security-Policy": "default-src 'self'",
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Credentials": "true",
+    "Link": "</x>; rel=preload",
+    "Cache-Control": "no-store",
+}
+
+FREE_TEXT_VALUES = {
+    "Link": "example.test",
+    "Refresh": "tomorrow",
+    "Content-Type": "see below",
+    "Content-Length": "unknown",
+    "Content-Disposition": "see attached",
+    "Cache-Control": "please call",
+    "Transfer-Encoding": "none",
+    "Content-Security-Policy": "see policy",
+    "Access-Control-Allow-Origin": "anyone",
+    "Access-Control-Allow-Credentials": "maybe",
+}
+
+V440_FLAGGED_VALUES = {"Location": "here", "Set-Cookie": "x"}
+
+TEN_MORE_BENIGN_SAMPLES = [
+    "Hi,\nSubject: hi\nFrom: Dee\nThanks",
+    "Order notes\nPhone: 000\nAddress: 5 Sample Lane\nNote: leave at door",
+    "Mail\nRe: x\nCc: Lou\nBody text here",
+    "Greeting\nTo: all\nCache: warm\nControl: none",
+    "Sig\n--\nPat\nTel: 000\nLink: example.test",
+    "Draft\nContent: intro\nType: memo\nLength: short",
+    "Plan\nLocation prose: the lobby\nRefresh rate: daily\nTransfer: none",
+    "Chat\nme: hello\nyou: hi\nme: bye\n",
+    "Itinerary\nSet: two\nCookie: chocolate chip\nOrigin: Lima",
+    "Form text\nName: Sam\nSecurity: high\nPolicy: strict\nAccess: yes",
+]

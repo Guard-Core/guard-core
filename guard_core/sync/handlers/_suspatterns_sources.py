@@ -415,13 +415,65 @@ _PATTERNS = LazyPatterns(
 __getattr__ = module_attribute_lookup(_PATTERNS)
 
 
-_HTTP_SPLIT_LISTED_HEADER_NAMES = (
-    r"Set-Cookie|Location|Refresh|Content-Type|Content-Length|Content-Disposition"
-    r"|Transfer-Encoding|Content-Security-Policy|Access-Control-Allow-Origin"
-    r"|Access-Control-Allow-Credentials|Link|Cache-Control"
+_HTTP_SPLIT_V440_HEADER_NAMES = r"Location|Set-Cookie"
+_HTTP_SPLIT_DIRECTIVE_END = r"(?![\w-])"
+# One entry per listed response header other than the two v4.4.0 forms: the value
+# grammar that makes the line a header and not free text such as "Link: example.test".
+# Matching is case-insensitive (the table compile flag) and takes optional spaces
+# after the colon. The RFC section of each predicate is in its comment.
+_HTTP_SPLIT_LISTED_VALUE_GRAMMAR: tuple[tuple[str, str], ...] = (
+    # RFC 8288 section 3: link-value starts with "<" (or %3C before decoding)
+    ("Link", r"(?:<|%3C)"),
+    # HTML Living Standard, "refresh" pragma: the content starts with a delay in digits
+    ("Refresh", r"\d"),
+    # RFC 9110 section 8.3: Content-Type is media-type, token "/" token
+    ("Content-Type", r"[!#$%&'*+.^_`|~0-9A-Za-z-]+/[!#$%&'*+.^_`|~0-9A-Za-z-]+"),
+    # RFC 9110 section 8.6: Content-Length is 1*DIGIT
+    ("Content-Length", r"\d"),
+    # RFC 6266 section 4.1 and RFC 7578 section 4.2: the disposition type
+    (
+        "Content-Disposition",
+        r"(?:inline|attachment|form-data)" + _HTTP_SPLIT_DIRECTIVE_END,
+    ),
+    # RFC 9111 section 5.2: a cache-directive token, bare or with "="
+    (
+        "Cache-Control",
+        r"(?:(?:no-store|no-cache|public|private|must-revalidate|proxy-revalidate"
+        r"|no-transform|immutable)"
+        + _HTTP_SPLIT_DIRECTIVE_END
+        + r"|(?:max-age|s-maxage|stale-while-revalidate|stale-if-error)=)",
+    ),
+    # RFC 9112 section 6.1: a transfer-coding name
+    (
+        "Transfer-Encoding",
+        r"(?:chunked|gzip|deflate|compress|identity)" + _HTTP_SPLIT_DIRECTIVE_END,
+    ),
+    # RFC 6454 section 7.1 and the Fetch Standard: "*", "null" or an origin (scheme "://")
+    (
+        "Access-Control-Allow-Origin",
+        r"(?:\*|null" + _HTTP_SPLIT_DIRECTIVE_END + r"|[a-z][a-z0-9+.-]*://)",
+    ),
+    # Fetch Standard, Access-Control-Allow-Credentials: the value "true"
+    ("Access-Control-Allow-Credentials", r"true" + _HTTP_SPLIT_DIRECTIVE_END),
+    # W3C CSP Level 3 section 2.2: a directive name
+    (
+        "Content-Security-Policy",
+        r"(?:[a-z]+-src(?:-elem|-attr)?|base-uri|form-action|frame-ancestors"
+        r"|plugin-types|report-to|report-uri|require-trusted-types-for|sandbox"
+        r"|trusted-types|upgrade-insecure-requests|block-all-mixed-content"
+        r"|navigate-to)" + _HTTP_SPLIT_DIRECTIVE_END,
+    ),
+)
+_HTTP_SPLIT_LISTED_ALTERNATIVES = "|".join(
+    name + r":[^\S\r\n]*" + grammar
+    for name, grammar in _HTTP_SPLIT_LISTED_VALUE_GRAMMAR
 )
 _HTTP_SPLIT_CRLF_RE = (
-    r"[\r\n][^\S\r\n]*(?:HTTP\/[0-9.]+|(?:" + _HTTP_SPLIT_LISTED_HEADER_NAMES + r"):)"
+    r"[\r\n][^\S\r\n]*(?:HTTP\/[0-9.]+|(?:"
+    + _HTTP_SPLIT_V440_HEADER_NAMES
+    + r"):|"
+    + _HTTP_SPLIT_LISTED_ALTERNATIVES
+    + r")"
 )
 _SQLI_ORDER_BY_TERMINATOR_RE = (
     r"(?i)\bORDER\s+BY\s+\d+\s*(?:--|#|;|\)|,|/\*|\Z)"

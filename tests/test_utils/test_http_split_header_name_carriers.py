@@ -7,10 +7,15 @@ from guard_core.detection_result import DetectionResult
 from guard_core.models import SecurityConfig
 from guard_core.utils import detect_penetration_attempt
 from tests.conftest import MockGuardRequest
-from tests.http_split_benign_samples import MULTI_LINE_BENIGN_SAMPLES
+from tests.http_split_benign_samples import (
+    FREE_TEXT_VALUES,
+    MULTI_LINE_BENIGN_SAMPLES,
+    REAL_SYNTAX_VALUES,
+    TEN_MORE_BENIGN_SAMPLES,
+    V440_FLAGGED_VALUES,
+)
 
 _BOUNDARY = "B0"
-_LISTED = ["Set-Cookie", "Location", "Cache-Control", "Link", "Content-Type"]
 
 
 def _multipart(value: str) -> bytes:
@@ -53,12 +58,36 @@ async def test_an_unlisted_header_name_is_clean_in_every_body_carrier(
 
 
 @pytest.mark.parametrize("kind", ["json", "form", "multipart", "text"])
-@pytest.mark.parametrize("name", _LISTED)
-@pytest.mark.parametrize("value", ["x\r\n{}: y", "x%0d%0a{}:%20y"])
-async def test_a_listed_header_name_is_flagged_in_every_body_carrier(
-    kind: str, name: str, value: str
+@pytest.mark.parametrize("name", list(REAL_SYNTAX_VALUES))
+@pytest.mark.parametrize("encoded", [False, True], ids=["literal", "encoded"])
+async def test_a_listed_header_name_with_its_real_syntax_is_flagged_in_every_carrier(
+    kind: str, name: str, encoded: bool
 ) -> None:
-    result = await _scan_body(kind, value.format(name))
+    value = REAL_SYNTAX_VALUES[name]
+    text = (
+        f"x%0d%0a{name}:%20{quote(value, safe='')}"
+        if encoded
+        else f"x\r\n{name}: {value}"
+    )
+    result = await _scan_body(kind, text)
+    assert "http_split" in result.threat_categories
+
+
+@pytest.mark.parametrize("kind", ["json", "form", "multipart", "text"])
+@pytest.mark.parametrize("name", list(FREE_TEXT_VALUES))
+async def test_a_listed_header_name_with_free_text_is_clean_in_every_carrier(
+    kind: str, name: str
+) -> None:
+    result = await _scan_body(kind, f"x\n{name}: {FREE_TEXT_VALUES[name]}")
+    assert "http_split" not in result.threat_categories
+
+
+@pytest.mark.parametrize("kind", ["json", "form", "multipart", "text"])
+@pytest.mark.parametrize("name", list(V440_FLAGGED_VALUES))
+async def test_location_and_set_cookie_keep_the_v440_form_in_every_carrier(
+    kind: str, name: str
+) -> None:
+    result = await _scan_body(kind, f"x\n{name}: {V440_FLAGGED_VALUES[name]}")
     assert "http_split" in result.threat_categories
 
 
@@ -151,3 +180,15 @@ async def test_ordinary_headers_past_the_scan_budget_are_not_http_split() -> Non
     request = MockGuardRequest(headers=headers)
     result = await detect_penetration_attempt(request, SecurityConfig())
     assert "http_split" not in result.threat_categories
+
+
+@pytest.mark.parametrize("kind", ["json", "form", "multipart", "text"])
+async def test_ten_more_multi_line_samples_give_no_http_split_in_any_carrier(
+    kind: str,
+) -> None:
+    flagged = [
+        sample[:40]
+        for sample in TEN_MORE_BENIGN_SAMPLES
+        if "http_split" in (await _scan_body(kind, sample)).threat_categories
+    ]
+    assert flagged == []

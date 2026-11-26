@@ -7,24 +7,15 @@ import pytest
 
 from guard_core.models import SyncSecurityConfig
 from guard_core.sync.handlers.suspatterns_handler import sus_patterns_handler
-from tests.http_split_benign_samples import MULTI_LINE_BENIGN_SAMPLES
+from tests.http_split_benign_samples import (
+    FREE_TEXT_VALUES,
+    MULTI_LINE_BENIGN_SAMPLES,
+    REAL_SYNTAX_VALUES,
+    V440_FLAGGED_VALUES,
+)
 
 _ANY_NAME_CONTEXTS = ["header", "url_path"]
 _LIST_ONLY_CONTEXTS = ["query_param", "request_body", "unknown"]
-_LISTED_NAMES = [
-    "Set-Cookie",
-    "Location",
-    "Refresh",
-    "Content-Type",
-    "Content-Length",
-    "Content-Disposition",
-    "Transfer-Encoding",
-    "Content-Security-Policy",
-    "Access-Control-Allow-Origin",
-    "Access-Control-Allow-Credentials",
-    "Link",
-    "Cache-Control",
-]
 _CASES_DIR = (
     next(p for p in Path(__file__).resolve().parents if (p / "specs").is_dir())
     / "specs"
@@ -45,8 +36,12 @@ def _flagged(value: str, context: str) -> bool:
     return any(threat.get("category") == "http_split" for threat in result["threats"])
 
 
-def _literal_and_encoded(name: str) -> list[str]:
-    return [f"x\r\n{name}: y", f"x%0d%0a{name}:%20y"]
+def _literal_and_encoded(name: str, value: str = "y") -> list[str]:
+    return [f"x\r\n{name}: {value}", f"x%0d%0a{name}:%20{quote(value, safe='')}"]
+
+
+def _free_text_forms(name: str, value: str) -> list[str]:
+    return [f"x\n{name}: {value}", f"x%0a{name}:%20{quote(value, safe='')}"]
 
 
 @pytest.mark.parametrize("context", _ANY_NAME_CONTEXTS)
@@ -70,9 +65,38 @@ def test_an_unlisted_name_after_a_crlf_stays_clean_in_query_body_and_unknown(
 @pytest.mark.parametrize(
     "context", [*_ANY_NAME_CONTEXTS, *_LIST_ONLY_CONTEXTS, "header:x-test"]
 )
-@pytest.mark.parametrize("name", _LISTED_NAMES)
-def test_every_listed_name_is_flagged_in_every_context(name: str, context: str) -> None:
-    for value in _literal_and_encoded(name):
+@pytest.mark.parametrize("name", list(REAL_SYNTAX_VALUES))
+def test_every_listed_name_with_its_real_syntax_is_flagged_in_every_context(
+    name: str, context: str
+) -> None:
+    for value in _literal_and_encoded(name, REAL_SYNTAX_VALUES[name]):
+        assert _flagged(value, context) is True
+
+
+@pytest.mark.parametrize("context", _LIST_ONLY_CONTEXTS)
+@pytest.mark.parametrize("name", list(FREE_TEXT_VALUES))
+def test_a_listed_name_with_free_text_stays_clean_in_query_body_and_unknown(
+    name: str, context: str
+) -> None:
+    for value in _free_text_forms(name, FREE_TEXT_VALUES[name]):
+        assert _flagged(value, context) is False
+
+
+@pytest.mark.parametrize("context", _ANY_NAME_CONTEXTS)
+@pytest.mark.parametrize("name", list(FREE_TEXT_VALUES))
+def test_a_listed_name_with_free_text_is_flagged_in_header_and_path(
+    name: str, context: str
+) -> None:
+    for value in _free_text_forms(name, FREE_TEXT_VALUES[name]):
+        assert _flagged(value, context) is True
+
+
+@pytest.mark.parametrize("context", [*_ANY_NAME_CONTEXTS, *_LIST_ONLY_CONTEXTS])
+@pytest.mark.parametrize("name", list(V440_FLAGGED_VALUES))
+def test_location_and_set_cookie_keep_the_v440_form_with_any_value(
+    name: str, context: str
+) -> None:
+    for value in _free_text_forms(name, V440_FLAGGED_VALUES[name]):
         assert _flagged(value, context) is True
 
 
