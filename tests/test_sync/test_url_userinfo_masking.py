@@ -40,8 +40,22 @@ def test_the_shared_mask_hides_a_url_password_in_an_error_text_and_a_query() -> 
 
 @pytest.mark.parametrize(
     "text",
-    ["://" * (SIZE // 3), "://a:" * (SIZE // 5) + "@", "://" + "a" * SIZE + "@"],
-    ids=["scheme-separators", "scheme-and-at", "one-long-user-part"],
+    [
+        "://" * (SIZE // 3),
+        "://a:" * (SIZE // 5) + "@",
+        "://" + "a" * SIZE + "@",
+        ("://" + "a" * 500) * (SIZE // 503) + "@",
+        "://" + ":" * SIZE + "@",
+        "://" + "@" * SIZE,
+    ],
+    ids=[
+        "scheme-separators",
+        "scheme-and-at",
+        "one-long-user-part",
+        "authority-sized-blocks",
+        "only-colons",
+        "only-at-signs",
+    ],
 )
 def test_the_userinfo_mask_is_linear_on_text_built_to_stall_a_plain_search(
     text: str,
@@ -54,3 +68,54 @@ def test_the_userinfo_mask_is_linear_on_text_built_to_stall_a_plain_search(
 
 def test_a_text_without_a_scheme_separator_comes_back_unchanged() -> None:
     assert sensitive_names.mask_url_userinfo("a:b@c") == "a:b@c"
+
+
+_PASS = "P!ss#w0rd$Xyz"
+_AT_IN_USER = "smtp://me%40mail.example.test:" + _PASS + "@smtp.example.test:587"
+_AT_IN_USER_LITERAL = "smtp://me@mail.example.test:P!ss#w0rd@host"
+
+
+@pytest.mark.parametrize("url", [_AT_IN_USER, _AT_IN_USER_LITERAL])
+def test_an_at_sign_in_the_user_does_not_leave_the_password_behind(url: str) -> None:
+    for shown in (
+        sensitive_names.mask_text_shapes(url),
+        redact_blob_for_display(url, None, None),
+        redact_blob_for_display(f"error: {url}.", None, None),
+    ):
+        assert "P!ss" not in shown
+        assert "P%21ss" not in shown
+        assert "w0rd" not in shown
+        assert shown.count("[REDACTED]") >= 1
+    assert sensitive_names.mask_url_userinfo(_AT_IN_USER_LITERAL) == (
+        "smtp://me@mail.example.test:[REDACTED]@host"
+    )
+
+
+_GITHUB = "gh" + "p_" + "a" * 36
+
+
+@pytest.mark.parametrize(
+    ("url", "masked"),
+    [
+        (REDIS_URL, "redis://default:[REDACTED]@cache.example.test:6379/0"),
+        (f"https://user:{_GITHUB}@host", "https://user:[REDACTED]@host"),
+        (
+            "postgresql://svc:p%23ss!w0rd@db.example.test/x",
+            "postgresql://svc:[REDACTED]@db.example.test/x",
+        ),
+        ("amqp://guest:s3cr3t!@rabbit", "amqp://guest:[REDACTED]@rabbit"),
+    ],
+    ids=["redis", "github-token", "postgres-encoded", "amqp"],
+)
+def test_the_ordinary_url_passwords_are_masked_as_before(url: str, masked: str) -> None:
+    assert sensitive_names.mask_url_userinfo(url) == masked
+    assert sensitive_names.mask_text_shapes(url) == masked
+
+
+def test_a_url_with_no_password_and_a_later_at_sign_stays() -> None:
+    assert sensitive_names.mask_url_userinfo("https://example.test/a@b:c") == (
+        "https://example.test/a@b:c"
+    )
+    assert sensitive_names.mask_url_userinfo("https://user@example.test/a") == (
+        "https://user@example.test/a"
+    )

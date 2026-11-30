@@ -70,7 +70,7 @@ _PATTERNS = LazyPatterns(
         "_CREDENTIAL_RUN": (_CREDENTIAL_RUN_SOURCE, 0),
         "_EMAIL_DOMAIN": (r"[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){1,8}", 0),
         "_EMAIL_LOCAL_REVERSED": (r"[A-Za-z0-9._%+-]+", 0),
-        "_URL_USERINFO": (r"://([^/\s:@\"']{0,64}):[^/\s@\"']{1,128}@", 0),
+        "_URL_AUTHORITY_END": (r"[/?\s\"']", 0),
         "_TOKEN_CLASS_BOUNDARY": (
             r"(?<=[a-z])(?=[A-Z])|(?<=[0-9])(?=[A-Za-z])|(?<=[A-Za-z])(?=[0-9])",
             0,
@@ -135,11 +135,36 @@ def mask_email_runs(text: str) -> str:
     return "".join(out)
 
 
+_URL_AUTHORITY_MAX = 512
+
+
 def mask_url_userinfo(text: str) -> str:
-    """``scheme://user:PASSWORD@host`` becomes ``scheme://user:[REDACTED]@host``."""
+    """``scheme://user:PASSWORD@host`` becomes ``scheme://user:[REDACTED]@host``.
+
+    The authority runs from ``://`` to the first ``/``, ``?``, whitespace or quote
+    (at most 512 characters; a ``#`` does not end it, because a password may hold
+    one) and its userinfo ends at the LAST ``@`` in it, so an ``@`` inside the
+    user or the password does not cut the mask short. The mask runs from the first
+    ``:`` of the userinfo to that ``@``. Every step is a ``find`` or ``rfind`` over
+    a bounded window, so the work is linear in the text length."""
     if "://" not in text or "@" not in text:
         return text
-    return _PATTERNS["_URL_USERINFO"].sub(r"://\1:[REDACTED]@", text)
+    out: list[str] = []
+    kept = 0
+    scheme_end = text.find("://")
+    while scheme_end >= 0:
+        start = scheme_end + 3
+        window = text[start : start + _URL_AUTHORITY_MAX]
+        ended = _PATTERNS["_URL_AUTHORITY_END"].search(window)
+        authority = window if ended is None else window[: ended.start()]
+        at = authority.rfind("@")
+        colon = authority.find(":")
+        if 0 <= colon < at:
+            out.extend((text[kept : start + colon + 1], "[REDACTED]"))
+            kept = start + at
+        scheme_end = text.find("://", start + len(authority))
+    out.append(text[kept:])
+    return "".join(out)
 
 
 def _masked_through_decoding(text: str, mask: Callable[[str], str]) -> str:
