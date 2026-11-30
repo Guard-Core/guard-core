@@ -126,6 +126,29 @@ def _passes(result: subprocess.CompletedProcess[str]) -> None:
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+def test_a_second_warm_states_span_still_reaches_the_exporter_after_the_first() -> None:
+    result = _run_snippet(
+        _OTEL_PREAMBLE,
+        """
+        async def main():
+            first, second = OtelHandler(Config()), OtelHandler(Config())
+            await first.start()
+            await second.start()
+
+            await first.stop()
+            await second.send_event(event("late"))
+
+            trace.get_tracer_provider().force_flush()
+            assert spans() == ["guard.event.late"], spans()
+
+            await second.stop()
+
+        asyncio.run(main())
+        """,
+    )
+    _passes(result)
+
+
 def test_a_sync_handlers_span_survives_the_async_handlers_stop() -> None:
     result = _run_snippet(
         _OTEL_PREAMBLE,
