@@ -482,18 +482,24 @@ def _classify_part(chunk: str, in_digest: bool = False) -> tuple[str, str | list
     return _part_kind(head, chunk, body_start)
 
 
-def _leaf_messages(kind: str, text: str) -> list[Message]:
-    if kind == "blocks":
-        return [_PARSER.parsestr(block) for block in _status_blocks(text)]
-    leaf = _PARSER.parsestr(text)
-    if kind == "hollow":
+def _without_closing_defect(leaf: Message, strip: bool) -> Message:
+    if strip:
         # the standard parser adds this when it closes a whole parse, not to a part
         leaf.defects = [
             defect
             for defect in leaf.defects
             if not isinstance(defect, MultipartInvariantViolationDefect)
         ]
-    return [leaf]
+    return leaf
+
+
+def _leaf_messages(kind: str, text: str) -> list[Message]:
+    if kind == "blocks":
+        return [
+            _without_closing_defect(_PARSER.parsestr(block), True)
+            for block in _status_blocks(text)
+        ]
+    return [_without_closing_defect(_PARSER.parsestr(text), kind == "hollow")]
 
 
 # Up to this many nested declarations email.feedparser parses exactly as it always has.
