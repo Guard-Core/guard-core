@@ -50,6 +50,7 @@ from guard_core.sync.handlers._background_stop import (
 
 if TYPE_CHECKING:
     from guard_core.models import SyncSecurityConfig
+    from guard_core.sync.core.events._handler_stop_bound import StopOverrun
     from guard_core.sync.core.events.composite_handler import CompositeAgentHandler
     from guard_core.sync.core.events.enricher import EventEnricher
     from guard_core.sync.core.events.event_types import EventFilter
@@ -426,16 +427,24 @@ class _HandlerInitializerStepsMixin(
         if self.behavior_tracker is not None and self.composite_handler is not None:
             self.behavior_tracker.initialize_agent(self.composite_handler)
 
-    def shutdown_agent_integrations(self) -> None:
+    def shutdown_agent_integrations(
+        self, *, report_overruns: bool = True, fallback_seconds: float | None = None
+    ) -> list["StopOverrun"]:
+        """Stop the app's agent once and return the handlers whose stop overran their
+        bound. The engine logs each overrun unless the caller passes
+        ``report_overruns=False`` to log it itself; ``fallback_seconds`` bounds a
+        handler that carries no ``config.stop_timeout``."""
         composite = self.composite_handler
         if composite is None:
-            return
+            return []
         # The once-guard goes first, so a stop that is cancelled or abandoned at its
         # bound is not repeated. The scope slot stays until the stop returns, so an
         # event raised during the final flush still reaches the agent.
         self.composite_handler = None
         try:
-            composite.stop()
+            return composite.stop(
+                report_overruns=report_overruns, fallback_seconds=fallback_seconds
+            )
         finally:
             app_scope_of(self.config).release_agent(composite)
             self.event_filter = None

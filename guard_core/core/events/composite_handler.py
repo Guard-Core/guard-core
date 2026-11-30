@@ -6,7 +6,10 @@ from collections import OrderedDict
 from typing import TYPE_CHECKING, Protocol
 
 from guard_core._utils.sampling import observe_sampled_key
-from guard_core.core.events._handler_stop_bound import stop_within_its_bound
+from guard_core.core.events._handler_stop_bound import (
+    StopOverrun,
+    stop_within_its_bound,
+)
 from guard_core.core.events.event_types import EventFilter
 
 if TYPE_CHECKING:
@@ -124,12 +127,21 @@ class CompositeAgentHandler:
                 logger.error("Handler %s failed to start: %s", handler_name, e)
         self._started = True
 
-    async def stop(self) -> None:
+    async def stop(
+        self, *, report_overruns: bool = True, fallback_seconds: float | None = None
+    ) -> list[StopOverrun]:
+        overruns: list[StopOverrun] = []
         for handler in self._handlers:
             try:
-                await stop_within_its_bound(handler, logger)
+                overran = await stop_within_its_bound(
+                    handler, logger, fallback_seconds, report_overruns
+                )
             except Exception:
                 logger.exception("handler.stop failed")
+            else:
+                if overran is not None:
+                    overruns.append(overran)
+        return overruns
 
     async def flush_buffer(self) -> None:
         for handler in self._handlers:

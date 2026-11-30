@@ -160,3 +160,52 @@ async def test_an_event_sent_while_the_final_flush_runs_is_delivered() -> None:
     await stopping
     assert len(agent.events) == 1
     assert app_scope_of(config).agent_handler is None
+
+
+async def test_a_handler_without_a_config_is_bound_by_the_callers_fallback(
+    recorded_bounds: list[float],
+) -> None:
+    composite = CompositeAgentHandler(_handlers(FakeAgent()))
+    await composite.stop(fallback_seconds=2.0)
+    assert recorded_bounds == [3.0]
+
+
+async def test_a_handlers_own_stop_timeout_wins_over_the_callers_fallback(
+    recorded_bounds: list[float],
+) -> None:
+    composite = CompositeAgentHandler(_handlers(FakeAgent(stop_timeout=9.0)))
+    await composite.stop(fallback_seconds=2.0)
+    assert recorded_bounds == [10.0]
+
+
+async def test_a_direct_stop_logs_an_overrun_exactly_once_and_returns_it(
+    recorded_bounds: list[float], caplog: pytest.LogCaptureFixture
+) -> None:
+    hung = FakeAgent(stop_timeout=2.0, hangs=True)
+    composite = CompositeAgentHandler(_handlers(hung, FakeAgent()))
+    with caplog.at_level(logging.WARNING, logger="guard_core"):
+        overruns = await composite.stop()
+    assert caplog.text.count("did not finish stopping") == 1
+    assert [(o.handler is hung, o.seconds) for o in overruns] == [(True, 3.0)]
+
+
+async def test_a_caller_that_reports_overruns_itself_gets_them_without_the_log(
+    recorded_bounds: list[float], caplog: pytest.LogCaptureFixture
+) -> None:
+    hung = FakeAgent(stop_timeout=2.0, hangs=True)
+    composite = CompositeAgentHandler(_handlers(hung))
+    with caplog.at_level(logging.WARNING, logger="guard_core"):
+        overruns = await composite.stop(report_overruns=False)
+    assert caplog.text.count("did not finish stopping") == 0
+    assert [o.seconds for o in overruns] == [3.0]
+
+
+async def test_the_initializers_shutdown_returns_the_overruns(
+    recorded_bounds: list[float],
+) -> None:
+    initializer = await _started(
+        FakeAgent(stop_timeout=2.0, hangs=True), SecurityConfig()
+    )
+    overruns = await initializer.shutdown_agent_integrations(report_overruns=False)
+    assert [o.seconds for o in overruns] == [3.0]
+    assert await initializer.shutdown_agent_integrations() == []
