@@ -99,12 +99,24 @@ def test_a_credential_in_a_name_is_masked_in_trigger_info(
     assert trigger.startswith(carrier)
 
 
-@pytest.mark.parametrize("secret", [EMAIL, TOKEN], ids=["email", "token"])
-def test_a_name_that_is_an_email_or_a_token_is_masked(secret: str) -> None:
-    request = _body_request(json.dumps({secret: SCRIPT}).encode(), _JSON)
+def test_a_name_that_is_an_email_is_masked() -> None:
+    request = _body_request(json.dumps({EMAIL: SCRIPT}).encode(), _JSON)
     trigger = _trigger_of(request)
-    assert secret not in trigger
+    assert EMAIL not in trigger
     assert trigger.startswith("Request body field '[REDACTED]'")
+
+
+def test_an_email_inside_a_name_is_masked() -> None:
+    body = _body_request(json.dumps({f"__proto__[{EMAIL}]": 1}).encode(), _JSON)
+    trigger = _trigger_of(body)
+    assert EMAIL not in trigger
+    assert trigger.startswith("JSON key '__proto__[[REDACTED]]'")
+
+
+@pytest.mark.parametrize("name", [TOKEN, "shippingAddressLine1Value"])
+def test_a_long_name_with_no_known_shape_is_shown(name: str) -> None:
+    request = _body_request(json.dumps({name: SCRIPT}).encode(), _JSON)
+    assert (_trigger_of(request)).startswith(f"Request body field '{name}'")
 
 
 def test_every_key_is_still_blanked_when_redact_keys_is_on() -> None:

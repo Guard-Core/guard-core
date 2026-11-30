@@ -171,10 +171,9 @@ def mask_text_shapes(text: str) -> str:
 
 
 def mask_name_shapes(name: str) -> str:
-    """A request-derived name as it may be written into a reason: a name that
-    is an email address or a random token is hidden whole, a credential inside
-    it is masked. Never ``name_is_sensitive``: that decides about a name's
-    VALUE, and the carrier's name (``password``, ``Authorization``) stays named."""
-    if value_is_email_or_secret_token(name):
-        return "[REDACTED]"
-    return mask_credential_runs(name)
+    """A request-derived name as it may be written into a reason or a log line:
+    a credential run or an email address inside it is masked and the rest stays.
+    Never ``name_is_sensitive``: that decides about a name's VALUE, and the
+    carrier's name (``password``, ``Authorization``) stays named. Accepted limit:
+    a random token with no known prefix, used as a name, is shown."""
+    return mask_email_runs(mask_credential_runs(name))
