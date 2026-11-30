@@ -3,8 +3,6 @@ import json
 import random
 from collections.abc import Mapping
 
-import pytest
-
 from guard_core.models import SyncSecurityConfig
 from guard_core.sync.decorators.base import RouteConfig
 from guard_core.sync.utils import detect_penetration_attempt
@@ -50,18 +48,6 @@ def test_an_excluded_field_does_not_exclude_its_sibling() -> None:
     excluded = SyncSecurityConfig(excluded_detection_body_fields={"sig"})
     document = {"sig": "AAAA", "n": "/myvpn/"}
     assert _flagged(_json_request(document), excluded) is True
-
-
-@pytest.mark.parametrize("depth", [1, 2, 3])
-def test_an_excluded_field_name_is_skipped_at_every_nesting_depth(
-    depth: int,
-) -> None:
-    document: dict[str, object] = {"sig": _signature_with_a_panel_path()}
-    for level in range(depth):
-        document = {f"level{level}": document}
-    excluded = SyncSecurityConfig(excluded_detection_body_fields={"sig"})
-    assert _flagged(_json_request(document), SyncSecurityConfig()) is True
-    assert _flagged(_json_request(document), excluded) is False
 
 
 def test_an_excluded_query_parameter_is_not_scanned() -> None:

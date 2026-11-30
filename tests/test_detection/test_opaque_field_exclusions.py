@@ -3,8 +3,6 @@ import json
 import random
 from collections.abc import Mapping
 
-import pytest
-
 from guard_core.decorators.base import RouteConfig
 from guard_core.models import SecurityConfig
 from guard_core.utils import detect_penetration_attempt
