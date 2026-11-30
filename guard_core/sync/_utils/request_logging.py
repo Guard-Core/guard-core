@@ -25,7 +25,7 @@ from guard_core.sync._utils.pair_value_scan import _QUOTE_CHARS
 from guard_core.sync._utils.sensitive_names import (
     contains_credential_run,
     has_sensitive_name_token,
-    mask_credential_runs,
+    mask_text_shapes,
     name_is_sensitive,
     value_is_email_or_secret_token,
 )
@@ -115,12 +115,13 @@ def _redact_json_or_pairs_segment(
     return _redact_pairs_in_text(segment, sensitive, sensitive_body_fields, max_depth)
 
 
-def _masked_when_credentialed(redacted: str, decoded: str) -> str:
-    """``redacted`` with credential runs masked, decoding it again only when the
-    already decoded source shows one."""
-    return (
-        mask_credential_runs(redacted) if contains_credential_run(decoded) else redacted
-    )
+def _masked_when_shaped(redacted: str, decoded: str) -> str:
+    """``redacted`` with credential runs, URL passwords and email addresses
+    masked, decoding it again only when the already decoded source shows a
+    credential run or an ``@``."""
+    if contains_credential_run(decoded) or "@" in decoded:
+        return mask_text_shapes(redacted)
+    return redacted
 
 
 def _redact_path_segment(
@@ -206,7 +207,7 @@ def _redact_sensitive_path(
             for segment in _split_path_segments(path)
         )
     )
-    return _masked_when_credentialed(redacted, decoded)
+    return _masked_when_shaped(redacted, decoded)
 
 
 def _merge_sensitive_log_body_fields(extra: frozenset[str] | None) -> frozenset[str]:
@@ -256,7 +257,7 @@ def _redact_query_or_fragment(
     max_depth: int,
 ) -> str:
     decoded = _bounded_percent_decode(text, unquote)
-    return _masked_when_credentialed(
+    return _masked_when_shaped(
         _redact_json_or_pairs_segment(
             text, sensitive, sensitive_body_fields, max_depth, decoded
         ),
@@ -362,9 +363,9 @@ def redact_blob_for_display(
     elif "%" in text:
         decoded = _bounded_percent_decode(text)
     if json_redacted is not None:
-        return _masked_when_credentialed(json_redacted, decoded)
+        return _masked_when_shaped(json_redacted, decoded)
     xml_redacted = _redact_xml_elements(text, sensitive)
-    return _masked_when_credentialed(
+    return _masked_when_shaped(
         _redact_pairs_in_text(xml_redacted, sensitive, body_fields, max_depth),
         decoded,
     )
