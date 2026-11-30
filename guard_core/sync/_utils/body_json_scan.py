@@ -11,6 +11,10 @@ from guard_core.sync._utils.detection_scan import (
     _skip_counter,
     _warn_json_depth_cap_reached_once,
 )
+from guard_core.sync._utils.exclusion_paths import (
+    _compile_exclusion_paths,
+    _ExclusionNode,
+)
 from guard_core.sync._utils.json_nesting import MAX_JSON_PARSE_DEPTH, _nests_deeper_than
 from guard_core.sync._utils.logging_utils import (
     _redact_sensitive_json,
@@ -40,8 +44,8 @@ from guard_core.sync.handlers._suspatterns_sources import (
 if TYPE_CHECKING:
     from guard_core.sync.handlers.suspatterns_handler import SusPatternsManager
 
-_EntryFrame = tuple[Literal["entry"], object, object, int, bool]
-_ValueFrame = tuple[Literal["value"], object, str, int, bool]
+_EntryFrame = tuple[Literal["entry"], object, object, int, bool, _ExclusionNode | None]
+_ValueFrame = tuple[Literal["value"], object, str, int, bool, _ExclusionNode | None]
 _Frame = _EntryFrame | _ValueFrame
 _CleanSignature = tuple[object, ...]
 
@@ -96,7 +100,6 @@ def _mongo_operator_key_hit(key_str: str) -> tuple[bool, str, list[dict]]:
 
 def _scan_json_dict_entry_key(
     key: object,
-    excluded_body_fields: set[str],
     enabled_categories: set[str] | None,
     client_ip: str,
     correlation_id: str,
@@ -105,10 +108,8 @@ def _scan_json_dict_entry_key(
     redact_keys: bool = False,
     *,
     patterns: "SusPatternsManager | None" = None,
-) -> tuple[bool, str, list[dict]] | None:
+) -> tuple[bool, str, list[dict]]:
     key_str = str(key)
-    if key_str.lower() in excluded_body_fields:
-        return None
     if _MONGO_OPERATOR_KEY_RE.match(key_str):
         return _mongo_operator_key_hit(key_str)
     key_display = "[REDACTED]" if redact_keys else key_str
@@ -173,7 +174,9 @@ def _push_dict_entries(
     depth: int,
     redact: bool,
     stack: list[_Frame],
+    node: _ExclusionNode | None,
 ) -> None:
+    children = node.children if node is not None else None
     in_shape = (
         frozenset()
         if SHAPE_KEYS.isdisjoint(current)
@@ -188,6 +191,7 @@ def _push_dict_entries(
                 mark_benign_shape(item, grants[key]) if key in in_shape else item,
                 depth,
                 redact,
+                children.get(str(key).lower()) if children else None,
             )
         )
 
@@ -198,7 +202,11 @@ def _push_list_items(
     depth: int,
     redact: bool,
     stack: list[_Frame],
+    node: _ExclusionNode | None,
 ) -> None:
+    element = node.item if node is not None else None
+    if element is not None and element.excluded:
+        return
     in_shape = current.grants if type(current) is BenignShapePaths else None
     for item in reversed(current):
         stack.append(
@@ -210,6 +218,7 @@ def _push_list_items(
                 label,
                 depth + 1,
                 redact,
+                element,
             )
         )
 
@@ -221,6 +230,7 @@ def _scan_json_container_frame(
     redact: bool,
     max_depth: int,
     stack: list[_Frame],
+    node: _ExclusionNode | None,
     enabled_categories: set[str] | None,
     client_ip: str,
     correlation_id: str,
@@ -253,9 +263,9 @@ def _scan_json_container_frame(
         )
         return hit if hit[0] else None
     if isinstance(current, dict):
-        _push_dict_entries(current, label, depth, redact, stack)
+        _push_dict_entries(current, label, depth, redact, stack, node)
     else:
-        _push_list_items(current, label, depth, redact, stack)
+        _push_list_items(current, label, depth, redact, stack, node)
     return None
 
 
@@ -265,7 +275,7 @@ def _scan_json_entry_frame(
     depth: int,
     redact: bool,
     stack: list[_Frame],
-    excluded_body_fields: set[str],
+    node: _ExclusionNode | None,
     enabled_categories: set[str] | None,
     client_ip: str,
     correlation_id: str,
@@ -279,17 +289,18 @@ def _scan_json_entry_frame(
     patterns: "SusPatternsManager | None" = None,
 ) -> tuple[bool, str, list[dict]] | None:
     key_str = str(key)
-    category_skips = _body_field_category_skips.get()
-    skipped_categories = category_skips.get(key_str.lower()) if category_skips else None
-    if skipped_categories is not None:
-        enabled_categories = _categories_without(enabled_categories, skipped_categories)
+    key_categories = enabled_categories
+    if node is not None:
+        if node.excluded:
+            return None
+        if node.skips is not None:
+            key_categories = _categories_without(enabled_categories, node.skips)
     key_result = (
         (False, "", [])
         if key_known_clean
         else _scan_json_dict_entry_key(
             key,
-            excluded_body_fields,
-            enabled_categories,
+            key_categories,
             client_ip,
             correlation_id,
             log_level,
@@ -298,29 +309,10 @@ def _scan_json_entry_frame(
             patterns=patterns,
         )
     )
-    if key_result is None:
-        return None
     if key_result[0]:
         return key_result
     own_redact = redact or name_is_sensitive(key_str, sensitive_body_fields)
-    if skipped_categories is not None:
-        hit = _scan_json_value(
-            item,
-            key_str,
-            excluded_body_fields,
-            enabled_categories,
-            client_ip,
-            correlation_id,
-            log_level,
-            sensitive_body_fields,
-            context=context,
-            preview_override="[REDACTED]" if own_redact else None,
-            redact_keys=redact_keys,
-            sensitive_params=sensitive_params,
-            patterns=patterns,
-        )
-        return hit if hit[0] else None
-    stack.append(("value", item, key_str, depth + 1, own_redact))
+    stack.append(("value", item, key_str, depth + 1, own_redact, node))
     return None
 
 
@@ -335,22 +327,24 @@ def _walk_limits(context: str) -> tuple[int, set[_CleanSignature] | None]:
 def _clean_signature(
     clean: set[_CleanSignature] | None,
     frame: _Frame,
-    excluded_body_fields: set[str],
 ) -> tuple[_CleanSignature | None, bool]:
     # A key or a leaf an embedded walk already scanned clean gives the same verdict
     # again, so a nested value repeating one key per level is scanned once.
     if clean is None:
         return None, False
-    signature = _signature_of_frame(frame, excluded_body_fields)
+    signature = _signature_of_frame(frame)
     return signature, signature in clean
 
 
-def _signature_of_frame(
-    frame: _Frame, excluded_body_fields: set[str]
-) -> _CleanSignature | None:
+def _signature_of_frame(frame: _Frame) -> _CleanSignature | None:
+    # The categories a path skips are part of the verdict, so a key or a leaf scanned
+    # clean under a skip is not clean for the same text at a path with no skip.
+    node = frame[5]
+    skips = node.skips if node is not None else None
     if frame[0] == "entry":
-        key_text = str(frame[1])
-        return None if key_text.lower() in excluded_body_fields else ("key", key_text)
+        if node is not None and node.excluded:
+            return None
+        return ("key", str(frame[1]), skips)
     first = frame[1]
     if isinstance(first, dict | list):
         return None
@@ -359,21 +353,60 @@ def _signature_of_frame(
         str(first),
         frame[2],
         first.grants if type(first) is BenignShapePath else None,
+        skips,
     )
 
 
 def _json_skipped_text(frame: _Frame) -> str:
     first = frame[1]
+    node = frame[5]
+    if frame[0] != "entry" and node is not None and node.skips is not None:
+        # a field with skipped categories stands for its name, as its entry did
+        return str(frame[2])
     if frame[0] != "entry" and isinstance(first, dict | list):
         return json.dumps(first, separators=(",", ":"), ensure_ascii=False)
     return str(first)
+
+
+def _scan_json_value_without_skipped_categories(
+    value: object,
+    label: str,
+    redact: bool,
+    node: _ExclusionNode,
+    skipped: frozenset[str],
+    enabled_categories: set[str] | None,
+    client_ip: str,
+    correlation_id: str,
+    log_level: str | None,
+    sensitive_body_fields: frozenset[str],
+    context: str,
+    redact_keys: bool,
+    sensitive_params: frozenset[str],
+    *,
+    patterns: "SusPatternsManager | None" = None,
+) -> tuple[bool, str, list[dict]] | None:
+    hit = _scan_json_walk(
+        value,
+        label,
+        node.without_skips(),
+        _categories_without(enabled_categories, skipped),
+        client_ip,
+        correlation_id,
+        log_level,
+        sensitive_body_fields,
+        context=context,
+        preview_override="[REDACTED]" if redact else None,
+        redact_keys=redact_keys,
+        sensitive_params=sensitive_params,
+        patterns=patterns,
+    )
+    return hit if hit[0] else None
 
 
 def _scan_json_frame(
     frame: _Frame,
     max_depth: int,
     stack: list[_Frame],
-    excluded_body_fields: set[str],
     enabled_categories: set[str] | None,
     client_ip: str,
     correlation_id: str,
@@ -390,14 +423,14 @@ def _scan_json_frame(
     from guard_core.sync._utils.body_content_scan import _scan_body_field
 
     if frame[0] == "entry":
-        _, key, item, depth, redact = frame
+        _, key, item, depth, redact, node = frame
         return _scan_json_entry_frame(
             key,
             item,
             depth,
             redact,
             stack,
-            excluded_body_fields,
+            node,
             enabled_categories,
             client_ip,
             correlation_id,
@@ -409,7 +442,24 @@ def _scan_json_frame(
             sensitive_params,
             patterns=patterns,
         )
-    _, first, label, depth, redact = frame
+    _, first, label, depth, redact, node = frame
+    if node is not None and node.skips is not None:
+        return _scan_json_value_without_skipped_categories(
+            first,
+            label,
+            redact,
+            node,
+            node.skips,
+            enabled_categories,
+            client_ip,
+            correlation_id,
+            log_level,
+            sensitive_body_fields,
+            context,
+            redact_keys,
+            sensitive_params,
+            patterns=patterns,
+        )
     if isinstance(first, dict | list):
         return _scan_json_container_frame(
             first,
@@ -418,6 +468,7 @@ def _scan_json_frame(
             redact,
             max_depth,
             stack,
+            node,
             enabled_categories,
             client_ip,
             correlation_id,
@@ -456,10 +507,10 @@ def _scan_json_frame(
     return scalar_hit if scalar_hit[0] else None
 
 
-def _scan_json_value(
+def _scan_json_walk(
     value: object,
     key_label: str,
-    excluded_body_fields: set[str],
+    root: _ExclusionNode | None,
     enabled_categories: set[str] | None,
     client_ip: str,
     correlation_id: str,
@@ -473,12 +524,12 @@ def _scan_json_value(
     patterns: "SusPatternsManager | None" = None,
 ) -> tuple[bool, str, list[dict]]:
     max_depth, clean = _walk_limits(context)
-    stack: list[_Frame] = [("value", value, key_label, 1, False)]
+    stack: list[_Frame] = [("value", value, key_label, 1, False, root)]
     remainder = _SurfaceRemainder()
     skips = _skip_counter()
     while stack:
         frame = stack.pop()
-        signature, known_clean = _clean_signature(clean, frame, excluded_body_fields)
+        signature, known_clean = _clean_signature(clean, frame)
         if known_clean and frame[0] == "value":
             continue
         skipped_before = skips.count
@@ -486,7 +537,6 @@ def _scan_json_value(
             frame,
             max_depth,
             stack,
-            excluded_body_fields,
             enabled_categories,
             client_ip,
             correlation_id,
@@ -516,6 +566,47 @@ def _scan_json_value(
         correlation_id,
         log_level,
         _body_remainder_display(sensitive_params, sensitive_body_fields),
+        patterns=patterns,
+    )
+
+
+def _scan_json_value(
+    value: object,
+    key_label: str,
+    excluded_body_fields: set[str],
+    enabled_categories: set[str] | None,
+    client_ip: str,
+    correlation_id: str,
+    log_level: str | None,
+    sensitive_body_fields: frozenset[str] = frozenset(),
+    context: str = "request_body",
+    preview_override: str | None = None,
+    redact_keys: bool = False,
+    sensitive_params: frozenset[str] = frozenset(),
+    *,
+    exclusion_paths: bool = True,
+    patterns: "SusPatternsManager | None" = None,
+) -> tuple[bool, str, list[dict]]:
+    # A JSON embedded in a string value is not at the path the exclusions name, so
+    # its walk scans every field (`exclusion_paths=False`).
+    root = (
+        _compile_exclusion_paths(excluded_body_fields, _body_field_category_skips.get())
+        if exclusion_paths
+        else None
+    )
+    return _scan_json_walk(
+        value,
+        key_label,
+        root,
+        enabled_categories,
+        client_ip,
+        correlation_id,
+        log_level,
+        sensitive_body_fields,
+        context,
+        preview_override,
+        redact_keys,
+        sensitive_params,
         patterns=patterns,
     )
 

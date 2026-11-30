@@ -101,7 +101,7 @@ def test_excluded_body_field_suppresses_operator_key() -> None:
     detected, trigger, threats = _scan_json_value(
         {"username": {"$ne": 1}},
         "",
-        {"$ne"},
+        {"username.$ne"},
         None,
         "127.0.0.1",
         "corr-1",

@@ -123,7 +123,7 @@ async def test_every_key_is_still_blanked_when_redact_keys_is_on() -> None:
     from guard_core._utils.body_json_scan import _scan_json_dict_entry_key
 
     hit = await _scan_json_dict_entry_key(
-        _PROTO_NAME, set(), None, "203.0.113.7", "c", None, redact_keys=True
+        _PROTO_NAME, None, "203.0.113.7", "c", None, redact_keys=True
     )
     assert hit is not None
     assert hit[1].startswith("JSON key '[REDACTED]'")

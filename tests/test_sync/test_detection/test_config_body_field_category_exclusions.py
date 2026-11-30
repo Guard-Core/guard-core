@@ -182,7 +182,7 @@ def test_the_remainder_honours_the_category_map_of_a_field(surface: str) -> None
 
 
 def test_the_remainder_honours_the_map_of_a_nested_field() -> None:
-    exclusion = {"note": {"sensitive_file"}}
+    exclusion = {"z.note": {"sensitive_file"}}
     options = {"detection_max_scan_values": 20}
     clean = _request(
         "application/json",
