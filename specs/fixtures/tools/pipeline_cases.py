@@ -10,7 +10,9 @@ rate-limit 429 + Retry-After, IP-gate 403 "Forbidden".
 
 from __future__ import annotations
 
-from fixture_types import PipelineCaseInput, PipelineStep, RouterEntry
+import json
+
+from fixture_types import JsonValue, PipelineCaseInput, PipelineStep, RouterEntry
 
 PIPELINE_SUITES: dict[str, list[PipelineCaseInput]] = {}
 
@@ -399,6 +401,136 @@ PIPELINE_SUITES["pipeline_detection_response"] = [
             {"client_ip": IP, "url_path": "/api", "body": ATTACK},
             {"client_ip": IP, "url_path": "/api", "body": ATTACK},
             {"client_ip": IP, "url_path": "/api", "body": ATTACK},
+        ],
+    },
+]
+
+
+def _json_drive(path: str, body: str, parsed: JsonValue) -> PipelineStep:
+    # `body` is the raw input and `parsed` the shape every family's JSON parser
+    # builds from it (the last of a repeated key wins).
+    return {
+        "client_ip": IP,
+        "method": "POST",
+        "url_path": path,
+        "headers": {"content-type": "application/json"},
+        "body": body,
+        "parsed_body": parsed,
+    }
+
+
+def _json_dumped_drive(path: str, parsed: JsonValue) -> PipelineStep:
+    return _json_drive(path, json.dumps(parsed, separators=(",", ":")), parsed)
+
+
+def _body_field_case(
+    case_id: str, excluded: JsonValue, bodies: list[JsonValue]
+) -> PipelineCaseInput:
+    path = "/api/signed"
+    return {
+        "id": case_id,
+        "config": {},
+        "routes": {path: {"excluded_detection_body_fields": excluded}},
+        "drives": [_json_dumped_drive(path, body) for body in bodies],
+    }
+
+
+PIPELINE_SUITES["pipeline_detection_response"] += [
+    _body_field_case(
+        "body_field_bare_name_is_the_top_level_key_only",
+        ["sig"],
+        [{"sig": ATTACK}, {"anything": {"sig": ATTACK}}, {"a": [{"sig": ATTACK}]}],
+    ),
+    _body_field_case(
+        "body_field_dotted_path_names_exactly_that_field",
+        ["proof.sig"],
+        [
+            {"proof": {"sig": ATTACK}},
+            {"other": {"sig": ATTACK}},
+            {"sig": ATTACK},
+            {"proof": {"sig": "ok", "note": ATTACK}},
+        ],
+    ),
+    _body_field_case(
+        "body_field_array_edge_crosses_every_element",
+        ["proofs[].sig"],
+        [
+            {"proofs": [{"sig": ATTACK}, {"sig": ATTACK}]},
+            {"proofs": [{"note": ATTACK}]},
+            {"other": [{"sig": ATTACK}]},
+        ],
+    ),
+    _body_field_case(
+        "body_field_bracket_form_names_a_key_holding_a_dot",
+        ['["a.b"]'],
+        [{"a.b": ATTACK}, {"a": {"b": ATTACK}}],
+    ),
+    _body_field_case(
+        "body_field_dotted_name_is_a_nested_path_not_a_dotted_key",
+        ["a.b"],
+        [{"a": {"b": ATTACK}}, {"a.b": ATTACK}],
+    ),
+    _body_field_case(
+        "body_field_path_segments_are_case_insensitive",
+        ["Proof.Sig"],
+        [{"proof": {"sig": ATTACK}}, {"PROOF": {"SIG": ATTACK}}],
+    ),
+    _body_field_case(
+        "body_field_category_skip_is_for_its_own_path_only",
+        {"comment": ["xss"]},
+        [{"comment": ATTACK}, {"x": {"comment": ATTACK}}, {"comment": ".env"}],
+    ),
+    _body_field_case(
+        "body_field_excluded_object_or_array_skips_its_subtree",
+        ["proof", "notes[]"],
+        [
+            {"proof": {"sig": ATTACK, "deep": [{"x": ATTACK}]}},
+            {"notes": [ATTACK, {"x": ATTACK}]},
+            {"other": {"proof": ATTACK}},
+        ],
+    ),
+    {
+        "id": "body_field_repeated_key_scans_the_parsed_object",
+        "config": {},
+        "routes": {"/api/signed": {"excluded_detection_body_fields": ["sig"]}},
+        "drives": [
+            _json_drive(
+                "/api/signed",
+                json.dumps({"sig": "ok", "n": ATTACK}).replace(
+                    '"sig": "ok"', f'"sig": "ok", "sig": {json.dumps(ATTACK)}'
+                ),
+                {"sig": ATTACK, "n": ATTACK},
+            )
+        ],
+    },
+    {
+        "id": "body_field_bracketed_query_and_form_names_are_not_the_bypass",
+        "config": {},
+        "routes": {"/api/signed": {"excluded_detection_body_fields": ["sig"]}},
+        "drives": [
+            {
+                "client_ip": IP,
+                "url_path": "/api/signed",
+                "query_string": "anything%5Bsig%5D=%3Cscript%3Ealert(1)%3C%2Fscript%3E",
+                "query_params": {"anything[sig]": ATTACK},
+                "nested_query_params": {"anything": {"sig": ATTACK}},
+            },
+            {
+                "client_ip": IP,
+                "method": "POST",
+                "url_path": "/api/signed",
+                "headers": {"content-type": "application/x-www-form-urlencoded"},
+                "body": "anything%5Bsig%5D=%3Cscript%3Ealert(1)%3C%2Fscript%3E",
+                "parsed_body": {"anything[sig]": ATTACK},
+            },
+            {
+                "client_ip": IP,
+                "method": "POST",
+                "url_path": "/api/signed",
+                "headers": {"content-type": "application/x-www-form-urlencoded"},
+                "body": "sig=%3Cscript%3Ealert(1)%3C%2Fscript%3E",
+                "parsed_body": {"sig": ATTACK},
+            },
         ],
     },
 ]

@@ -187,7 +187,7 @@
    ]
   },
   "pipeline_detection_response": {
-   "case_count": 11,
+   "case_count": 21,
    "kind": "pipeline",
    "consumers": [
     "python",

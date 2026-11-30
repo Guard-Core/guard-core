@@ -55,6 +55,7 @@ from typing import TypeVar, overload
 from fixture_types import (
     ConfigCarrier,
     JsonObject,
+    JsonValue,
     PipelineCaseInput,
     RequestStep,
     RouterEntry,
@@ -508,6 +509,17 @@ async def create_harness_error_response(
     return response
 
 
+def _route_name_set_or_map(value: JsonValue) -> set[str] | dict[str, set[str]]:
+    if isinstance(value, dict):
+        by_name: dict[str, set[str]] = {}
+        for name, categories in value.items():
+            assert isinstance(categories, list)
+            by_name[name] = {str(category) for category in categories}
+        return by_name
+    assert isinstance(value, list)
+    return {str(name) for name in value}
+
+
 def _build_route(path: str, overrides: JsonObject) -> RouteConfig:
     route_config = RouteConfig(RouteConfigRevision())
     for key, value in overrides.items():
@@ -519,8 +531,7 @@ def _build_route(path: str, overrides: JsonObject) -> RouteConfig:
                 "excluded_detection_params",
                 "excluded_detection_body_fields",
             }:
-                assert isinstance(value, list)
-                route_value = set(value)
+                route_value = _route_name_set_or_map(value)
             setattr(route_config, key, route_value)
     return route_config
 
