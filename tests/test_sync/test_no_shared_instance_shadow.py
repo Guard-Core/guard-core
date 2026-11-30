@@ -29,6 +29,7 @@ def shadowing_sites(
             and len(node.args) >= 2
             and isinstance(node.args[0], ast.Name)
             and isinstance(node.args[1], ast.Constant)
+            and isinstance(node.args[1].value, str)
         ):
             continue
         target, attr = node.args[0].id, node.args[1].value
@@ -89,14 +90,18 @@ _ALLOWED = {
 
 @pytest.mark.parametrize("kind", list(_PLANTED))
 def test_the_scan_refuses_an_instance_patch_of_a_class_attribute(kind: str) -> None:
-    objects = {"shared": _Shared()}
+    objects: dict[str, object] = {"shared": _Shared()}
 
     assert shadowing_sites(_PLANTED[kind], objects)
 
 
 @pytest.mark.parametrize("kind", list(_ALLOWED))
 def test_the_scan_allows_the_class_the_instance_dict_and_own_state(kind: str) -> None:
-    objects = {"shared": _Shared(), "_Shared": _Shared, "types": types}
+    objects: dict[str, object] = {
+        "shared": _Shared(),
+        "_Shared": _Shared,
+        "types": types,
+    }
 
     assert shadowing_sites(_ALLOWED[kind], objects) == []
 
