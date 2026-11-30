@@ -333,7 +333,7 @@ class _HandlerInitializerStepsMixin(
         if telemetry is None:
             return
         scope = app_scope_of(self.config)
-        scope.agent_handler = telemetry
+        scope.adopt_agent(telemetry)
         with in_app_scope(scope):
             self._initialize_agent_for_handlers_in_scope(telemetry)
 
@@ -437,6 +437,6 @@ class _HandlerInitializerStepsMixin(
         try:
             composite.stop()
         finally:
-            app_scope_of(self.config).agent_handler = None
+            app_scope_of(self.config).release_agent(composite)
             self.event_filter = None
             self.enricher = None
