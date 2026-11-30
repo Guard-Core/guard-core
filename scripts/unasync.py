@@ -63,7 +63,6 @@ SKIP_TESTS = {
     # Async only: the pins bound a stop with asyncio.wait_for, which the sync tree
     # (a blocking stop) does not have.
     "test_agent_stop_bound.py",
-    "test_agent_stop_slot_scope.py",
     "test_import_floor_rows.py",
     "multipart_measure_child.py",
     "multipart_site_measure.py",
