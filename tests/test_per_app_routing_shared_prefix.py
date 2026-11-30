@@ -221,8 +221,8 @@ async def test_a_dynamic_rule_ban_from_the_second_app_uses_its_own_handlers(
         seen["config"] = ban_manager.config
         return True
 
-    monkeypatch.setattr(ban_manager, "is_ip_banned", not_banned)
-    monkeypatch.setattr(ban_manager, "ban_ip", record_ban)
+    monkeypatch.setattr(IPBanManager, "is_ip_banned", not_banned)
+    monkeypatch.setattr(IPBanManager, "ban_ip", record_ban)
     await second_rules.force_update()
 
     assert seen["redis"] is second.redis
@@ -652,3 +652,10 @@ async def test_the_rate_limit_feed_uses_the_callers_config_for_a_stored_ban() ->
         await ban.unban_ip(PROXY, config=second.config)
         await first.redis.close()
         await second.redis.close()
+
+
+async def test_the_shared_manager_keeps_no_patched_ban_methods_after_the_patching_test() -> (
+    None
+):
+    shared = ip_ban_manager_for(SecurityConfig())
+    assert sorted({"is_ip_banned", "ban_ip"} & set(vars(shared))) == []

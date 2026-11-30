@@ -1,5 +1,5 @@
 from collections.abc import Generator
-from unittest.mock import MagicMock, Mock
+from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
@@ -9,7 +9,7 @@ from guard_core.protocols.response_protocol import GuardResponse
 from guard_core.sync.core.checks.factory import build_default_pipeline
 from guard_core.sync.core.checks.pipeline import SecurityCheckPipeline
 from guard_core.sync.decorators import SecurityDecorator
-from guard_core.sync.handlers.ipban_handler import ip_ban_manager
+from guard_core.sync.handlers.ipban_handler import IPBanManager, ip_ban_manager
 from tests.test_sync.conftest import SyncMockGuardRequest
 from tests.test_sync.test_core.conftest import build_middleware
 
@@ -107,10 +107,19 @@ def test_a_non_redis_check_error_still_answers_500_without_retry_after(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        ip_ban_manager, "is_ip_banned", MagicMock(side_effect=RuntimeError("boom"))
+        IPBanManager, "is_ip_banned", MagicMock(side_effect=RuntimeError("boom"))
     )
 
     response = _response(_pipeline())
 
     assert response.status_code == 500
     assert "Retry-After" not in response.headers
+
+
+def test_the_shared_manager_keeps_no_patched_is_ip_banned_after_the_500_test() -> None:
+    assert "is_ip_banned" not in vars(ip_ban_manager)
+
+
+def test_a_class_level_is_ip_banned_patch_reaches_the_shared_manager() -> None:
+    with patch.object(IPBanManager, "is_ip_banned", MagicMock(return_value=True)):
+        assert ip_ban_manager.is_ip_banned("203.0.113.9") is True
