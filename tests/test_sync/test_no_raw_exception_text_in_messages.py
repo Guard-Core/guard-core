@@ -74,10 +74,17 @@ def _raw_exception_text_in(source: str) -> list[tuple[int, str, str]]:
 
 def _guard_core_loggers_left_unmasked(source: str) -> list[int]:
     tree = ast.parse(source)
+    masking_names = {
+        alias.asname or alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+        if alias.name == "masking_tracebacks"
+    }
     masked = {
         id(arg)
         for node in ast.walk(tree)
-        if isinstance(node, ast.Call) and ast.unparse(node.func) == "masking_tracebacks"
+        if isinstance(node, ast.Call) and ast.unparse(node.func) in masking_names
         for arg in node.args
     }
     lines = []
@@ -168,8 +175,33 @@ def test_the_scan_refuses_an_engine_logger_made_without_the_mask(
     assert _guard_core_loggers_left_unmasked(source)
 
 
-def test_the_scan_allows_an_engine_logger_made_with_the_mask() -> None:
-    source = (
-        'log = masking_tracebacks(logging.getLogger("guard_core.sync.handlers.x"))\n'
-    )
+_IMPORT = "from guard_core.sync._utils.sensitive_names import masking_tracebacks"
+_ALIASED = f"{_IMPORT} as _masking_tracebacks"
+_ENGINE_LOGGER = 'logging.getLogger("guard_core.sync.handlers.x")'
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        f"{_IMPORT}\nlog = masking_tracebacks({_ENGINE_LOGGER})\n",
+        f"{_ALIASED}\nlog = _masking_tracebacks({_ENGINE_LOGGER})\n",
+    ],
+    ids=["public-name", "alias"],
+)
+def test_the_scan_allows_an_engine_logger_made_with_the_mask(source: str) -> None:
     assert _guard_core_loggers_left_unmasked(source) == []
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        f"{_ALIASED}\nlog = {_ENGINE_LOGGER}\n",
+        f"{_ALIASED}\nlog = other({_ENGINE_LOGGER})\n",
+        f"{_ALIASED}\nlog = masking_tracebacks({_ENGINE_LOGGER})\n",
+        f"from guard_core.x import other as _masking_tracebacks\n"
+        f"log = _masking_tracebacks({_ENGINE_LOGGER})\n",
+    ],
+    ids=["plain", "other-function", "alias-not-the-bound-name", "other-aliased"],
+)
+def test_the_scan_refuses_what_the_helper_import_does_not_cover(source: str) -> None:
+    assert _guard_core_loggers_left_unmasked(source)
