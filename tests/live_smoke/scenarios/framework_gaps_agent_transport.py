@@ -1,4 +1,5 @@
 import json
+import time
 from typing import Any
 
 from tests.live_smoke.driver import ScenarioContext, wait_until
@@ -228,3 +229,67 @@ def on_error_hook_records_transport_failure(ctx: ScenarioContext) -> None:
 
     healthy = ctx.client.get("/basic/health")
     assert healthy.status_code == 200
+
+
+STOP_HELD_INGEST_SECONDS = 20.0
+STOP_TIMEOUT_SECONDS = 1.0
+STOP_ELAPSED_MARGIN_SECONDS = 9.0
+
+STOP_TIMEOUT_CONFIG = {
+    "enable_agent": True,
+    "agent_api_key": AGENT_API_KEY,
+    "agent_endpoint": AGENT_ENDPOINT,
+    "agent_timeout": 30,
+    "agent_stop_timeout": STOP_TIMEOUT_SECONDS,
+    "agent_retry_attempts": 0,
+    "agent_buffer_size": 100,
+    "agent_flush_interval": 120,
+    "auto_ban_threshold": 1000,
+    "rate_limit": 1000,
+    "excluded_detection_headers": EXCLUDED_HEADERS,
+    "smoke_workers": 1,
+}
+
+
+def _held_stub_requests(ctx: ScenarioContext) -> int:
+    # the state poll is itself in flight while the stub snapshots its counter
+    return int(_debug_state(ctx).get("in_flight", 0)) - 1
+
+
+@scenario(covers={"agent_stop_timeout"}, config=STOP_TIMEOUT_CONFIG)
+def agent_stop_timeout_bounds_the_last_flush_of_a_stop(ctx: ScenarioContext) -> None:
+    _reset_agent(ctx)
+    ctx.client.get("/basic/ip", params={"q": "hello"}, headers=BADBOT_HEADERS)
+    assert _events_request(ctx) is None, (
+        "the event must still sit in the buffer (agent_flush_interval=120) so that "
+        "only the last flush of the stop sends it"
+    )
+
+    _set_agent_delay(ctx, STOP_HELD_INGEST_SECONDS)
+    try:
+        started = time.monotonic()
+        stopped = ctx.client.post(
+            "/smoke/agent-stop", timeout=STOP_HELD_INGEST_SECONDS + 15.0
+        )
+        elapsed = time.monotonic() - started
+
+        assert stopped.status_code == 200 and stopped.json() == {"stopped": True}, (
+            stopped.text
+        )
+        held = _held_stub_requests(ctx)
+        assert elapsed < STOP_TIMEOUT_SECONDS + STOP_ELAPSED_MARGIN_SECONDS, (
+            f"agent_stop_timeout={STOP_TIMEOUT_SECONDS} with agent_timeout=30 should "
+            f"end the stop's last flush after about {STOP_TIMEOUT_SECONDS}s while the "
+            f"stub holds ingest for {STOP_HELD_INGEST_SECONDS}s; the stop took "
+            f"{elapsed:.1f}s"
+        )
+        assert held >= 1, (
+            "the stub must still be holding the last flush when the stop ends; "
+            f"held={held} after {elapsed:.1f}s"
+        )
+    finally:
+        wait_until(
+            lambda: _held_stub_requests(ctx) == 0,
+            timeout=STOP_HELD_INGEST_SECONDS + 10.0,
+        )
+        _set_agent_delay(ctx, 0.0)

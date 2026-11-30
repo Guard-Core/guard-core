@@ -72,7 +72,12 @@ def _smoke_apply_overrides() -> None:
     merged["on_block"] = _smoke_on_block
     merged["on_error"] = _smoke_on_error
     merged["exclude_paths"] = sorted(
-        {*merged.get("exclude_paths", []), "/smoke/nonce", "/smoke/agent-config"}
+        {
+            *merged.get("exclude_paths", []),
+            "/smoke/nonce",
+            "/smoke/agent-config",
+            "/smoke/agent-stop",
+        }
     )
 
     if smoke_body_reading_modifier:
@@ -132,6 +137,18 @@ async def smoke_agent_config_route() -> dict[str, object]:
         if data.get(field):
             data[field] = "***MASKED***"
     return {"enabled": True, **data}
+
+
+@router.post("/smoke/agent-stop")
+async def smoke_agent_stop_route() -> dict[str, object]:
+    # The example app never stops the agent at shutdown, so the stop the agent
+    # runs on a host's own shutdown path is driven by hand, through the handler
+    # the middleware itself initialised.
+    handler = guard.agent_handler
+    if handler is None:
+        return {"stopped": False}
+    await handler.stop()
+    return {"stopped": True}
 
 
 @router.get("/smoke/authz-header")
