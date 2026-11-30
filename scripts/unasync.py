@@ -132,6 +132,7 @@ SKIP_TESTS = {
     "test_maintainability_rank.py",
     "test_markdown_python_blocks.py",
     "test_any_ratchet.py",
+    "test_no_type_cast_in_guard_core.py",
     "test_config_docs_parity.py",
     "test_release_notes_parity.py",
     "test_vulture_scans_the_code.py",

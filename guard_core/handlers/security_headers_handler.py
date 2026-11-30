@@ -1,12 +1,12 @@
 import logging
 import threading
-from typing import TYPE_CHECKING, cast, overload
+from typing import TYPE_CHECKING, overload
 
 from cachetools import TTLCache
 
 from guard_core._redis_enablement import redis_is_configured
 from guard_core._security_headers_override import OverrideRecord
-from guard_core._utils.app_scope import ScopedRedisHandler
+from guard_core._utils.app_scope import ScopedRedisHandler, ScopedToApp
 from guard_core.handlers._security_headers_cache import (
     HotHeadersCache,
     SecurityHeadersCacheMixin,
@@ -41,13 +41,13 @@ class _SharedManagerRedisHandler(ScopedRedisHandler):
 
     def __get__(
         self, instance: object | None, owner: type | None = None
-    ) -> "_SharedManagerRedisHandler | _AppRedis | None":
+    ) -> "ScopedToApp[_AppRedis | None] | _AppRedis | None":
         if instance is None:
             return self
         if getattr(type(instance), "_instance", None) is not instance:
             held: _AppRedis | None = instance.__dict__.get(self._name)
             return held
-        return cast("_AppRedis | None", super().__get__(instance, owner))
+        return super().__get__(instance, owner)
 
 
 class ResolvedHeaders(dict[str, str]):
