@@ -21,7 +21,7 @@ from guard_core.sync._utils.scan_remainder import (
     _scan_surface_remainder,
     _SurfaceRemainder,
 )
-from guard_core.sync._utils.sensitive_names import name_is_sensitive
+from guard_core.sync._utils.sensitive_names import mask_name_shapes, name_is_sensitive
 from guard_core.sync._utils.source_path_shapes import (
     SHAPE_KEYS,
     BenignShapePath,
@@ -124,7 +124,8 @@ def _scan_json_dict_entry_key(
         patterns=patterns,
     )
     if name_hit[0]:
-        return True, f"JSON key '{key_display}': {name_hit[1]}", name_hit[2]
+        shown = "[REDACTED]" if redact_keys else mask_name_shapes(key_str)
+        return True, f"JSON key '{shown}': {name_hit[1]}", name_hit[2]
     return False, "", []
 
 

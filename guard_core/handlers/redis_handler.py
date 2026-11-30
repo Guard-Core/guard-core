@@ -26,6 +26,7 @@ from guard_core._redis_exceptions import (
     RedisTimeoutError,
 )
 from guard_core._utils.app_scope import WeakableConfig
+from guard_core._utils.request_logging import redact_blob_for_display
 from guard_core.core.events.event_types import (
     EVENT_REDIS_CONNECTION,
     EVENT_REDIS_ERROR,
@@ -242,6 +243,15 @@ class RedisManager(RedisOutageMixin, RedisBanStrikeMixin):
     async def initialize_agent(self, agent_handler: redis_types.EventSink) -> None:
         self.agent_handler = agent_handler
 
+    def _redacted_error_text(self, error: BaseException) -> str:
+        config = self.config
+        return redact_blob_for_display(
+            str(error),
+            config.log_sensitive_params,
+            config.log_sensitive_body_fields,
+            config.log_sensitive_headers,
+        )
+
     async def _send_redis_event(
         self, event_type: str, action_taken: str, reason: str, **kwargs: object
     ) -> None:
@@ -389,12 +399,13 @@ class RedisManager(RedisOutageMixin, RedisBanStrikeMixin):
 
         except Exception as e:
             if self._reconnect_gate().report_due():
-                self.logger.error(f"Redis connection failed: {str(e)}")
+                error_text = self._redacted_error_text(e)
+                self.logger.error(f"Redis connection failed: {error_text}")
 
                 await self._send_redis_event(
                     event_type=EVENT_REDIS_ERROR,
                     action_taken="connection_failed",
-                    reason=f"Redis connection failed: {str(e)}",
+                    reason=f"Redis connection failed: {error_text}",
                     redis_url=_redact_redis_url(url),
                     error_type="connection_error",
                 )
@@ -494,12 +505,13 @@ class RedisManager(RedisOutageMixin, RedisBanStrikeMixin):
         the client and returns, so the caller re-raises it as it was."""
         if isinstance(error, RedisConnectionError | AttributeError):
             await self._degrade_on_outage(client, error)
-            self.logger.error(f"Redis operation failed: {str(error)}")
+            error_text = self._redacted_error_text(error)
+            self.logger.error(f"Redis operation failed: {error_text}")
 
             await self._send_redis_event(
                 event_type=EVENT_REDIS_ERROR,
                 action_taken="operation_failed",
-                reason=f"Redis operation failed: {str(error)}",
+                reason=f"Redis operation failed: {error_text}",
                 error_type="operation_error",
             )
 
@@ -507,12 +519,13 @@ class RedisManager(RedisOutageMixin, RedisBanStrikeMixin):
         await self._degrade_on_outage(client, error)
 
     async def _raise_operation_failure(self, error: Exception, name: str) -> NoReturn:
-        self.logger.error(f"Redis operation failed: {str(error)}")
+        error_text = self._redacted_error_text(error)
+        self.logger.error(f"Redis operation failed: {error_text}")
 
         await self._send_redis_event(
             event_type=EVENT_REDIS_ERROR,
             action_taken="safe_operation_failed",
-            reason=f"Redis safe operation failed: {str(error)}",
+            reason=f"Redis safe operation failed: {error_text}",
             error_type="safe_operation_error",
             function_name=name,
         )

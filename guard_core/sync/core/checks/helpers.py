@@ -17,6 +17,7 @@ from guard_core.exceptions import (
 from guard_core.models import SyncSecurityConfig, ThreatBanConfig
 from guard_core.sync._utils.access_control import load_geo_database_for_route_rules
 from guard_core.sync._utils.nat64 import DEFAULT_NAT64_TABLE, Nat64Table
+from guard_core.sync._utils.request_logging import redact_blob_for_display
 from guard_core.sync.core.checks._shared_strikes import (
     SharedStrikes,
     StrikeReport,
@@ -669,11 +670,18 @@ def _emit_ban_escalation_failed(
     client_ip: str,
     error: Exception,
 ) -> None:
+    config = middleware.config
+    error_text = redact_blob_for_display(
+        str(error),
+        config.log_sensitive_params,
+        config.log_sensitive_body_fields,
+        config.log_sensitive_headers,
+    )
     middleware.event_bus.send_middleware_event(
         event_type=EVENT_IP_BAN_FAILED,
         request=request,
         action_taken="ban_not_applied",
-        reason=f"Escalation ban failed for {client_ip}: {error}",
+        reason=f"Escalation ban failed for {client_ip}: {error_text}",
         ip_address=client_ip,
     )
 

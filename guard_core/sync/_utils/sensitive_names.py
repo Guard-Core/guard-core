@@ -1,5 +1,5 @@
 import re
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from functools import lru_cache
 from urllib.parse import quote, unquote
 
@@ -68,6 +68,9 @@ _PATTERNS = LazyPatterns(
         "_EMAIL_VALUE": (r"[^@\s/]+@[^@\s/]+\.[A-Za-z]{2,}", 0),
         "_TOKEN_VALUE": (r"[A-Za-z0-9_\-.~+=]{20,}", 0),
         "_CREDENTIAL_RUN": (_CREDENTIAL_RUN_SOURCE, 0),
+        "_EMAIL_DOMAIN": (r"[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){1,8}", 0),
+        "_EMAIL_LOCAL_REVERSED": (r"[A-Za-z0-9._%+-]+", 0),
+        "_URL_AUTHORITY_END": (r"[/?\s\"']", 0),
         "_TOKEN_CLASS_BOUNDARY": (
             r"(?<=[a-z])(?=[A-Z])|(?<=[0-9])(?=[A-Za-z])|(?<=[A-Za-z])(?=[0-9])",
             0,
@@ -100,11 +103,102 @@ def contains_credential_run(text: str) -> bool:
     return _PATTERNS["_CREDENTIAL_RUN"].search(text) is not None
 
 
+_EMAIL_LOCAL_MAX = 64
+
+
+def _email_local_length(text: str, at: int, floor: int) -> int:
+    behind = text[max(at - _EMAIL_LOCAL_MAX, floor) : at][::-1]
+    run = _PATTERNS["_EMAIL_LOCAL_REVERSED"].match(behind)
+    return 0 if run is None else run.end()
+
+
+def mask_email_runs(text: str) -> str:
+    """Each email address inside ``text`` becomes ``[REDACTED]``; the text around
+    it stays. Gated on ``@`` and expanded around each one in bounded steps (64
+    characters back, at most 9 labels forward), so the work is linear in the text
+    length: a plain regex search from every start is quadratic on a long run."""
+    at = text.find("@")
+    if at < 0:
+        return text
+    out: list[str] = []
+    kept = 0
+    while at >= 0:
+        domain = _PATTERNS["_EMAIL_DOMAIN"].match(text, at + 1)
+        local = _email_local_length(text, at, kept) if domain is not None else 0
+        if domain is None or not local:
+            at = text.find("@", at + 1)
+            continue
+        out.extend((text[kept : at - local], "[REDACTED]"))
+        kept = domain.end()
+        at = text.find("@", kept)
+    out.append(text[kept:])
+    return "".join(out)
+
+
+_URL_AUTHORITY_MAX = 512
+
+
+def mask_url_userinfo(text: str) -> str:
+    """``scheme://user:PASSWORD@host`` becomes ``scheme://user:[REDACTED]@host``.
+
+    The authority runs from ``://`` to the first ``/``, ``?``, whitespace or quote
+    (at most 512 characters; a ``#`` does not end it, because a password may hold
+    one) and its userinfo ends at the LAST ``@`` in it, so an ``@`` inside the
+    user or the password does not cut the mask short. The mask runs from the first
+    ``:`` of the userinfo to that ``@``. Every step is a ``find`` or ``rfind`` over
+    a bounded window, so the work is linear in the text length."""
+    if "://" not in text or "@" not in text:
+        return text
+    out: list[str] = []
+    kept = 0
+    scheme_end = text.find("://")
+    while scheme_end >= 0:
+        start = scheme_end + 3
+        window = text[start : start + _URL_AUTHORITY_MAX]
+        ended = _PATTERNS["_URL_AUTHORITY_END"].search(window)
+        authority = window if ended is None else window[: ended.start()]
+        at = authority.rfind("@")
+        colon = authority.find(":")
+        if 0 <= colon < at:
+            out.extend((text[kept : start + colon + 1], "[REDACTED]"))
+            kept = start + at
+        scheme_end = text.find("://", start + len(authority))
+    out.append(text[kept:])
+    return "".join(out)
+
+
+def _masked_through_decoding(text: str, mask: Callable[[str], str]) -> str:
+    if "%" not in text:
+        return mask(text)
+    decoded = _bounded_percent_decode(text, unquote)
+    masked = mask(decoded)
+    return text if masked == decoded else quote(masked, safe=_REQUOTE_SAFE)
+
+
+def _credential_runs(text: str) -> str:
+    return str(_PATTERNS["_CREDENTIAL_RUN"].sub("[REDACTED]", text))
+
+
 def mask_credential_runs(text: str) -> str:
     """Each well-known credential shape inside ``text`` (also percent-encoded)
     becomes ``[REDACTED]``; the text around it stays."""
-    if "%" not in text:
-        return _PATTERNS["_CREDENTIAL_RUN"].sub("[REDACTED]", text)
-    decoded = _bounded_percent_decode(text, unquote)
-    masked = _PATTERNS["_CREDENTIAL_RUN"].sub("[REDACTED]", decoded)
-    return text if masked == decoded else quote(masked, safe=_REQUOTE_SAFE)
+    return _masked_through_decoding(text, _credential_runs)
+
+
+def _text_shapes(text: str) -> str:
+    return mask_email_runs(mask_url_userinfo(_credential_runs(text)))
+
+
+def mask_text_shapes(text: str) -> str:
+    """Credential runs, the password of a URL's userinfo and email addresses,
+    also percent-encoded: what every shown text passes through."""
+    return _masked_through_decoding(text, _text_shapes)
+
+
+def mask_name_shapes(name: str) -> str:
+    """A request-derived name as it may be written into a reason or a log line:
+    a credential run or an email address inside it is masked and the rest stays.
+    Never ``name_is_sensitive``: that decides about a name's VALUE, and the
+    carrier's name (``password``, ``Authorization``) stays named. Accepted limit:
+    a random token with no known prefix, used as a name, is shown."""
+    return mask_email_runs(mask_credential_runs(name))

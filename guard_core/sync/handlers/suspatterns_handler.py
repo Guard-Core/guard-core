@@ -32,6 +32,7 @@ from guard_core.sync._utils.detection_scan import (
     _context_header_is_semantic_excluded,
     _whole_value_rows_only,
 )
+from guard_core.sync._utils.sensitive_names import mask_name_shapes
 from guard_core.sync.detection_engine import (
     ContentPreprocessor,
     PatternCompiler,
@@ -1147,15 +1148,16 @@ class SusPatternsManager(_SusPatternsViewsMixin):
         threat_categories = _collect_threat_categories(threats)
 
         pattern_matched = _redact_pattern_source(pattern_info, self)
+        sent_context = mask_name_shapes(context)
 
         self._send_pattern_event(
             event_type=EVENT_PATTERN_DETECTED,
             ip_address=ip_address,
             action_taken="threat_detected",
-            reason=f"Threat detected in {context}",
+            reason=f"Threat detected in {sent_context}",
             pattern_matched=pattern_matched,
             pattern=pattern_matched,
-            context=context,
+            context=sent_context,
             content_preview=_sanitize_for_reporting(capped_preview),
             threat_score=threat_score,
             threats=len(threats),

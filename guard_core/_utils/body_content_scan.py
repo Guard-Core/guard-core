@@ -64,6 +64,7 @@ from guard_core._utils.scan_remainder import (
 )
 from guard_core._utils.sensitive_names import (
     has_sensitive_name_token,
+    mask_name_shapes,
     name_is_sensitive,
 )
 from guard_core.protocols.request_protocol import GuardRequest, GuardRequestHeaders
@@ -332,14 +333,14 @@ async def _scan_excluded_header_component(
         detected, trigger, threats = _check_always_scan_header(key)
         if detected:
             _log_detected_component(key, f"header name '{key}'", client_ip, log_level)
-            return True, f"Header name '{key}': {trigger}", threats
+            return True, f"Header name '{mask_name_shapes(key)}': {trigger}", threats
         detected, trigger, threats = _check_always_scan_header(value)
         if detected:
             display = redact_blob_preview_for_display(
                 value, sensitive_params, sensitive_body_fields, sensitive_headers
             )
             _log_detected_component(display, f"header '{key}'", client_ip, log_level)
-            return True, f"Header '{key}': {trigger}", threats
+            return True, f"Header '{mask_name_shapes(key)}': {trigger}", threats
 
     effective_categories = _excluded_header_effective_categories(
         key, value, enabled_categories, internal_host
@@ -391,7 +392,7 @@ async def _scan_normal_header_component(
             patterns=patterns,
         )
         if detected:
-            return True, f"Header name '{key}': {trigger}", threats
+            return True, f"Header name '{mask_name_shapes(key)}': {trigger}", threats
     json_redact_all = None
     if content_preview is None:
         content_preview = _lazy_display(
@@ -414,7 +415,7 @@ async def _scan_normal_header_component(
         patterns=patterns,
     )
     if detected:
-        return True, f"Header '{key}': {trigger}", threats
+        return True, f"Header '{mask_name_shapes(key)}': {trigger}", threats
     return None
 
 
@@ -804,7 +805,7 @@ async def _scan_body_field(
     _log_detected_component(
         resolved if resolved is not None else value, label, client_ip, log_level
     )
-    return True, f"Request body field '{label}': {trigger}", threats
+    return True, f"Request body field '{mask_name_shapes(label)}': {trigger}", threats
 
 
 async def _scan_blob_body_leaves(

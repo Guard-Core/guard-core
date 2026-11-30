@@ -25,7 +25,7 @@ from guard_core._utils.scan_remainder import (
     _SurfaceRemainder,
     _wire_pair,
 )
-from guard_core._utils.sensitive_names import name_is_sensitive
+from guard_core._utils.sensitive_names import mask_name_shapes, name_is_sensitive
 from guard_core.detection_engine.binary_islands import (
     extract_binary_islands,
     value_is_binary_like,
@@ -63,7 +63,11 @@ async def _scan_form_field(
         patterns=patterns,
     )
     if name_hit[0]:
-        return True, f"Form field name '{name}': {name_hit[1]}", name_hit[2]
+        return (
+            True,
+            f"Form field name '{mask_name_shapes(name)}': {name_hit[1]}",
+            name_hit[2],
+        )
     hit = await _scan_body_field(
         value,
         name,
@@ -386,7 +390,11 @@ async def _scan_multipart_part(
         patterns=patterns,
     )
     if name_hit[0]:
-        return True, f"Multipart field name '{label}': {name_hit[1]}", name_hit[2]
+        return (
+            True,
+            f"Multipart field name '{mask_name_shapes(label)}': {name_hit[1]}",
+            name_hit[2],
+        )
     hit = await _scan_body_field(
         value,
         label,
