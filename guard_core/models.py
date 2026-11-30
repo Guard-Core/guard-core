@@ -477,6 +477,8 @@ class SecurityConfig(_SecurityConfigFields[RequestT]):
             _require_recidive_cap_covers_auto_ban(self)
         return self
 
+    # A hash with no key would show a bare digest anyone can recompute, so the
+    # missing key is refused here and again on assignment of either field.
     @model_validator(mode="after")
     def validate_log_ip_hash_secret(self) -> Self:
         if self.__dict__["log_client_ip"] == "hash":

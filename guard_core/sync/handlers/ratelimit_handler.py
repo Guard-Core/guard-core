@@ -434,6 +434,8 @@ def _report_by_ip_block(
         f"({request_count} requests in {tier.window}s window)"
     )
     if config.log_suspicious_level and "rate_limit" not in config.muted_check_logs:
+        # the reason names the client: the line shows the address as log_client_ip
+        # says, while the event below keeps it
         _by_ip_logger.log(
             getattr(logging, config.log_suspicious_level), log_ip_text(reason, config)
         )
