@@ -111,6 +111,56 @@ OPAQUE_VPN_CASES = [
         f"{_opaque('url-left', urlsafe=True)}adana-nab{_opaque('url-right', True)}",
     ),
 ]
+
+
+def _b64url_json(claims: dict[str, str]) -> str:
+    text = json.dumps(claims, separators=(",", ":"))
+    return base64.urlsafe_b64encode(text.encode()).decode().rstrip("=")
+
+
+def _signed_token(subject: str, signature: str) -> str:
+    header = _b64url_json({"alg": "RS256"})
+    return f"{header}.{_b64url_json({'sub': subject})}.{signature}"
+
+
+def _urlsafe(seed: str) -> str:
+    return _opaque(seed, urlsafe=True)
+
+
+OPAQUE_TOKEN_CASES = [
+    *(
+        (
+            f"opaque_token_holds_a_bordered_{word.lower().replace('-', '_')}",
+            "request_body" if index % 2 else "query_param",
+            f"{_urlsafe(f'token-left-{word}')}-{word}_{_urlsafe(f'token-right-{word}')}",
+        )
+        for index, word in enumerate(_PANEL_WORDS)
+    ),
+    (
+        "opaque_signed_token_holds_a_bordered_myvpn",
+        "request_body",
+        _signed_token("1", f"{_urlsafe('jwt-left')}-myvpn_{_urlsafe('jwt-right')}"),
+    ),
+    (
+        "opaque_token_with_a_dotted_probe_after_its_padding",
+        "query_param",
+        f"{_urlsafe('dot-left')}.myvpn",
+    ),
+    (
+        "opaque_signed_token_claims_hold_a_probe_word",
+        "request_body",
+        _signed_token("myvpn-user", _urlsafe("claims-sig")),
+    ),
+    (
+        "recon_vpn_encoded_in_base64url",
+        "request_body",
+        base64.urlsafe_b64encode(b"https://198.51.100.7/myvpn/").decode().rstrip("="),
+    ),
+    ("recon_vpn_short_dashed_hostname", "query_param", "sslvpn-gw.corp.example.com"),
+    ("recon_vpn_dotted_hostname", "query_param", "sslvpn.corp.example.com"),
+    ("recon_vpn_whole_value_with_a_dash", "query_param", "my-global-protect-gw"),
+]
+
 OPAQUE_PICKLE_CASES = [
     (
         "deser_pickle_posix_global",
@@ -342,6 +392,7 @@ INCLUSION_SUITE = [
     ("recon_actuator", "url_path", "/actuator/env"),
     ("recon_django_debug", "url_path", "/admin/login/?next=/admin/"),
     *OPAQUE_VPN_CASES,
+    *OPAQUE_TOKEN_CASES,
 ]
 
 MISC_INJECTION_SUITE = [

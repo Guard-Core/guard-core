@@ -77,7 +77,7 @@
    ]
   },
   "inclusion_sensitive_recon": {
-   "case_count": 38,
+   "case_count": 54,
    "kind": "detect",
    "consumers": [
     "python",
