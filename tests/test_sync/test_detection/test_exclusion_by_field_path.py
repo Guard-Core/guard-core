@@ -169,6 +169,19 @@ def test_pin8_a_repeated_key_is_scanned_as_the_parsed_object() -> None:
     assert _flagged(_json(wrapped), {"sig"}) is True
 
 
+def test_an_escaped_payload_follows_the_same_paths() -> None:
+    escaped = "\\u003cscript\\u003ealert(1)\\u003c/script\\u003e"
+    top = f'{{"sig":"{escaped}"}}'
+    wrapped = f'{{"anything":{{"sig":"{escaped}"}}}}'
+    assert _flagged(_json(top), {"sig"}) is False
+    assert _flagged(_json(wrapped), {"sig"}) is True
+    assert _flagged(_json(wrapped), {"anything.sig"}) is False
+    assert _flagged(_json(top), {"anything.sig"}) is True
+    listed = f'{{"proofs":[{{"sig":"{escaped}"}}]}}'
+    assert _flagged(_json(listed), {"proofs[].sig"}) is False
+    assert _flagged(_json(listed), {"proofs.sig"}) is True
+
+
 def test_pin10_an_excluded_object_or_array_skips_its_whole_subtree() -> None:
     proof = {"proof": {"sig": SCRIPT, "deep": {"x": [SCRIPT]}}}
     assert _flagged(_json(proof), {"proof"}) is False
