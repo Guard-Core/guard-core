@@ -279,6 +279,19 @@ def _part_content_entries(
     return content
 
 
+def _declares_quoted_printable(lowered_name: str, lowered_value: str) -> bool:
+    return (
+        lowered_name == "content-transfer-encoding"
+        and lowered_value.strip() == "quoted-printable"
+    )
+
+
+def _declares_a_container_type(lowered_name: str, lowered_value: str) -> bool:
+    return lowered_name == "content-type" and lowered_value.lstrip().startswith(
+        ("multipart/", "message/")
+    )
+
+
 def _multipart_part_entries(part: _MultipartPart) -> list[tuple[str | None, str, str]]:
     entries: list[tuple[str | None, str, str]] = []
     name = part.get_param("name", header="content-disposition")
@@ -297,12 +310,8 @@ def _multipart_part_entries(part: _MultipartPart) -> list[tuple[str | None, str,
             "filename*" in lowered or lowered.count("filename") > 1
         ):
             filenames = _further_filenames(part, filenames)
-        quoted_printable |= (
-            key == "content-transfer-encoding" and lowered.strip() == "quoted-printable"
-        )
-        keeps_mime_framing |= key == "content-type" and lowered.lstrip().startswith(
-            ("multipart/", "message/")
-        )
+        quoted_printable |= _declares_quoted_printable(key, lowered)
+        keeps_mime_framing |= _declares_a_container_type(key, lowered)
     for each_filename in filenames:
         sanitized_filename = each_filename.replace('"', "").replace("'", "")
         entries.append((exclusion_key, label, f'filename="{sanitized_filename}"'))
