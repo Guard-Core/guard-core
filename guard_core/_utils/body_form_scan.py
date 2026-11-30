@@ -14,7 +14,7 @@ from email.message import Message
 from email.parser import Parser
 from email.policy import Compat32
 from email.utils import collapse_rfc2231_value
-from typing import TYPE_CHECKING, NamedTuple, Protocol
+from typing import TYPE_CHECKING, NamedTuple, Protocol, cast
 
 from guard_core._utils.detection_config import _DEFAULT_MAX_SCAN_VALUES
 from guard_core._utils.detection_scan import (
@@ -567,6 +567,56 @@ def _top_part_row(chunk: str) -> bool:
     return _gets_v440_row(probe)
 
 
+# A level of the walk: the parts still to split, whether they are those of a digest,
+# 0 for a part of the body, 1 for the blocks of a status part and 2 for a part under a
+# block, and the row key of the top-level part the level belongs to.
+_Level = tuple[list[str], bool, int, bool | None]
+# what a part opened at a level (0, 1 or 2) opens below it: a status part opens blocks
+_BLOCK_STATE_BELOW = {True: (1, 1, 1), False: (0, 2, 2)}
+
+
+def _plain_block_leaf(chunk: str, last: bool, row: bool | None) -> Message | None:
+    # a block that names no multipart or message type is one more leaf
+    if _MAYBE_CONTAINER.search(chunk) is not None:
+        return None
+    kept = _EOL_AT_END.sub("", chunk, count=1) if last else chunk
+    return _leaf_message("leaf", kept, row)
+
+
+def _row_of_top_part(row: bool | None, top: bool, kind: str, chunk: str) -> bool | None:
+    # a top-level part that holds parts (or a message) is the one whose key they take
+    if row is None and top and kind not in ("leaf", "hollow"):
+        return _top_part_row(chunk)
+    return row
+
+
+def _split_chunk(
+    chunk: str, level: _Level, last: bool, top: bool
+) -> tuple[Message | None, _Level | None]:
+    # The leaf a part is, or the level of parts it opens; a message/* body is unwrapped
+    # in place.
+    _parts, in_digest, in_block, row = level
+    while True:
+        plain = _plain_block_leaf(chunk, last, row) if in_block == 1 else None
+        if plain is not None:
+            return plain, None
+        kind, value = _classify_part(
+            chunk, in_digest, in_block > 0, in_block == 1 and not last
+        )
+        row = _row_of_top_part(row, top, kind, chunk)
+        if isinstance(value, list):
+            value.reverse()
+            return None, (
+                value,
+                kind == "digest",
+                _BLOCK_STATE_BELOW[kind == "blocks"][in_block],
+                row,
+            )
+        if kind != "message":
+            return _leaf_message(kind, value, row), None
+        chunk, in_digest, in_block = value, False, _BLOCK_STATE_BELOW[False][in_block]
+
+
 def _split_leaf_parts(text: str, content_type: str) -> list[Message] | None:
     root = _PARSER.parsestr(f"Content-Type: {content_type}\r\n\r\n")
     boundary = root.get_boundary()
@@ -579,41 +629,19 @@ def _split_leaf_parts(text: str, content_type: str) -> list[Message] | None:
     # Each level's parts are taken off the end of a reversed list, so a part's text
     # is let go once it is split: only the levels still open hold theirs.
     top.reverse()
-    # the third item: 0 for a part of the body, 1 for the blocks of a status part, 2 for
-    # a part under a block
-    stack = [(top, root.get_content_subtype() == "digest", 0)]
+    stack: list[_Level] = [(top, root.get_content_subtype() == "digest", 0, None)]
     del top
-    row: bool | None = None
     while stack:
-        parts, in_digest, in_block = stack[-1]
-        if not parts:
+        level = stack[-1]
+        if not level[0]:
             stack.pop()
             continue
-        chunk = parts.pop()
-        if len(stack) == 1:
-            row = None
-        if in_block == 1 and _MAYBE_CONTAINER.search(chunk) is None:
-            # a block that names no multipart or message type is one more leaf
-            kept = chunk if parts else _EOL_AT_END.sub("", chunk, count=1)
-            leaves.append(_leaf_message("leaf", kept, row))
-            continue
-        while True:
-            kind, value = _classify_part(
-                chunk, in_digest, in_block > 0, in_block == 1 and bool(parts)
-            )
-            if row is None and len(stack) == 1 and kind not in ("leaf", "hollow"):
-                row = _top_part_row(chunk)
-            if isinstance(value, list):
-                value.reverse()
-                stack.append(
-                    (value, kind == "digest", 1 if kind == "blocks" else in_block and 2)
-                )
-            elif kind == "message":
-                chunk, in_digest, in_block = value, False, in_block and 2
-                continue
-            else:
-                leaves.append(_leaf_message(kind, value, row))
-            break
+        chunk = level[0].pop()
+        leaf, opened = _split_chunk(chunk, level, not level[0], len(stack) == 1)
+        if opened is not None:
+            stack.append(opened)
+        if leaf is not None:
+            leaves.append(leaf)
     return leaves
 
 
@@ -673,7 +701,7 @@ def _feed_header_then_body(header: str, body: str | bytes) -> Message:
 
 def _leaves_of_top_level_parts(message: Message) -> list[Message]:
     leaves: list[Message] = []
-    for top in message.get_payload():
+    for top in cast("list[Message]", message.get_payload()):
         if top.is_multipart():
             row = top.get("Content-Disposition") is None or _gets_v440_row(top)
             for leaf in top.walk():
