@@ -2,7 +2,7 @@ import logging
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Protocol
 
-from guard_core._lazy_patterns import LazyPatterns
+from guard_core._lazy_patterns import LazyPatterns, module_attribute_lookup
 from guard_core.models import SyncSecurityConfig
 from guard_core.sync._utils.request_logging import (
     redact_endpoint_for_display,
@@ -36,6 +36,7 @@ _PATTERNS = LazyPatterns(
         )
     }
 )
+__getattr__ = module_attribute_lookup(_PATTERNS)
 
 
 class _CountryLookup(Protocol):
