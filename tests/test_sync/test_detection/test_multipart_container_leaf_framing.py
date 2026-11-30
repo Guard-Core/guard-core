@@ -111,3 +111,31 @@ def test_a_status_block_carries_the_defects_the_standard_parser_gives() -> None:
         )
         reference = [part for part in message.walk() if not part.is_multipart()]
         assert _shape(leaves) == _shape(reference)
+
+
+_HEADER_LINES_FILE = (
+    '--B1\r\nContent-Disposition: form-data; name="file"; filename="a.txt"\r\n'
+    "Content-Type: text/plain\r\n\r\n"
+    "Content-Type: text/plain; note=a\r\nContent-Type: text/plain; note=b\r\n"
+    "--B1--\r\n"
+)
+
+
+def test_a_file_of_header_lines_is_clean_with_its_boundaries() -> None:
+    assert _detected(_HEADER_LINES_FILE) is False
+
+
+def test_a_body_with_no_boundaries_is_scanned_as_one_text_and_flagged() -> None:
+    # Intended: with no part boundaries the fallback has no file part to tell apart,
+    # so the listed-header row reads the header-looking lines (detection over a false
+    # positive on a blob that has no boundaries).
+    detected, _trigger, _threats = _scan_multipart_body(
+        _HEADER_LINES_FILE,
+        "multipart/form-data; boundary=NOT-IN-THE-BODY",
+        set(),
+        None,
+        "127.0.0.1",
+        "c",
+        "WARNING",
+    )
+    assert detected is True
