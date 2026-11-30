@@ -60,7 +60,7 @@ config = SecurityConfig(
     ipinfo_token="test-token",
     behavior_scan_response_body=True,
     enable_redis=True,
-    redis_url="redis://localhost:6379",
+    redis_url="redis://localhost:6538",
 )
 security_config = config
 
@@ -104,7 +104,7 @@ config = SecurityConfig(
     ipinfo_token="test-token",
     behavior_scan_response_body=True,
     enable_redis=True,
-    redis_url="redis://localhost:6379",
+    redis_url="redis://localhost:6538",
 )
 security_config = config
 

@@ -14,7 +14,7 @@ from guard_core.handlers.redis_handler import RedisManager
 from guard_core.models import SecurityConfig
 from tests.conftest import suite_redis_prefix
 
-REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379")
+REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6538")
 HOST = "8.8.8.8"
 IDENTITY = "2001:db8:0:1::/64"
 HOST_IN_IDENTITY = "2001:db8:0:1::5"

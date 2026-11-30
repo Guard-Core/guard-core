@@ -6,7 +6,7 @@ from guard_core.sync.handlers.redis_handler import close_redis_client, redis_han
 
 def test_connection_kwargs_from_config() -> None:
     config = SyncSecurityConfig(
-        redis_url="redis://localhost:6379",
+        redis_url="redis://localhost:6538",
         redis_socket_timeout=0.5,
         redis_socket_connect_timeout=0.25,
         redis_health_check_interval=15,
@@ -27,7 +27,7 @@ def test_connection_kwargs_from_config() -> None:
 
 def test_connection_kwargs_retries_disabled() -> None:
     config = SyncSecurityConfig(
-        redis_url="redis://localhost:6379",
+        redis_url="redis://localhost:6538",
         redis_retries=0,
         redis_max_connections=None,
     )
@@ -41,7 +41,7 @@ def test_connection_kwargs_retries_disabled() -> None:
 
 def test_initialize_passes_connection_kwargs() -> None:
     config = SyncSecurityConfig(
-        redis_url="redis://localhost:6379",
+        redis_url="redis://localhost:6538",
         redis_socket_timeout=0.5,
         redis_socket_connect_timeout=0.25,
     )
@@ -54,7 +54,7 @@ def test_initialize_passes_connection_kwargs() -> None:
         handler.initialize()
 
     args, kwargs = mock_build.call_args
-    assert args == ("redis://localhost:6379", 100, 1.0)
+    assert args == ("redis://localhost:6538", 100, 1.0)
     assert kwargs["socket_timeout"] == 0.5
     assert kwargs["socket_connect_timeout"] == 0.25
     handler.close()
@@ -62,7 +62,7 @@ def test_initialize_passes_connection_kwargs() -> None:
 
 def test_initialize_passes_the_pool_size_and_timeout() -> None:
     config = SyncSecurityConfig(
-        redis_url="redis://localhost:6379",
+        redis_url="redis://localhost:6538",
         redis_max_connections=20,
         redis_pool_timeout=0.4,
     )
@@ -75,7 +75,7 @@ def test_initialize_passes_the_pool_size_and_timeout() -> None:
         handler.initialize()
 
     args, _ = mock_build.call_args
-    assert args == ("redis://localhost:6379", 20, 0.4)
+    assert args == ("redis://localhost:6538", 20, 0.4)
     handler.close()
 
 
@@ -84,7 +84,7 @@ def test_the_client_is_built_on_the_fast_path_pool() -> None:
     from guard_core.sync.handlers.redis_handler import _build_redis_client
 
     client = _build_redis_client(
-        "redis://localhost:6379", 7, 0.5, socket_timeout=0.5, health_check_interval=0
+        "redis://localhost:6538", 7, 0.5, socket_timeout=0.5, health_check_interval=0
     )
     pool = client.connection_pool
     try:

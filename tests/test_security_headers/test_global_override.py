@@ -44,7 +44,7 @@ GLOBAL_CSP = {"default-src": ["'self'", "https://global.example"]}
 OTHER_CSP = {"default-src": ["'none'"]}
 CLOCK_MODULE = "guard_core.handlers._security_headers_override_state"
 PULLED_OVERRIDES = override_module.PULLED_OVERRIDES
-REDIS_URL = os.getenv("REDIS_URL") or "redis://localhost:6379"
+REDIS_URL = os.getenv("REDIS_URL") or "redis://localhost:6538"
 
 
 class FakeRedis(RedisHandlerBase):

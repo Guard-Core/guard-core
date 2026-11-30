@@ -22,7 +22,7 @@ from tests.test_sync.test_dynamic_rule_revoke_owned_only import (
     _open_fleet,
 )
 
-REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379")
+REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6538")
 ATTACKER = "2001:db8:1::99"
 RULE_V6 = "2001:db8:1::1"
 IDENTITY = "2001:db8:1::/64"

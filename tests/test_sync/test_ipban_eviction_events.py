@@ -13,7 +13,7 @@ from tests.test_sync.conftest import suite_redis_prefix
 from tests.test_sync.fake_agent import mock_agent
 from tests.test_sync.ipban_redis_fake import fake_ban_redis
 
-REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379")
+REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6538")
 ADDRESSES = [f"203.0.113.{index}" for index in range(1, 6)]
 
 

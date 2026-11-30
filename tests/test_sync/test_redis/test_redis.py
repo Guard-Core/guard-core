@@ -469,7 +469,7 @@ def test_initialize_when_from_url_returns_none_skips_ping() -> None:
     from guard_core.sync.handlers.redis_handler import RedisManager
 
     RedisManager._instance = None
-    config = SyncSecurityConfig(enable_redis=True, redis_url="redis://localhost:6379")
+    config = SyncSecurityConfig(enable_redis=True, redis_url="redis://localhost:6538")
     manager = RedisManager(config)
     with patch(
         "guard_core.sync.handlers.redis_handler._build_redis_client", return_value=None
@@ -484,7 +484,7 @@ def test_initialize_twice_closes_previous_client_exactly_once() -> None:
     from guard_core.sync.handlers.redis_handler import RedisManager
 
     RedisManager._instance = None
-    config = SyncSecurityConfig(enable_redis=True, redis_url="redis://localhost:6379")
+    config = SyncSecurityConfig(enable_redis=True, redis_url="redis://localhost:6538")
     manager = RedisManager(config)
 
     first_client = MagicMock()
@@ -513,7 +513,7 @@ def test_initialize_disabled_redis_closes_existing_client() -> None:
     from guard_core.sync.handlers.redis_handler import RedisManager
 
     RedisManager._instance = None
-    config = SyncSecurityConfig(enable_redis=True, redis_url="redis://localhost:6379")
+    config = SyncSecurityConfig(enable_redis=True, redis_url="redis://localhost:6538")
     manager = RedisManager(config)
 
     existing_client = MagicMock()
@@ -534,7 +534,7 @@ def test_initialize_ping_failure_closes_new_client_before_raising() -> None:
     from guard_core.sync.handlers.redis_handler import RedisManager
 
     RedisManager._instance = None
-    config = SyncSecurityConfig(enable_redis=True, redis_url="redis://localhost:6379")
+    config = SyncSecurityConfig(enable_redis=True, redis_url="redis://localhost:6538")
     manager = RedisManager(config)
 
     failing_client = MagicMock()
@@ -558,7 +558,7 @@ def test_close_twice_does_not_raise() -> None:
     from guard_core.sync.handlers.redis_handler import RedisManager
 
     RedisManager._instance = None
-    config = SyncSecurityConfig(enable_redis=True, redis_url="redis://localhost:6379")
+    config = SyncSecurityConfig(enable_redis=True, redis_url="redis://localhost:6538")
     manager = RedisManager(config)
 
     client = MagicMock()
@@ -579,7 +579,7 @@ def test_close_stale_client_failure_is_logged_and_swallowed() -> None:
     from guard_core.sync.handlers.redis_handler import RedisManager
 
     RedisManager._instance = None
-    config = SyncSecurityConfig(enable_redis=True, redis_url="redis://localhost:6379")
+    config = SyncSecurityConfig(enable_redis=True, redis_url="redis://localhost:6538")
     manager = RedisManager(config)
 
     stale_client = MagicMock()

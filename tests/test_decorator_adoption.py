@@ -17,7 +17,7 @@ from guard_core.handlers.ipban_handler import ip_ban_manager, ip_ban_manager_for
 from guard_core.handlers.redis_handler import RedisManager
 from guard_core.models import SecurityConfig
 
-REDIS_URL = os.getenv("REDIS_URL") or "redis://localhost:6379"
+REDIS_URL = os.getenv("REDIS_URL") or "redis://localhost:6538"
 _RATE_LIMIT_LINE = "the rate limits of these routes stay on"
 
 

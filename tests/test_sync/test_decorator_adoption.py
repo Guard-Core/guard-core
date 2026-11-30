@@ -16,7 +16,7 @@ from guard_core.sync.handlers.behavior_handler import BehaviorRule, BehaviorTrac
 from guard_core.sync.handlers.ipban_handler import ip_ban_manager, ip_ban_manager_for
 from guard_core.sync.handlers.redis_handler import RedisManager
 
-REDIS_URL = os.getenv("REDIS_URL") or "redis://localhost:6379"
+REDIS_URL = os.getenv("REDIS_URL") or "redis://localhost:6538"
 _RATE_LIMIT_LINE = "the rate limits of these routes stay on"
 
 
