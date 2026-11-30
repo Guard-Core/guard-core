@@ -179,3 +179,8 @@ def test_the_pipeline_error_records_carry_the_masked_path(
     check = MagicMock()
     check.check_name = "c"
     assert pipeline._log_extra(check, request)["path"] == "/files/[REDACTED]"
+
+
+def test_a_double_encoded_credential_in_a_path_segment_is_masked() -> None:
+    secret = FAMILIES["stripe-sk-live"].replace("_", "%255F")
+    assert redact_url_for_display(f"/k/{secret}", None) == "/k/[REDACTED]"

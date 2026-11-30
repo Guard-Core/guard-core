@@ -96,6 +96,10 @@ def value_is_email_or_secret_token(value: str) -> bool:
 _REQUOTE_SAFE = "[]/=&;:,@+"
 
 
+def contains_credential_run(text: str) -> bool:
+    return _PATTERNS["_CREDENTIAL_RUN"].search(text) is not None
+
+
 def mask_credential_runs(text: str) -> str:
     """Each well-known credential shape inside ``text`` (also percent-encoded)
     becomes ``[REDACTED]``; the text around it stays."""

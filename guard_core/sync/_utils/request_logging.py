@@ -23,6 +23,7 @@ from guard_core.sync._utils.pair_redaction import (
 )
 from guard_core.sync._utils.pair_value_scan import _QUOTE_CHARS
 from guard_core.sync._utils.sensitive_names import (
+    contains_credential_run,
     has_sensitive_name_token,
     mask_credential_runs,
     name_is_sensitive,
@@ -102,14 +103,24 @@ def _redact_json_or_pairs_segment(
     sensitive: frozenset[str],
     sensitive_body_fields: frozenset[str],
     max_depth: int,
+    decoded: str | None = None,
 ) -> str:
-    decoded = _bounded_percent_decode(segment, unquote)
+    if decoded is None:
+        decoded = _bounded_percent_decode(segment, unquote)
     redacted_text = _json_redact_text(
         decoded, sensitive, sensitive_body_fields, max_depth
     )
     if redacted_text is not None:
         return quote(redacted_text, safe="")
     return _redact_pairs_in_text(segment, sensitive, sensitive_body_fields, max_depth)
+
+
+def _masked_when_credentialed(redacted: str, decoded: str) -> str:
+    """``redacted`` with credential runs masked, decoding it again only when the
+    already decoded source shows one."""
+    return (
+        mask_credential_runs(redacted) if contains_credential_run(decoded) else redacted
+    )
 
 
 def _redact_path_segment(
@@ -119,11 +130,12 @@ def _redact_path_segment(
     max_depth: int,
 ) -> str:
     proper, sep, rest = segment.partition(";")
+    decoded_proper = _bounded_percent_decode(proper, unquote)
     redacted_proper = (
         "[REDACTED]"
-        if value_is_email_or_secret_token(unquote(proper))
+        if value_is_email_or_secret_token(decoded_proper)
         else _redact_json_or_pairs_segment(
-            proper, sensitive, sensitive_body_fields, max_depth
+            proper, sensitive, sensitive_body_fields, max_depth, decoded_proper
         )
     )
     if not sep:
@@ -135,13 +147,12 @@ def _redact_path_segment(
 
 
 def _redact_whole_path_as_json(
-    path: str,
+    prefix: str,
+    decoded: str,
     sensitive: frozenset[str],
     sensitive_body_fields: frozenset[str],
     max_depth: int,
 ) -> str | None:
-    prefix = "/" if path.startswith("/") else ""
-    decoded = _bounded_percent_decode(path[len(prefix) :], unquote)
     redacted_text = _json_redact_text(
         decoded, sensitive, sensitive_body_fields, max_depth
     )
@@ -182,17 +193,20 @@ def _redact_sensitive_path(
     sensitive_body_fields: frozenset[str],
     max_depth: int,
 ) -> str:
+    prefix = "/" if path.startswith("/") else ""
+    decoded = _bounded_percent_decode(path[len(prefix) :], unquote)
     whole = _redact_whole_path_as_json(
-        path, sensitive, sensitive_body_fields, max_depth
+        prefix, decoded, sensitive, sensitive_body_fields, max_depth
     )
-    if whole is not None:
-        return mask_credential_runs(whole)
-    return mask_credential_runs(
-        "/".join(
+    redacted = (
+        whole
+        if whole is not None
+        else "/".join(
             _redact_path_segment(segment, sensitive, sensitive_body_fields, max_depth)
             for segment in _split_path_segments(path)
         )
     )
+    return _masked_when_credentialed(redacted, decoded)
 
 
 def _merge_sensitive_log_body_fields(extra: frozenset[str] | None) -> frozenset[str]:
@@ -235,6 +249,21 @@ def _redact_netloc_password(netloc: str) -> str:
     return f"{user}:[REDACTED]@{hostport}"
 
 
+def _redact_query_or_fragment(
+    text: str,
+    sensitive: frozenset[str],
+    sensitive_body_fields: frozenset[str],
+    max_depth: int,
+) -> str:
+    decoded = _bounded_percent_decode(text, unquote)
+    return _masked_when_credentialed(
+        _redact_json_or_pairs_segment(
+            text, sensitive, sensitive_body_fields, max_depth, decoded
+        ),
+        decoded,
+    )
+
+
 def redact_url_for_display(
     url: str,
     sensitive_params: frozenset[str] | None,
@@ -258,11 +287,11 @@ def redact_url_for_display(
         and redacted_path == parts.path
     ):
         return escaped_url
-    redacted_query = mask_credential_runs(
-        _redact_json_or_pairs_segment(parts.query, sensitive, body_fields, max_depth)
+    redacted_query = _redact_query_or_fragment(
+        parts.query, sensitive, body_fields, max_depth
     )
-    redacted_fragment = mask_credential_runs(
-        _redact_json_or_pairs_segment(parts.fragment, sensitive, body_fields, max_depth)
+    redacted_fragment = _redact_query_or_fragment(
+        parts.fragment, sensitive, body_fields, max_depth
     )
     return urlunsplit(
         (
@@ -326,15 +355,18 @@ def redact_blob_for_display(
         sensitive_params, body_fields, sensitive_headers
     )
     json_redacted = _json_redact_text(text, sensitive, body_fields, max_depth)
+    decoded = text
     if json_redacted is None:
-        json_redacted = _json_redact_text(
-            _bounded_percent_decode(text), sensitive, body_fields, max_depth
-        )
+        decoded = _bounded_percent_decode(text)
+        json_redacted = _json_redact_text(decoded, sensitive, body_fields, max_depth)
+    elif "%" in text:
+        decoded = _bounded_percent_decode(text)
     if json_redacted is not None:
-        return mask_credential_runs(json_redacted)
+        return _masked_when_credentialed(json_redacted, decoded)
     xml_redacted = _redact_xml_elements(text, sensitive)
-    return mask_credential_runs(
-        _redact_pairs_in_text(xml_redacted, sensitive, body_fields, max_depth)
+    return _masked_when_credentialed(
+        _redact_pairs_in_text(xml_redacted, sensitive, body_fields, max_depth),
+        decoded,
     )
 
 

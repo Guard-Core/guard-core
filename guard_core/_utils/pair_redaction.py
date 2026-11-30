@@ -1,34 +1,17 @@
 import re
-from collections.abc import Callable
-from urllib.parse import unquote, unquote_plus
+from urllib.parse import unquote
 
 from guard_core._lazy_patterns import LazyPatterns, module_attribute_lookup
 from guard_core._utils.pair_hidden_assign import _handle_no_literal_assign
 from guard_core._utils.pair_value_scan import (
     _JSON_LIKELY_CHARS,
     _QUOTE_CHARS,
+    _bounded_percent_decode,
     _redact_sensitive_pair_value,
     _try_redact_json_span,
 )
 from guard_core._utils.pair_value_scan import _PATTERNS as _PAIR_VALUE_PATTERNS
 from guard_core._utils.sensitive_names import name_is_sensitive
-
-_MAX_DECODE_ROUNDS = 3
-
-
-def _bounded_percent_decode(
-    text: str, decode_fn: Callable[[str], str] = unquote_plus
-) -> str:
-    if "%" not in text and "+" not in text:
-        return text
-    decoded = text
-    for _ in range(_MAX_DECODE_ROUNDS):
-        next_decoded = decode_fn(decoded)
-        if next_decoded == decoded:
-            break
-        decoded = next_decoded
-    return decoded
-
 
 _NAME_CHAR_CLASS = r"[A-Za-z0-9_.\-+]"
 _PERCENT_ESCAPE_SOURCE = r"%[0-9A-Fa-f]{2}"
