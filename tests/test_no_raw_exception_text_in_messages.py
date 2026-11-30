@@ -20,13 +20,22 @@ def _is_exception_parameter(arg: ast.arg) -> bool:
 
 
 def _bare_exception_name(node: ast.expr, names: frozenset[str]) -> str | None:
-    if (
-        isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Name)
-        and node.func.id in _TEXT_OF
-        and len(node.args) == 1
-    ):
-        node = node.args[0]
+    """The name of the caught exception whose text ``node`` carries: the name,
+    ``str``/``repr`` of it, an attribute or item of it (``e.args[0]``) or a method
+    called on any of those. Accepted limit: the exception passed as an argument
+    to another call (``", ".join(e.args)``) is not followed."""
+    while True:
+        if isinstance(node, (ast.Attribute, ast.Subscript)):
+            node = node.value
+        elif isinstance(node, ast.Call):
+            is_text_of = (
+                isinstance(node.func, ast.Name)
+                and node.func.id in _TEXT_OF
+                and len(node.args) == 1
+            )
+            node = node.args[0] if is_text_of else node.func
+        else:
+            break
     if isinstance(node, ast.Name) and node.id in names:
         return node.id
     return None
@@ -50,6 +59,9 @@ def _raw_exception_text_in(source: str) -> list[tuple[int, str, str]]:
             }
         if isinstance(node, ast.FormattedValue):
             note(node, "f-string", _bare_exception_name(node.value, names))
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+            for operand in (node.left, node.right):
+                note(operand, "concatenation", _bare_exception_name(operand, names))
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
             if node.func.attr in _LOG_METHODS:
                 for arg in node.args[1:]:
@@ -124,6 +136,19 @@ _PLANTED = {
         "def f(error: Exception | None) -> None:\n    logger.error(f'x {error}')\n"
     ),
     "nested-function": _in_handler("def g():\n        return f'x {e}'"),
+    "concatenation-after-text": _in_handler("m = 'x ' + str(e)"),
+    "concatenation-before-text": _in_handler("m = str(e) + '...'"),
+    "concatenation-with-repr": _in_handler("m = '...' + repr(e)"),
+    "concatenation-with-the-name": _in_handler("m = 'x ' + e"),
+    "concatenation-in-the-middle": _in_handler("m = 'a ' + str(e) + ' b'"),
+    "concatenation-in-a-log-call": _in_handler("logger.error('x ' + str(e))"),
+    "attribute-in-an-f-string": _in_handler("logger.error(f'x {e.args}')"),
+    "item-of-an-attribute": _in_handler("logger.error(f'x {e.args[0]!r}')"),
+    "attribute-in-str": _in_handler("logger.warning('x %s', str(e.args))"),
+    "attribute-in-repr": _in_handler("m = f'x {repr(e.args)}'"),
+    "attribute-concatenated": _in_handler("m = 'x ' + str(e.args)"),
+    "method-of-the-text": _in_handler("logger.error(f'x {str(e).strip()}')"),
+    "method-of-an-attribute": _in_handler("logger.error(f'x {e.args[0].lower()}')"),
 }
 
 _ALLOWED = {
@@ -131,6 +156,11 @@ _ALLOWED = {
     "type-name": _in_handler("logger.error(f'x {type(e).__name__}')"),
     "exc-info": _in_handler("logger.error('x', exc_info=e)"),
     "chained": _in_handler("raise KeyError('x') from e"),
+    "concatenation-of-the-type-name": _in_handler("m = 'x ' + type(e).__name__"),
+    "concatenation-of-the-helper": _in_handler("m = 'x ' + redacted_exception_text(e)"),
+    "concatenation-of-other-text": _in_handler("m = 'x ' + str(other)"),
+    "attribute-of-another-name": _in_handler("logger.error(f'x {other.args}')"),
+    "length-of-an-attribute": _in_handler("logger.error(f'x {len(e.args)}')"),
     "the-name-after-the-handler": _in_handler("pass") + "logger.error(f'{e}')\n",
 }
 
