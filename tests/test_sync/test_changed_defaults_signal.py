@@ -200,7 +200,7 @@ def test_a_config_built_while_no_warning_can_be_logged_touches_no_notice_state(
         looked_up.append(config)
         return real(config)
 
-    monkeypatch.setattr(_staged_defaults._changed_defaults_logged, "for_app", spy)
+    monkeypatch.setitem(vars(_staged_defaults._changed_defaults_logged), "for_app", spy)
 
     SyncSecurityConfig()
 
@@ -288,7 +288,9 @@ def test_a_config_that_states_every_changed_default_leaves_the_dedupe_table_alon
     def refuse(_config: object) -> object:
         raise AssertionError("the dedupe table was looked up")
 
-    monkeypatch.setattr(_staged_defaults._changed_defaults_logged, "for_app", refuse)
+    monkeypatch.setitem(
+        vars(_staged_defaults._changed_defaults_logged), "for_app", refuse
+    )
 
     with _logging(caplog):
         SyncSecurityConfig(
@@ -299,6 +301,10 @@ def test_a_config_that_states_every_changed_default_leaves_the_dedupe_table_alon
         )
 
     assert _signals(caplog) == []
+
+
+def test_the_dedupe_table_keeps_no_patched_lookup() -> None:
+    assert "for_app" not in vars(_staged_defaults._changed_defaults_logged)
 
 
 @pytest.mark.parametrize(

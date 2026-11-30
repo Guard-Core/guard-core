@@ -182,11 +182,17 @@ def test_a_trigger_assignment_on_a_fully_stated_config_signals_nothing(
     def refuse(_config: object) -> object:
         raise AssertionError("the dedupe table was looked up")
 
-    monkeypatch.setattr(_staged_defaults._changed_defaults_logged, "for_app", refuse)
+    monkeypatch.setitem(
+        vars(_staged_defaults._changed_defaults_logged), "for_app", refuse
+    )
 
     config.rate_limit = 5
 
     assert config.rate_limit == 5
+
+
+def test_the_dedupe_table_keeps_no_patched_lookup() -> None:
+    assert "for_app" not in vars(_staged_defaults._changed_defaults_logged)
 
 
 def test_a_config_with_the_agent_off_skips_both_agent_helpers() -> None:
