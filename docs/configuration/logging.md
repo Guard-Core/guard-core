@@ -147,6 +147,7 @@ async def log_activity(
     sensitive_headers: frozenset[str] | None = None,
     sensitive_params: frozenset[str] | None = None,
     sensitive_body_fields: frozenset[str] | None = None,
+    log_reason: str | None = None,
 ) -> None: ...
 ```
 
@@ -161,6 +162,50 @@ async def log_activity(
 **Passive mode**: When `passive_mode=True` and `log_type="suspicious"`, the message is prefixed with `[PASSIVE MODE] Penetration attempt detected` when `trigger_info` is set, in the format `[PASSIVE MODE] Penetration attempt detected from {ip}: {method} {url} - Trigger: {trigger_info} - Headers: {...}`. When `trigger_info` is empty (for example a passive rate-limit hit), the line is `[PASSIVE MODE] Suspicious activity detected from {ip}: {method} {url} - Reason: {reason} - Headers: {...}`, so the reason is never dropped.
 
 **Level `None`**: When `level` is `None`, the function returns immediately without logging.
+
+**`log_reason`**: When set, it replaces `reason` in the log line only. The `on_block` hook and the events still receive `reason` as given.
+
+___
+
+Privacy of Log Lines
+--------------------
+
+Guard-core's log lines can carry personal data: the client address, the values of query parameters and headers, and the attack value a pattern matched. Five `SecurityConfig` fields say how much of it a line shows. They change log text only: the events sent to an agent, the `on_block` hook, verdicts, bans and rate limits are not changed by them.
+
+| Field | Default | Effect |
+|-------|---------|--------|
+| `log_client_ip` | `"full"` | `"full"` shows the address. `"truncate"` shows the `/24` network of an IPv4 address (`203.0.113.0/24`) and the `/48` network of an IPv6 address (`2001:db8:1::/48`). `"hash"` shows `ip-` and 16 hex digits of an HMAC-SHA-256 of the address under `log_ip_hash_secret`. |
+| `log_ip_hash_secret` | `None` | The key of the hash. Required when `log_client_ip="hash"`. The same address gives the same hash for the same key, on every instance that shares the key and across restarts, and a different hash under another key. |
+| `log_query_values` | `False` | `False` shows the parameter names of the request URL and no values: `GET http://app.example.test/search?name&q`. `True` shows the values, after the redaction of the next section. |
+| `log_header_values` | `False` | `False` shows the sorted header names: `Headers: ['accept', 'host', 'user-agent']`. `True` shows the dict, after redaction. The user agent, referrer and content type a check quotes as the reason it blocked a request are shown as `[value omitted]` unless this is `True`. |
+| `log_matched_values` | `False` | `False` shows the category and the field name of a match: `Potential attack detected from 203.0.113.77: [value omitted: xss] - Suspicious pattern in query param 'q'`. `True` shows the first 100 characters of the matched value, after redaction. |
+
+```python
+SecurityConfig(
+    log_client_ip="hash",
+    log_ip_hash_secret="a-long-random-secret-shared-by-every-instance",
+)
+```
+
+```python
+SecurityConfig(
+    log_query_values=True,
+    log_header_values=True,
+    log_matched_values=True,
+)
+```
+
+The second configuration restores the content of the lines of v4.4.0. Redaction by name (next section) applies in both.
+
+Every place that writes an address, a request URL, a header dict or a matched value into a log line goes through one helper of `guard_core._utils.log_privacy`, and a test refuses a log call that does not. The address is shown wherever a line names it, including inside the reason of a suspicious-activity line, an `X-Forwarded-For` chain in a warning and the dynamic rule lines.
+
+**Why the address is shown in full by default.** A client address is personal data under the GDPR. Keeping it in a security log is processing for a purpose the regulation names in Recital 49: ensuring network and information security, which includes preventing unauthorised access and detecting attacks. It also lets an operator correlate a line with the firewall, the reverse proxy, fail2ban or CrowdSec, and answer an abuse report. The query values, header values and matched values carry more than that purpose needs (tokens in a query string, cookies and credentials in headers, the text of an attack), so they are off by default. Choose `"truncate"` or `"hash"` where your policy says the address too should not be stored whole.
+
+**Retention.** The operator's log retention governs how long a line, and the address in it, is kept. Guard-core writes the lines and does not delete them: set the retention of your log files and log shipper to the shortest period your security purpose needs, and erase a person's lines on a valid request where your policy requires it. A hash is still personal data while the key exists, because the key holder can test an address against it.
+
+**What is not covered.** The application server's access log and the events sent to an agent (which carry the address) are outside these fields. The reason a ban line quotes for a repeat offence (`IP banned due to ...`) shows the user agent or referrer that triggered it as it was observed.
+
+**Restore the lines of v4.4.0.** Set `log_query_values=True`, `log_header_values=True` and `log_matched_values=True`. The client address was always in full, which is the default.
 
 ___
 
@@ -238,6 +283,8 @@ SecurityConfig(
 ```text
 Request from 10.0.0.1: GET /api/data - Headers: {'authorization': '[REDACTED]', 'x-internal-token': '[REDACTED]', 'user-agent': 'curl/8.0'}
 ```
+
+That line is what `log_header_values=True` shows. With the default the same line is `Request from 10.0.0.1: GET /api/data - Headers: ['authorization', 'user-agent', 'x-internal-token']`, and the redaction above is the one that applies when you switch the values on.
 
 ### Bodies of other content types
 

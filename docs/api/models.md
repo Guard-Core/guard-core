@@ -65,6 +65,11 @@ class SecurityConfig(BaseModel):
         Literal["INFO", "DEBUG", "WARNING", "ERROR", "CRITICAL"] | None
     ) = Field(default=None)
     log_format: Literal["text", "json"] = Field(default="text")
+    log_client_ip: Literal["full", "truncate", "hash"] = Field(default="full")
+    log_ip_hash_secret: str | None = Field(default=None, repr=False)
+    log_query_values: bool = Field(default=False)
+    log_header_values: bool = Field(default=False)
+    log_matched_values: bool = Field(default=False)
 
     custom_error_responses: dict[int, str] = Field(default_factory=dict)
 
@@ -188,6 +193,7 @@ class SecurityConfig(BaseModel):
 | `validate_log_sensitive_headers` | `log_sensitive_headers` | Rejects a bare `str`/`bytes` value (previously iterated character by character and silently redacted nothing). Returns `frozenset[str]`. |
 | `validate_log_sensitive_params` | `log_sensitive_params` | Rejects a bare `str`/`bytes` value. Returns `frozenset[str]`. |
 | `validate_log_sensitive_body_fields` | `log_sensitive_body_fields` | Rejects a bare `str`/`bytes` value. Returns `frozenset[str]`. |
+| `validate_log_ip_hash_secret` | `log_client_ip`, `log_ip_hash_secret` | Raises when `log_client_ip` is `"hash"` and `log_ip_hash_secret` is empty. Runs on construction and on reassignment of either field. |
 
 Reassigning a field after construction, or overwriting one via `model_copy(update=...)`, re-runs the same coercion and validation that ran at construction. This now also covers every collection-typed field, including thirteen newly covered in 4.0.0: `exclude_paths`, `global_behavior_rules`, `custom_error_responses`, `security_headers`, `cors_allow_origins`, `cors_allow_methods`, `cors_allow_headers`, `cors_expose_headers`, `agent_sensitive_headers`, `otel_resource_attributes`, `excluded_detection_headers`, `excluded_detection_params`, and `excluded_detection_body_fields`.
 
