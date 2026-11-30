@@ -166,6 +166,7 @@ BUILTIN_ROW_SPANS: dict[
     "c0a1eec6aa99601d": (((0, 8), (71, 289)), ((14, 53),)),
     "c232ecb7b3f6716e": None,
     "c2a8c9c56e358dc8": None,
+    "c4140e9766589db1": None,
     "c45b552c944faa32": None,
     "c4b4a5e5be8e8c19": None,
     "c5fda2f29068de85": None,
