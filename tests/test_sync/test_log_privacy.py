@@ -4,24 +4,15 @@ client address, the query values, the header values and the matched value."""
 import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Literal
+from types import ModuleType
 
 import pytest
 from pydantic import ValidationError
 
 from guard_core.models import SecurityConfig, SyncSecurityConfig
 from guard_core.sync._utils import ip_extraction
-from guard_core.sync._utils import log_privacy as log_privacy_module
 from guard_core.sync._utils.access_control import _log_country_check_result
 from guard_core.sync._utils.app_scope import app_scope_of, in_app_scope
-from guard_core.sync._utils.log_privacy import (
-    log_header_value,
-    log_headers,
-    log_ip,
-    log_ip_text,
-    log_match,
-    log_request_url,
-)
 from guard_core.sync.testing import offline_data_settings
 from guard_core.sync.utils import detect_penetration_attempt, log_activity
 from tests.test_sync.conftest import SyncMockGuardRequest
@@ -35,25 +26,16 @@ _HEADERS = {
 }
 
 
-def _config(
-    *,
-    log_client_ip: Literal["full", "truncate", "hash"] = "full",
-    log_ip_hash_secret: str | None = None,
-    log_query_values: bool = False,
-    log_header_values: bool = False,
-    log_matched_values: bool = False,
-    blocked_countries: list[str] | None = None,
-) -> SyncSecurityConfig:
-    return SyncSecurityConfig(
-        enable_redis=False,
-        log_client_ip=log_client_ip,
-        log_ip_hash_secret=log_ip_hash_secret,
-        log_query_values=log_query_values,
-        log_header_values=log_header_values,
-        log_matched_values=log_matched_values,
-        blocked_countries=blocked_countries or [],
-        **offline_data_settings(),
+def _config(**fields: object) -> SyncSecurityConfig:
+    return SecurityConfig.model_validate(
+        {"enable_redis": False, **offline_data_settings(), **fields}
     )
+
+
+def _privacy() -> ModuleType:
+    from guard_core.sync._utils import log_privacy
+
+    return log_privacy
 
 
 @contextmanager
@@ -199,7 +181,7 @@ def test_truncate_shows_an_ipv6_client_as_its_48_bit_network(
 
 def test_the_ipv6_address_of_the_design_truncates_to_its_48_bit_network() -> None:
     assert (
-        log_ip("2001:db8:1:2:3:4:5:6", _config(log_client_ip="truncate"))
+        _privacy().log_ip("2001:db8:1:2:3:4:5:6", _config(log_client_ip="truncate"))
         == "2001:db8:1::/48"
     )
 
@@ -223,8 +205,12 @@ def test_hash_is_stable_keyed_and_never_the_address(
 
 def test_hash_agrees_across_spellings_of_one_address() -> None:
     config = _config(log_client_ip="hash", log_ip_hash_secret="deployment-secret-one")
-    assert log_ip(_CLIENT, config) == log_ip(f"::ffff:{_CLIENT}", config)
-    assert log_ip(_CLIENT, config) != log_ip("203.0.113.78", config)
+    assert _privacy().log_ip(_CLIENT, config) == _privacy().log_ip(
+        f"::ffff:{_CLIENT}", config
+    )
+    assert _privacy().log_ip(_CLIENT, config) != _privacy().log_ip(
+        "203.0.113.78", config
+    )
 
 
 def test_hash_without_a_secret_is_refused_at_construction_and_on_assignment() -> None:
@@ -235,7 +221,7 @@ def test_hash_without_a_secret_is_refused_at_construction_and_on_assignment() ->
         config.log_client_ip = "hash"
     config.log_ip_hash_secret = "deployment-secret-one"
     config.log_client_ip = "hash"
-    assert log_ip(_CLIENT, config).startswith("ip-")
+    assert _privacy().log_ip(_CLIENT, config).startswith("ip-")
 
 
 def test_the_secret_is_not_printed_with_the_config() -> None:
@@ -289,6 +275,7 @@ def test_log_reason_changes_the_log_line_and_never_the_hook_reason(
     def on_block(request: object, info: dict[str, object]) -> None:
         seen.append(str(info["reason"]))
 
+    shown = _privacy().log_header_value("sqlmap/1.7")
     caplog.clear()
     with caplog.at_level(logging.WARNING, logger="guard_core"):
         log_activity(
@@ -296,7 +283,7 @@ def test_log_reason_changes_the_log_line_and_never_the_hook_reason(
             logging.getLogger("guard_core"),
             log_type="suspicious",
             reason="Blocked user agent: sqlmap/1.7",
-            log_reason=f"Blocked user agent: {log_header_value('sqlmap/1.7')}",
+            log_reason=f"Blocked user agent: {shown}",
             passive_mode=True,
             on_block=on_block,
             check_name="user_agent",
@@ -345,33 +332,33 @@ class _MockedConfig:
 
 
 def test_a_config_stand_in_never_switches_a_detail_back_on() -> None:
-    privacy = log_privacy_module.log_privacy_of(_MockedConfig())
-    assert privacy == log_privacy_module.DEFAULT_LOG_PRIVACY
+    privacy = _privacy().log_privacy_of(_MockedConfig())
+    assert privacy == _privacy().DEFAULT_LOG_PRIVACY
 
 
 def test_helpers_without_a_config_or_scope_use_the_defaults() -> None:
-    assert log_ip(_CLIENT) == _CLIENT
-    assert log_request_url("http://h/p?a=1&b=2") == "http://h/p?a&b"
-    assert log_request_url("http://h/p") == "http://h/p"
-    assert log_headers({"b": "1", "a": "2"}) == ["a", "b"]
-    assert log_headers({}) == {}
-    assert log_header_value("v") == "[value omitted]"
-    assert log_match("<x>", "xss") == "[value omitted: xss]"
-    assert log_match("<x>") == "[value omitted]"
+    assert _privacy().log_ip(_CLIENT) == _CLIENT
+    assert _privacy().log_request_url("http://h/p?a=1&b=2") == "http://h/p?a&b"
+    assert _privacy().log_request_url("http://h/p") == "http://h/p"
+    assert _privacy().log_headers({"b": "1", "a": "2"}) == ["a", "b"]
+    assert _privacy().log_headers({}) == {}
+    assert _privacy().log_header_value("v") == "[value omitted]"
+    assert _privacy().log_match("<x>", "xss") == "[value omitted: xss]"
+    assert _privacy().log_match("<x>") == "[value omitted]"
 
 
 def test_the_address_helper_handles_networks_mapped_and_unparsed_values() -> None:
     config = _config(log_client_ip="truncate")
-    assert log_ip("10.0.0.0/8", config) == "10.0.0.0/8"
-    assert log_ip("198.51.100.200/32", config) == "198.51.100.0/24"
-    assert log_ip(f"::ffff:{_CLIENT}", config) == "203.0.113.0/24"
-    assert log_ip("fe80::1%eth0", config) == "fe80::/48"
-    assert log_ip("garbage", config) == "[unparsed address]"
-    assert log_ip(ip_extraction.UNKNOWN_CLIENT_IDENTITY, config) == "unknown"
+    assert _privacy().log_ip("10.0.0.0/8", config) == "10.0.0.0/8"
+    assert _privacy().log_ip("198.51.100.200/32", config) == "198.51.100.0/24"
+    assert _privacy().log_ip(f"::ffff:{_CLIENT}", config) == "203.0.113.0/24"
+    assert _privacy().log_ip("fe80::1%eth0", config) == "fe80::/48"
+    assert _privacy().log_ip("garbage", config) == "[unparsed address]"
+    assert _privacy().log_ip(ip_extraction.UNKNOWN_CLIENT_IDENTITY, config) == "unknown"
 
 
 def test_the_unknown_identity_constant_matches_the_one_the_helper_keeps() -> None:
-    assert log_privacy_module._UNKNOWN_IDENTITY == ip_extraction.UNKNOWN_CLIENT_IDENTITY
+    assert _privacy()._UNKNOWN_IDENTITY == ip_extraction.UNKNOWN_CLIENT_IDENTITY
 
 
 def test_free_text_shows_every_address_it_names_and_nothing_else() -> None:
@@ -380,17 +367,19 @@ def test_free_text_shows_every_address_it_names_and_nothing_else() -> None:
         "seen 203.0.113.77:5000, 2001:db8:1:2:3:4:5:6 and [2001:db8::9]:80 "
         "at 12:30:45 build 1.2.3 version 10.0.0.256"
     )
-    assert log_ip_text(text, config) == (
+    assert _privacy().log_ip_text(text, config) == (
         "seen 203.0.113.0/24:5000, 2001:db8:1::/48 and [2001:db8::/48]:80 "
         "at 12:30:45 build 1.2.3 version 10.0.0.256"
     )
-    assert log_ip_text(text) == text
+    assert _privacy().log_ip_text(text) == text
 
 
 def test_a_query_string_keeps_its_parameter_names_only() -> None:
     from guard_core.sync._utils.request_logging import _redact_sensitive_query_params
 
     url = "http://h/p?token=abc&flag&q=a=b&&z="
-    assert log_request_url(url) == "http://h/p?token&flag&q&z"
-    shown = log_request_url(_redact_sensitive_query_params(url, None, None, None))
+    assert _privacy().log_request_url(url) == "http://h/p?token&flag&q&z"
+    shown = _privacy().log_request_url(
+        _redact_sensitive_query_params(url, None, None, None)
+    )
     assert "abc" not in shown
