@@ -202,6 +202,40 @@ def _further_filenames(part: _MultipartPart, filenames: list[str]) -> list[str]:
     return filenames
 
 
+# A container leaf (typed multipart or message, no parts of its own) keeps the MIME
+# framing of what it holds as text: the header lines after a "--boundary" line, up to
+# the blank line, are the structure of the body, not response headers, so the listed
+# response-header row does not count these four names there (Set-Cookie, Location and
+# the other listed names are still counted, and so is each of these four anywhere else).
+_FRAMING_HEADER_BLOCK = re.compile(
+    r"(?:\A|(?<=[\r\n]))--[^\r\n]*(?:\r\n|\r|\n)((?:[^\r\n]+(?:\r\n|\r|\n))*)"
+)
+_FRAMING_NAME = re.compile(
+    r"^(content-type|content-disposition|content-length|transfer-encoding)(?=:)",
+    re.IGNORECASE | re.MULTILINE,
+)
+_SPACE_BEFORE_COLON = " "
+
+
+def _without_framing_names(payload: str) -> str:
+    # The name keeps its text and the line its place; a space before the colon, which
+    # RFC 9110 section 5.1 does not allow in a field line, is all the row needs to stop
+    # reading the line as a response header.
+    if "--" not in payload:
+        return payload
+    return _FRAMING_HEADER_BLOCK.sub(_block_without_framing_names, payload)
+
+
+def _block_without_framing_names(block: re.Match[str]) -> str:
+    start, end = block.span(1)
+    lines = _FRAMING_NAME.sub(r"\1" + _SPACE_BEFORE_COLON, block.group(1))
+    return (
+        block.group(0)[: start - block.start()]
+        + lines
+        + block.group(0)[end - block.start() :]
+    )
+
+
 def _multipart_part_entries(part: _MultipartPart) -> list[tuple[str | None, str, str]]:
     entries: list[tuple[str | None, str, str]] = []
     name = part.get_param("name", header="content-disposition")
@@ -211,6 +245,7 @@ def _multipart_part_entries(part: _MultipartPart) -> list[tuple[str | None, str,
     filenames = [] if filename is None else [filename]
     header_entries = []
     quoted_printable = False
+    keeps_mime_framing = False
     for header_name, header_value in part.items():
         header_entries.append((exclusion_key, label, f"{header_name}: {header_value}"))
         lowered = header_value.lower()
@@ -222,12 +257,21 @@ def _multipart_part_entries(part: _MultipartPart) -> list[tuple[str | None, str,
         quoted_printable |= (
             key == "content-transfer-encoding" and lowered.strip() == "quoted-printable"
         )
+        keeps_mime_framing |= key == "content-type" and lowered.lstrip().startswith(
+            ("multipart/", "message/")
+        )
     for each_filename in filenames:
         sanitized_filename = each_filename.replace('"', "").replace("'", "")
         entries.append((exclusion_key, label, f'filename="{sanitized_filename}"'))
     entries.extend(header_entries)
     payload = getattr(part, "_payload", None)
-    entries.extend(_part_payload_entries(exclusion_key, label, filename, payload))
+    if isinstance(payload, str) and keeps_mime_framing:
+        payload_for_scan: object = _without_framing_names(payload)
+    else:
+        payload_for_scan = payload
+    entries.extend(
+        _part_payload_entries(exclusion_key, label, filename, payload_for_scan)
+    )
     entries.extend(
         _quoted_printable_payload_entries(
             part, exclusion_key, label, payload, quoted_printable
