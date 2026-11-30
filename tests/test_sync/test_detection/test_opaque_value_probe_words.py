@@ -1,6 +1,7 @@
 import base64
 import json
 import random
+import string
 import urllib.parse
 
 import pytest
@@ -117,14 +118,13 @@ def test_a_panel_word_after_a_plus_in_base64_is_not_a_probe(
 
 
 @pytest.mark.parametrize("left", ["-", "_", "."])
-@pytest.mark.parametrize("word", WORDS_WITHOUT_A_PLUS_FORM + ("CSCOE",))
-def test_a_panel_word_after_a_url_safe_or_dotted_separator_is_not_a_probe(
+@pytest.mark.parametrize("word", PURE_WORDS)
+def test_a_panel_word_after_a_hyphen_underscore_or_dot_is_a_probe(
     word: str, left: str
 ) -> None:
-    rng = random.Random(f"sep-{word}")
-    head = _alnum_edge(_opaque("base64url", rng), left=False)
-    tail = _alnum_edge(_opaque("base64url", rng), left=True)
-    assert _flagged_in_both(f"{head}{left}{word}{left}{tail}") == (False, False)
+    # v4.4.0 flagged these neighbours; only letters, digits and "+" are alphabet
+    # characters no probe path uses, so these delimit like any other character.
+    assert _flagged_in_both(f"x{left}{word}/y") == (True, True)
 
 
 @pytest.mark.parametrize("word", PURE_WORDS)
@@ -218,3 +218,81 @@ def test_a_panel_path_inside_long_padding_keeps_its_verdict(
     path = FLANKED_PROBE_SHAPES[shape]
     result = detect_penetration_attempt(_carriers(path)[carrier], SyncSecurityConfig())
     assert result.is_threat is _v440_flagged(path, carrier)
+
+
+ASCII_NEIGHBOURS = [c for c in string.printable if c not in "\r\n\x0b\x0c"]
+# Characters the engine maps into a letter or removes before the row runs: NFKC
+# (U+017F, U+212A, U+FF21, U+1D400) and the look-alike table (U+0130, U+0131, U+200B)
+# of ContentPreprocessor.normalize_unicode.
+NORMALISED_TO_LETTERS = [
+    "\u200b",
+    "\u0130",
+    "\u0131",
+    "\u017f",
+    "\u212a",
+    "\uff21",
+    "\U0001d400",
+]
+PERCENT_ENCODED_PLUS = ["%2B", "%2b"]
+
+
+def _left_neighbour_is_flagged(word: str, neighbour: str) -> bool:
+    if (
+        neighbour in NORMALISED_TO_LETTERS
+        or neighbour.isascii()
+        and neighbour.isalnum()
+    ):
+        return False
+    if neighbour in PERCENT_ENCODED_PLUS or neighbour == "+":
+        return word == "CSCOE"
+    return True
+
+
+def _right_neighbour_is_flagged(neighbour: str) -> bool:
+    return not (
+        neighbour in NORMALISED_TO_LETTERS
+        or neighbour.isascii()
+        and neighbour.isalnum()
+    )
+
+
+@pytest.mark.parametrize(
+    "neighbour", ASCII_NEIGHBOURS + NORMALISED_TO_LETTERS + PERCENT_ENCODED_PLUS
+)
+def test_every_left_neighbour_v440_flags_is_flagged_but_plus_letters_and_digits(
+    neighbour: str,
+) -> None:
+    for word in PURE_WORDS:
+        expected = _left_neighbour_is_flagged(word, neighbour)
+        assert _flagged_in_both(f"x{neighbour}{word}/y") == (
+            expected,
+            expected,
+        ), word
+
+
+@pytest.mark.parametrize("neighbour", ASCII_NEIGHBOURS + NORMALISED_TO_LETTERS)
+def test_every_right_neighbour_v440_flags_is_flagged_but_letters_and_digits(
+    neighbour: str,
+) -> None:
+    expected = _right_neighbour_is_flagged(neighbour)
+    for word in PURE_WORDS:
+        assert _flagged_in_both(f"x/{word}{neighbour}y") == (
+            expected,
+            expected,
+        ), word
+
+
+@pytest.mark.parametrize("neighbour", ["-", "!", "\uff21", "+"])
+@pytest.mark.parametrize("word", PURE_WORDS)
+def test_the_neighbour_verdict_is_the_same_in_a_header_and_a_body(
+    word: str, neighbour: str
+) -> None:
+    value = f"x{neighbour}{word}/y"
+    expected = _left_neighbour_is_flagged(word, neighbour)
+    assert _flagged_in_body(value) is expected
+    assert _flagged_in_query(value) is expected
+    # recon rows are not scored in a header, at v4.4.0 as now
+    request = SyncMockGuardRequest(headers={"x-signature": value})
+    assert (
+        detect_penetration_attempt(request, SyncSecurityConfig())
+    ).is_threat is False
