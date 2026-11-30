@@ -108,7 +108,7 @@ def _redact_json_or_pairs_segment(
         decoded, sensitive, sensitive_body_fields, max_depth
     )
     if redacted_text is not None:
-        return quote(redacted_text, safe="")
+        return quote(redacted_text, safe="", errors="surrogatepass")
     return _redact_pairs_in_text(segment, sensitive, sensitive_body_fields, max_depth)
 
 

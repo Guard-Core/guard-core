@@ -172,7 +172,11 @@ def _masked_through_decoding(text: str, mask: Callable[[str], str]) -> str:
         return mask(text)
     decoded = _bounded_percent_decode(text, unquote)
     masked = mask(decoded)
-    return text if masked == decoded else quote(masked, safe=_REQUOTE_SAFE)
+    return (
+        text
+        if masked == decoded
+        else quote(masked, safe=_REQUOTE_SAFE, errors="surrogatepass")
+    )
 
 
 def _credential_runs(text: str) -> str:
