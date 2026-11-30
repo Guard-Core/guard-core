@@ -767,7 +767,7 @@ def test_the_extend_only_ban_write_loads_a_missing_script_and_retries() -> None:
 def live_handler() -> Iterator[RedisHandlerBase]:
     handler = RedisHandlerBase(
         SyncSecurityConfig(
-            redis_url=os.environ.get("REDIS_URL", "redis://localhost:6379"),
+            redis_url=os.environ.get("REDIS_URL", "redis://localhost:6538"),
             redis_prefix=suite_redis_prefix("wp100"),
         )
     )

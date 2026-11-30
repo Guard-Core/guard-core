@@ -11,7 +11,7 @@ from guard_core.models import SecurityConfig
 from tests.conftest import suite_redis_prefix
 from tests.fake_agent import mock_agent
 
-REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379")
+REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6538")
 
 
 @pytest.fixture(autouse=True)

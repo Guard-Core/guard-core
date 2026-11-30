@@ -5,7 +5,7 @@ import uuid
 
 import redis
 
-REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379")
+REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6538")
 SCRIPT = """
 import sys
 from guard_core.sync.handlers.dynamic_rule_handler import DynamicRuleManager

@@ -159,7 +159,7 @@ async def test_ipban_unban_agent_exception() -> None:
 
 
 async def test_ratelimit_initialize_redis() -> None:
-    config = SecurityConfig(enable_redis=True, redis_url="redis://localhost:6379")
+    config = SecurityConfig(enable_redis=True, redis_url="redis://localhost:6538")
     mgr = RateLimitManager(config)
 
     mock_conn = MagicMock()
@@ -177,7 +177,7 @@ async def test_ratelimit_initialize_redis() -> None:
 
 
 async def test_ratelimit_initialize_redis_exception() -> None:
-    config = SecurityConfig(enable_redis=True, redis_url="redis://localhost:6379")
+    config = SecurityConfig(enable_redis=True, redis_url="redis://localhost:6538")
     mgr = RateLimitManager(config)
 
     redis = MagicMock()
@@ -194,7 +194,7 @@ async def _global_verdict(mgr: RateLimitManager) -> RateLimitVerdict:
 
 
 async def test_ratelimit_redis_count_with_script() -> None:
-    config = SecurityConfig(enable_redis=True, redis_url="redis://localhost:6379")
+    config = SecurityConfig(enable_redis=True, redis_url="redis://localhost:6538")
     mgr = RateLimitManager(config)
     mgr.rate_limit_script_sha = "sha123"
 
@@ -219,7 +219,7 @@ async def test_ratelimit_redis_count_with_script() -> None:
 
 
 async def test_ratelimit_redis_count_without_script() -> None:
-    config = SecurityConfig(enable_redis=True, redis_url="redis://localhost:6379")
+    config = SecurityConfig(enable_redis=True, redis_url="redis://localhost:6538")
     mgr = RateLimitManager(config)
     mgr.rate_limit_script_sha = None
 
@@ -274,7 +274,7 @@ def _fallback_redis(zrange_result: list[Any]) -> tuple[MagicMock, MagicMock]:
 
 
 async def test_ratelimit_fallback_blocks_with_the_oldest_hits_remaining_time() -> None:
-    config = SecurityConfig(enable_redis=True, redis_url="redis://localhost:6379")
+    config = SecurityConfig(enable_redis=True, redis_url="redis://localhost:6538")
     mgr = RateLimitManager(config)
     mgr.rate_limit_script_sha = None
     mgr.redis_handler, pipeline = _fallback_redis([("990.0", 990.0)])
@@ -291,7 +291,7 @@ async def test_ratelimit_fallback_blocks_with_the_oldest_hits_remaining_time() -
 async def test_ratelimit_fallback_blocks_with_the_full_window_when_it_is_empty() -> (
     None
 ):
-    config = SecurityConfig(enable_redis=True, redis_url="redis://localhost:6379")
+    config = SecurityConfig(enable_redis=True, redis_url="redis://localhost:6538")
     mgr = RateLimitManager(config)
     mgr.rate_limit_script_sha = None
     mgr.redis_handler, _ = _fallback_redis([])
@@ -306,7 +306,7 @@ async def test_ratelimit_fallback_blocks_with_the_full_window_when_it_is_empty()
 async def test_ratelimit_redis_error_raises_when_fail_open_false() -> None:
     from redis.exceptions import RedisError
 
-    config = SecurityConfig(enable_redis=True, redis_url="redis://localhost:6379")
+    config = SecurityConfig(enable_redis=True, redis_url="redis://localhost:6538")
     mgr = RateLimitManager(config)
     mgr.rate_limit_script_sha = "sha123"
 
@@ -324,7 +324,7 @@ async def test_ratelimit_redis_error_falls_back_when_fail_open_true() -> None:
     from redis.exceptions import RedisError
 
     config = SecurityConfig(
-        enable_redis=True, redis_url="redis://localhost:6379", redis_fail_open=True
+        enable_redis=True, redis_url="redis://localhost:6538", redis_fail_open=True
     )
     mgr = RateLimitManager(config)
     mgr.rate_limit_script_sha = "sha123"
@@ -340,7 +340,7 @@ async def test_ratelimit_redis_error_falls_back_when_fail_open_true() -> None:
 
 
 async def test_ratelimit_generic_error_raises_when_fail_open_false() -> None:
-    config = SecurityConfig(enable_redis=True, redis_url="redis://localhost:6379")
+    config = SecurityConfig(enable_redis=True, redis_url="redis://localhost:6538")
     mgr = RateLimitManager(config)
     mgr.rate_limit_script_sha = "sha123"
 
@@ -356,7 +356,7 @@ async def test_ratelimit_generic_error_raises_when_fail_open_false() -> None:
 
 async def test_ratelimit_generic_error_falls_back_when_fail_open_true() -> None:
     config = SecurityConfig(
-        enable_redis=True, redis_url="redis://localhost:6379", redis_fail_open=True
+        enable_redis=True, redis_url="redis://localhost:6538", redis_fail_open=True
     )
     mgr = RateLimitManager(config)
     mgr.rate_limit_script_sha = "sha123"
@@ -394,7 +394,7 @@ async def test_ratelimit_check_disabled() -> None:
 
 async def test_ratelimit_check_redis_exceeded() -> None:
     config = SecurityConfig(
-        enable_redis=True, redis_url="redis://localhost:6379", rate_limit=5
+        enable_redis=True, redis_url="redis://localhost:6538", rate_limit=5
     )
     mgr = RateLimitManager(config)
 
@@ -427,7 +427,7 @@ async def test_ratelimit_check_redis_exceeded() -> None:
 
 async def test_ratelimit_check_redis_ok() -> None:
     config = SecurityConfig(
-        enable_redis=True, redis_url="redis://localhost:6379", rate_limit=100
+        enable_redis=True, redis_url="redis://localhost:6538", rate_limit=100
     )
     mgr = RateLimitManager(config)
 
@@ -454,7 +454,7 @@ async def test_ratelimit_check_raises_on_redis_error_when_fail_open_false() -> N
     from redis.exceptions import RedisError
 
     config = SecurityConfig(
-        enable_redis=True, redis_url="redis://localhost:6379", rate_limit=100
+        enable_redis=True, redis_url="redis://localhost:6538", rate_limit=100
     )
     mgr = RateLimitManager(config)
 
@@ -476,7 +476,7 @@ async def test_ratelimit_check_falls_back_to_memory_when_fail_open_true() -> Non
 
     config = SecurityConfig(
         enable_redis=True,
-        redis_url="redis://localhost:6379",
+        redis_url="redis://localhost:6538",
         rate_limit=100,
         redis_fail_open=True,
     )
@@ -496,7 +496,7 @@ async def test_ratelimit_check_falls_back_to_memory_when_fail_open_true() -> Non
 
 
 async def test_ratelimit_reset_redis() -> None:
-    config = SecurityConfig(enable_redis=True, redis_url="redis://localhost:6379")
+    config = SecurityConfig(enable_redis=True, redis_url="redis://localhost:6538")
     mgr = RateLimitManager(config)
     redis = MagicMock()
     redis.delete_pattern = AsyncMock()
@@ -507,7 +507,7 @@ async def test_ratelimit_reset_redis() -> None:
 
 
 async def test_ratelimit_reset_redis_exception() -> None:
-    config = SecurityConfig(enable_redis=True, redis_url="redis://localhost:6379")
+    config = SecurityConfig(enable_redis=True, redis_url="redis://localhost:6538")
     mgr = RateLimitManager(config)
     redis = MagicMock()
     redis.delete_pattern = AsyncMock(side_effect=Exception("fail"))
@@ -542,7 +542,7 @@ async def test_ratelimit_send_event_exception() -> None:
 
 
 async def test_ratelimit_redis_count_with_endpoint() -> None:
-    config = SecurityConfig(enable_redis=True, redis_url="redis://localhost:6379")
+    config = SecurityConfig(enable_redis=True, redis_url="redis://localhost:6538")
     mgr = RateLimitManager(config)
     mgr.rate_limit_script_sha = "sha123"
 

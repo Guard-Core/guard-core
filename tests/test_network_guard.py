@@ -140,11 +140,37 @@ def test_the_host_redis_port_is_refused_when_redis_url_is_elsewhere(host: str) -
     assert network_guard.is_allowed(socket.AF_INET, (host, 6538))
 
 
+_LOOPBACK_FORMS_OF_6379 = [
+    ("localhost", 6379),
+    ("LOCALHOST", 6379),
+    ("localhost.localdomain", 6379),
+    ("127.0.0.1", 6379),
+    ("127.0.0.2", 6379),
+    ("127.255.255.254", 6379),
+    ("::1", 6379, 0, 0),
+    ("::ffff:127.0.0.1", 6379, 0, 0),
+    ("::ffff:127.0.0.2", 6379, 0, 0),
+]
+
+
 @pytest.mark.usefixtures("configured_endpoints")
-def test_the_host_redis_port_is_allowed_when_redis_url_names_it() -> None:
+@pytest.mark.parametrize("address", _LOOPBACK_FORMS_OF_6379)
+def test_every_loopback_form_of_port_6379_is_refused(
+    address: tuple[object, ...],
+) -> None:
+    network_guard.configure("redis://localhost:6538")
+
+    assert not network_guard.is_allowed(socket.AF_INET, address)
+
+
+@pytest.mark.usefixtures("configured_endpoints")
+@pytest.mark.parametrize("address", _LOOPBACK_FORMS_OF_6379)
+def test_port_6379_is_refused_even_when_redis_url_names_it(
+    address: tuple[object, ...],
+) -> None:
     network_guard.configure("redis://localhost:6379")
 
-    assert network_guard.is_allowed(socket.AF_INET, ("127.0.0.1", 6379))
+    assert not network_guard.is_allowed(socket.AF_INET, address)
 
 
 @pytest.mark.usefixtures("configured_endpoints")

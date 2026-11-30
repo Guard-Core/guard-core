@@ -19,7 +19,7 @@ from tests.engine_redis_commands import (
     unwatch_engine_commands,
 )
 
-REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379")
+REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6538")
 IDENTITY = "2001:db8:0:1::/64"
 HOST = "2001:db8:0:1::5"
 NEIGHBOUR_HOST = "2001:db8:0:2::5"

@@ -69,7 +69,7 @@ jobs:
       redis:
         image: redis:8.10.3@sha256:de1068af6f552240dfab67bcc9bfef99bfc60f776bb4580ef077ea4c8c97e848
         ports:
-          - 6379:6379
+          - 6538:6379
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 10s
@@ -133,7 +133,7 @@ jobs:
           "$RUNNER_TEMP/gate-venv/bin/python" -m perf_gate.gate \
             --head "$GITHUB_WORKSPACE" \
             --base "$RUNNER_TEMP/v440" \
-            --redis-url "redis://localhost:6379/0" \
+            --redis-url "redis://localhost:6538/0" \
             --instruction-rows "allowed-get-redis-off,allowed-post-redis-off,blocked-blacklist-pen1-redisoff,blocked-pattern-redisoff" \
             --cpu-rows "allowed-get-redis-off,allowed-post-redis-off,blocked-blacklist-pen1-redisoff,blocked-pattern-redisoff" \
             --jobs 3 \

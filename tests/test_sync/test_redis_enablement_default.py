@@ -9,7 +9,7 @@ from guard_core.sync.handlers.ratelimit_handler import RateLimitManager
 from guard_core.sync.handlers.redis_handler import RedisManager
 
 CONNECTION_FIELDS = {
-    "redis_url": "redis://localhost:6379",
+    "redis_url": "redis://localhost:6538",
     "redis_prefix": "app:",
     "redis_socket_connect_timeout": 1.5,
     "redis_socket_timeout": 1.5,

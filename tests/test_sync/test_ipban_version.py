@@ -16,7 +16,7 @@ from tests.test_sync.engine_redis_commands import (
     unwatch_engine_commands,
 )
 
-REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379")
+REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6538")
 OPERATOR_NETWORK = "198.51.100.0/24"
 IN_NETWORK = "198.51.100.7"
 HOST = "203.0.113.20"

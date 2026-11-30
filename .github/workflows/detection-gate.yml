@@ -73,7 +73,7 @@ jobs:
       redis:
         image: redis:8.10.3@sha256:de1068af6f552240dfab67bcc9bfef99bfc60f776bb4580ef077ea4c8c97e848
         ports:
-          - 6379:6379
+          - 6538:6379
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 10s
@@ -146,7 +146,7 @@ jobs:
         shell: bash
         run: |
           read -r -a pytest_args <<< "${MATRIX_SHARD_PYTEST_ARGS}"
-          REDIS_URL='redis://localhost:6379' \
+          REDIS_URL='redis://localhost:6538' \
           GUARD_TESTS_MAX_TEST_SECONDS=300 \
           uv run pytest -m 'redos_timing' -s -v --no-cov "${pytest_args[@]}" 2>&1 | tee "detection-report-py${MATRIX_PYTHON_VERSION}-${MATRIX_SHARD_NAME}.txt"
         env:
@@ -254,7 +254,7 @@ jobs:
       redis:
         image: redis:8.10.3@sha256:de1068af6f552240dfab67bcc9bfef99bfc60f776bb4580ef077ea4c8c97e848
         ports:
-          - 6379:6379
+          - 6538:6379
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 10s
@@ -332,7 +332,7 @@ jobs:
           # so this job's per-test ceiling sits above the plain gate's.
           # The ceiling guards hung tests, not load-scaled verdicts.
           read -r -a pytest_args <<< "${MATRIX_SHARD_PYTEST_ARGS}"
-          REDIS_URL='redis://localhost:6379' \
+          REDIS_URL='redis://localhost:6538' \
           GUARD_TESTS_MAX_TEST_SECONDS=600 \
           uv run pytest -m 'redos_timing' -s -v --no-cov "${pytest_args[@]}" 2>&1 | tee "cpu-load-report-py${MATRIX_PYTHON_VERSION}-${MATRIX_SHARD_NAME}.txt"
         env:
@@ -401,7 +401,7 @@ jobs:
       redis:
         image: redis:8.10.3@sha256:de1068af6f552240dfab67bcc9bfef99bfc60f776bb4580ef077ea4c8c97e848
         ports:
-          - 6379:6379
+          - 6538:6379
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 10s

@@ -501,7 +501,7 @@ async def test_initialize_when_from_url_returns_none_skips_ping() -> None:
     from guard_core.models import SecurityConfig
 
     RedisManager._instance = None
-    config = SecurityConfig(enable_redis=True, redis_url="redis://localhost:6379")
+    config = SecurityConfig(enable_redis=True, redis_url="redis://localhost:6538")
     manager = RedisManager(config)
     with patch(
         "guard_core.handlers.redis_handler._build_redis_client", return_value=None
@@ -516,7 +516,7 @@ async def test_initialize_twice_closes_previous_client_exactly_once() -> None:
     from guard_core.models import SecurityConfig
 
     RedisManager._instance = None
-    config = SecurityConfig(enable_redis=True, redis_url="redis://localhost:6379")
+    config = SecurityConfig(enable_redis=True, redis_url="redis://localhost:6538")
     manager = RedisManager(config)
 
     first_client = AsyncMock()
@@ -545,7 +545,7 @@ async def test_initialize_disabled_redis_closes_existing_client() -> None:
     from guard_core.models import SecurityConfig
 
     RedisManager._instance = None
-    config = SecurityConfig(enable_redis=True, redis_url="redis://localhost:6379")
+    config = SecurityConfig(enable_redis=True, redis_url="redis://localhost:6538")
     manager = RedisManager(config)
 
     existing_client = AsyncMock()
@@ -566,7 +566,7 @@ async def test_initialize_ping_failure_closes_new_client_before_raising() -> Non
     from guard_core.models import SecurityConfig
 
     RedisManager._instance = None
-    config = SecurityConfig(enable_redis=True, redis_url="redis://localhost:6379")
+    config = SecurityConfig(enable_redis=True, redis_url="redis://localhost:6538")
     manager = RedisManager(config)
 
     failing_client = AsyncMock()
@@ -590,7 +590,7 @@ async def test_close_twice_does_not_raise() -> None:
     from guard_core.models import SecurityConfig
 
     RedisManager._instance = None
-    config = SecurityConfig(enable_redis=True, redis_url="redis://localhost:6379")
+    config = SecurityConfig(enable_redis=True, redis_url="redis://localhost:6538")
     manager = RedisManager(config)
 
     client = AsyncMock()
@@ -611,7 +611,7 @@ async def test_close_stale_client_failure_is_logged_and_swallowed() -> None:
     from guard_core.models import SecurityConfig
 
     RedisManager._instance = None
-    config = SecurityConfig(enable_redis=True, redis_url="redis://localhost:6379")
+    config = SecurityConfig(enable_redis=True, redis_url="redis://localhost:6538")
     manager = RedisManager(config)
 
     stale_client = AsyncMock()
