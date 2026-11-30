@@ -3,12 +3,12 @@ from collections.abc import Callable
 
 import pytest
 
+from guard_core.sync._utils import sensitive_names
 from guard_core.sync._utils.request_logging import (
     redact_blob_for_display,
     redact_header_value_for_display,
     redact_url_for_display,
 )
-from guard_core.sync._utils.sensitive_names import mask_email_runs, mask_text_shapes
 
 EMAIL = "jane.doe" + "@" + "example.test"
 LIMIT_SECONDS = 1.0
@@ -30,7 +30,7 @@ SIZE = 65536
 def test_an_email_run_is_masked_and_the_text_around_it_stays(
     text: str, masked: str
 ) -> None:
-    assert mask_email_runs(text) == masked
+    assert sensitive_names.mask_email_runs(text) == masked
 
 
 @pytest.mark.parametrize(
@@ -71,11 +71,11 @@ def test_the_masks_are_linear_on_text_built_to_stall_a_plain_search(
 ) -> None:
     text = _cases()[name]
     started = time.perf_counter()
-    mask_text_shapes(text)
+    sensitive_names.mask_text_shapes(text)
     redact_blob_for_display(text, None, None)
     assert time.perf_counter() - started < LIMIT_SECONDS
 
 
 def test_a_text_without_an_at_sign_comes_back_as_the_same_object() -> None:
     text = "x" * 1000
-    assert mask_email_runs(text) is text
+    assert sensitive_names.mask_email_runs(text) is text
