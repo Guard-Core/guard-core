@@ -14,7 +14,10 @@ from guard_core.sync._utils.request_logging import (
 )
 from guard_core.sync._utils.sensitive_names import mask_credential_runs
 from guard_core.sync.core.checks.pipeline import SecurityCheckPipeline
-from guard_core.sync.handlers.suspatterns_handler import sus_patterns_handler
+from guard_core.sync.handlers.suspatterns_handler import (
+    SusPatternsManager,
+    sus_patterns_handler,
+)
 from guard_core.sync.utils import detect_penetration_attempt, send_agent_event
 from tests.test_sync.conftest import SyncMockGuardRequest
 
@@ -161,7 +164,7 @@ def test_the_detector_still_reads_the_unmasked_path(
 ) -> None:
     sus_patterns_handler.configure(SyncSecurityConfig())
     spy = MagicMock(wraps=sus_patterns_handler.detect)
-    monkeypatch.setattr(sus_patterns_handler, "detect", spy)
+    monkeypatch.setattr(SusPatternsManager, "detect", spy)
     request = SyncMockGuardRequest(path=f"/files/{secret}/x")
     detect_penetration_attempt(request)
     assert f"/files/{secret}/x" in [c.kwargs["content"] for c in spy.call_args_list]

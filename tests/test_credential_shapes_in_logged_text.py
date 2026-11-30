@@ -13,7 +13,10 @@ from guard_core._utils.request_logging import (
 )
 from guard_core._utils.sensitive_names import mask_credential_runs
 from guard_core.core.checks.pipeline import SecurityCheckPipeline
-from guard_core.handlers.suspatterns_handler import sus_patterns_handler
+from guard_core.handlers.suspatterns_handler import (
+    SusPatternsManager,
+    sus_patterns_handler,
+)
 from guard_core.models import SecurityConfig
 from guard_core.utils import detect_penetration_attempt, send_agent_event
 from tests.conftest import MockGuardRequest
@@ -164,7 +167,7 @@ async def test_the_detector_still_reads_the_unmasked_path(
 ) -> None:
     sus_patterns_handler.configure(SecurityConfig())
     spy = AsyncMock(wraps=sus_patterns_handler.detect)
-    monkeypatch.setattr(sus_patterns_handler, "detect", spy)
+    monkeypatch.setattr(SusPatternsManager, "detect", spy)
     request = MockGuardRequest(path=f"/files/{secret}/x")
     await detect_penetration_attempt(request)
     assert f"/files/{secret}/x" in [c.kwargs["content"] for c in spy.call_args_list]
