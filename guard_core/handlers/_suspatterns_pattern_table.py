@@ -221,6 +221,22 @@ NOISE_PRONE_PATTERN_SOURCES: frozenset[str] = frozenset(
     }
 )
 
+# A panel word is a probe as its own path segment or value, not inside an opaque value
+# (a signature or token), whose alphabet holds every letter, digit, "+", "-" and "_".
+# The left neighbour is a boundary character or the edge (never a letter, a digit, "+",
+# "-", "_" or "."), the right one is not a letter or digit. /+CSCOE+/ is the one panel
+# whose real path starts after a "+". The structured alternatives keep their form.
+_RECON_VPN_LEFT = r"""(?<![^/="'\s?&;,(])"""
+_RECON_VPN_LEFT_OR_PLUS = r"""(?<![^/="'\s?&;,(+])"""
+_RECON_VPN_RIGHT = r"(?![A-Za-z0-9])"
+_RECON_VPN_PANEL_ROW = (
+    r"(?=[cCdDsSrR/gGmMvV])(?:"
+    rf"{_RECON_VPN_LEFT}(?:dana-(?:na|cached)|sslvpn|RDWeb|global-protect|sonicui"
+    rf"|myvpn|vpntunnel){_RECON_VPN_RIGHT}"
+    rf"|{_RECON_VPN_LEFT_OR_PLUS}CSCOE{_RECON_VPN_RIGHT}"
+    r"|/owa/|/ecp/|ssl-vpn/|svpn/|/remote/login|versa/login)"
+)
+
 _EDITOR_BACKUP_TILDE_ROW = (
     _PATH_ONLY_PREFIX_RE + rf"{_PATH_ONLY_CHAR_RE}*\.\w+~(?:\?\S*)?\s*\Z"
 )
@@ -868,13 +884,7 @@ _PATTERN_DEFINITIONS: list[tuple[str, frozenset[str], str]] = [
         _CTX_RECON,
         "recon",
     ),
-    (
-        r"(?=[cCdDsSrR/gGmMvV])(?:CSCOE|dana-(?:na|cached)|sslvpn|RDWeb|/owa/|/ecp/"
-        r"|global-protect|ssl-vpn/|svpn/|sonicui|/remote/login"
-        r"|myvpn|vpntunnel|versa/login)",
-        _CTX_RECON,
-        "recon",
-    ),
+    (_RECON_VPN_PANEL_ROW, _CTX_RECON, "recon"),
     (
         _path_only_pattern(
             r"(?:geoserver|confluence|nifi|ScadaBR|pandora_console"
