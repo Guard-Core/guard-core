@@ -137,11 +137,14 @@ def _nested_status_block(depth: int) -> str:
 
 
 @pytest.mark.parametrize("form", ["str", "bytes"])
-@pytest.mark.parametrize("depth", [1, 200, 900])
+@pytest.mark.parametrize("depth", [1, 200, 900, 3000])
 def test_a_status_block_nesting_multipart_is_scanned_at_every_depth(
     depth: int, form: str
 ) -> None:
     body = _pad(65) + _status_part(_nested_status_block(depth))
+    # the walk itself finds the leaf: a recursive descent would end in RecursionError
+    # (the walk then returns None and the text scan is what flags the body)
+    assert _multipart_leaf_parts(body, _CONTENT_TYPE) is not None
     assert _detected(body if form == "str" else body.encode()) is True
 
 
