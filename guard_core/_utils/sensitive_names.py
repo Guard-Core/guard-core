@@ -108,3 +108,13 @@ def mask_credential_runs(text: str) -> str:
     decoded = _bounded_percent_decode(text, unquote)
     masked = _PATTERNS["_CREDENTIAL_RUN"].sub("[REDACTED]", decoded)
     return text if masked == decoded else quote(masked, safe=_REQUOTE_SAFE)
+
+
+def mask_name_shapes(name: str) -> str:
+    """A request-derived name as it may be written into a reason: a name that
+    is an email address or a random token is hidden whole, a credential inside
+    it is masked. Never ``name_is_sensitive``: that decides about a name's
+    VALUE, and the carrier's name (``password``, ``Authorization``) stays named."""
+    if value_is_email_or_secret_token(name):
+        return "[REDACTED]"
+    return mask_credential_runs(name)
