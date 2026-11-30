@@ -229,13 +229,19 @@ def redacted_exception_text(
     userinfo, email addresses and the value of a sensitive-named pair are masked,
     with the config's sensitive names when the site has a config and the defaults
     otherwise. The exception object itself (``exc_info``) is not touched. The
-    import is local because request_logging imports half of the engine."""
+    import is local because request_logging imports half of the engine. An
+    exception whose ``str()`` raises is named by its type: the log call that
+    reports an error never replaces it with another one."""
     from guard_core._utils.request_logging import redact_blob_for_display
 
+    try:
+        text = str(error)
+    except Exception:
+        return f"<{type(error).__name__}: unprintable>"
     if config is None:
-        return redact_blob_for_display(str(error), None, None)
+        return redact_blob_for_display(text, None, None)
     return redact_blob_for_display(
-        str(error),
+        text,
         config.log_sensitive_params,
         config.log_sensitive_body_fields,
         config.log_sensitive_headers,

@@ -89,6 +89,48 @@ def test_a_record_with_no_exception_is_passed_untouched(
     assert record.exc_text is None
 
 
+class _Unprintable(Exception):
+    def __str__(self) -> str:
+        raise RuntimeError("str failed")
+
+
+class _InterruptedWhilePrinting(Exception):
+    def __str__(self) -> str:
+        raise KeyboardInterrupt
+
+
+def test_an_exception_whose_str_raises_is_named_by_its_type() -> None:
+    shown = sensitive_names.redacted_exception_text(_Unprintable("x"))
+    assert shown == "<_Unprintable: unprintable>"
+
+
+def test_an_unprintable_exception_is_named_by_its_type_with_a_config() -> None:
+    config = SyncSecurityConfig()
+    shown = sensitive_names.redacted_exception_text(_Unprintable("x"), config)
+    assert shown == "<_Unprintable: unprintable>"
+
+
+def test_an_unprintable_exception_does_not_replace_the_error_being_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.ERROR, logger=detection_logger.name):
+        try:
+            raise ConnectionError("original failure")
+        except ConnectionError:
+            try:
+                raise _Unprintable("x")
+            except _Unprintable as error:
+                detection_logger.error(
+                    f"step failed: {sensitive_names.redacted_exception_text(error)}"
+                )
+    assert caplog.messages[-1] == "step failed: <_Unprintable: unprintable>"
+
+
+def test_a_signal_raised_while_printing_is_not_swallowed() -> None:
+    with pytest.raises(KeyboardInterrupt):
+        sensitive_names.redacted_exception_text(_InterruptedWhilePrinting())
+
+
 class _FormatsExceptionInfoItself(logging.Formatter):
     """A structured JSON formatter or an error-tracker integration: it formats
     ``exc_info`` itself and never reads ``record.exc_text``."""
