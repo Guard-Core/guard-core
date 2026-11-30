@@ -386,11 +386,11 @@ def _record_store_ban(
     seen: list[tuple[str, str, Any, Any]],
 ) -> None:
     async def store_ban(
-        namespace: str, key: str, *args: object, **kwargs: object
+        _self: object, namespace: str, key: str, *args: object, **kwargs: object
     ) -> None:
         seen.append((namespace, key, manager.redis_handler, manager.agent_handler))
 
-    monkeypatch.setattr(manager, "_store_ban", store_ban)
+    monkeypatch.setattr(IPBanManager, "_store_ban", store_ban)
 
 
 async def _two_apps(prefix: str) -> tuple[_App, _App, Any]:
@@ -424,8 +424,8 @@ async def test_an_unban_with_config_removes_only_that_apps_identity(
     assert identity_a and identity_b and identity_a != identity_b
     for key in (V6, identity_a, identity_b):
         ban.banned_ips[key] = 10**12
-    monkeypatch.setattr(ban, "_write_with_version_bump", AsyncMock())
-    monkeypatch.setattr(ban, "_forget_strikes", AsyncMock())
+    monkeypatch.setattr(IPBanManager, "_write_with_version_bump", AsyncMock())
+    monkeypatch.setattr(IPBanManager, "_forget_strikes", AsyncMock())
 
     await ban.unban_ip(V6, config=second.config)
 
@@ -479,8 +479,8 @@ async def test_an_unscoped_unban_removes_every_identity_and_a_lookup_checks_each
     ban.banned_ips[identity_a] = 10**12
     ban.banned_ips[identity_b] = 10**12
     assert await ban.is_ip_banned(V6) is True
-    monkeypatch.setattr(ban, "_write_with_version_bump", AsyncMock())
-    monkeypatch.setattr(ban, "_forget_strikes", AsyncMock())
+    monkeypatch.setattr(IPBanManager, "_write_with_version_bump", AsyncMock())
+    monkeypatch.setattr(IPBanManager, "_forget_strikes", AsyncMock())
 
     await ban.unban_ip(V6)
 
@@ -502,6 +502,12 @@ async def test_an_unscoped_ban_reaches_redis_through_a_live_sharing_app(
     writes.clear()
     assert await ban.ban_ip("198.51.100.31", 60) is True
     assert writes[0][2] is None
+
+
+def test_the_shared_manager_keeps_no_patched_store_write_or_forget() -> None:
+    shared = ip_ban_manager_for(SecurityConfig())
+    patched = {"_store_ban", "_write_with_version_bump", "_forget_strikes"}
+    assert sorted(patched & set(vars(shared))) == []
 
 
 async def test_a_single_app_manager_answers_its_own_handlers_unscoped(

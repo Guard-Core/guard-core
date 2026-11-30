@@ -7,6 +7,7 @@ from guard_core.sync.core.checks.implementations.suspicious_activity import (
     SuspiciousActivityCheck,
 )
 from guard_core.sync.detection_result import DetectionResult
+from guard_core.sync.handlers.ipban_handler import IPBanManager, ip_ban_manager
 
 CLIENT_IP = "203.0.113.7"
 
@@ -35,7 +36,12 @@ class _Harness:
             )
 
         def ban(
-            ip: str, duration: int, reason: str, *, grouped: bool = False
+            _self: object,
+            ip: str,
+            duration: int,
+            reason: str,
+            *,
+            grouped: bool = False,
         ) -> int | None:
             self.bans.append((ip, duration, reason))
             return duration
@@ -45,7 +51,7 @@ class _Harness:
             ".get_cached_detection_result",
             detect,
         )
-        monkeypatch.setattr(self.check.ip_ban_manager, "_ban_ip_escalating", ban)
+        monkeypatch.setattr(IPBanManager, "_ban_ip_escalating", ban)
 
     def hit(self, *categories: str) -> None:
         self.categories = list(categories)
@@ -309,3 +315,7 @@ def test_passive_mode_never_counts_detection_strikes(
     harness.hit("xss")
     harness.hit("xss")
     assert harness.bans == [(CLIENT_IP, 3600, "penetration_attempt")]
+
+
+def test_the_shared_manager_keeps_no_patched_ban() -> None:
+    assert sorted({"_ban_ip_escalating"} & set(vars(ip_ban_manager))) == []

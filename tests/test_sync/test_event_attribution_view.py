@@ -11,7 +11,7 @@ from guard_core.sync.core.checks.implementations.suspicious_activity import (
 from guard_core.sync.detection_result import DetectionResult
 from guard_core.sync.handlers._dynamic_rule_attribution import build_rule_attribution
 from guard_core.sync.handlers._ipban_cache import _OperatorNetworks
-from guard_core.sync.handlers.ipban_handler import ip_ban_manager
+from guard_core.sync.handlers.ipban_handler import IPBanManager, ip_ban_manager
 from tests.test_sync.test_event_attribution import (
     DYNAMIC,
     OTHER_IP,
@@ -261,15 +261,15 @@ def test_a_repeat_ban_hit_reuses_the_stamp_until_the_interval_passes(
     ip_ban_manager.config = config
     assert ip_ban_manager.ban_ip(RULE_IP, 3600, "dynamic_rule")
     view = build_rule_attribution(_rules(ip_blacklist=[RULE_IP]), config, [], [], {})
-    monkeypatch.setattr(ip_ban_manager, "_VERSION_RECHECK_SECONDS", 0.2)
+    monkeypatch.setattr(IPBanManager, "_VERSION_RECHECK_SECONDS", 0.2)
     lookups: list[str] = []
     original = ip_ban_manager.deciding_ban_entry
 
-    def counting(ip: str) -> tuple[str, float] | None:
+    def counting(_self: object, ip: str) -> tuple[str, float] | None:
         lookups.append(ip)
         return original(ip)
 
-    monkeypatch.setattr(ip_ban_manager, "deciding_ban_entry", counting)
+    monkeypatch.setattr(IPBanManager, "deciding_ban_entry", counting)
 
     first = [view.for_ban(RULE_IP, ip_ban_manager) for _ in range(50)]
     assert first == [DYNAMIC] * 50
@@ -288,7 +288,7 @@ def test_a_stamp_is_kept_under_the_version_it_was_computed_under(
     assert ip_ban_manager.ban_ip(RULE_IP, 3600, "dynamic_rule")
     view = build_rule_attribution(_rules(ip_blacklist=[RULE_IP]), config, [], [], {})
     monkeypatch.setattr(ip_ban_manager, "_ban_version_seen", "v1")
-    monkeypatch.setattr(ip_ban_manager, "_VERSION_RECHECK_SECONDS", 60.0)
+    monkeypatch.setattr(IPBanManager, "_VERSION_RECHECK_SECONDS", 60.0)
     computed: list[str] = []
 
     def moves_the_version(self: object, ip: str, bans: object) -> dict[str, str]:
@@ -303,3 +303,13 @@ def test_a_stamp_is_kept_under_the_version_it_was_computed_under(
 
     assert first == second == {"stamp": "under-v1"}
     assert computed == [RULE_IP, RULE_IP]
+
+
+def test_the_shared_manager_keeps_no_patched_recheck_or_decision() -> None:
+    assert (
+        sorted(
+            {"_VERSION_RECHECK_SECONDS", "deciding_ban_entry"}
+            & set(vars(ip_ban_manager))
+        )
+        == []
+    )

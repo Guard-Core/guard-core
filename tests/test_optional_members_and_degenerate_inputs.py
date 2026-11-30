@@ -19,7 +19,11 @@ from guard_core.handlers._ipban_prefix_contract import enforce_prefix_length_con
 from guard_core.handlers._security_headers_apply import (
     apply_security_headers_settings,
 )
-from guard_core.handlers.ipban_handler import ip_ban_manager_for
+from guard_core.handlers.ipban_handler import (
+    IPBanManager,
+    ip_ban_manager,
+    ip_ban_manager_for,
+)
 from guard_core.handlers.ipinfo_handler import IPInfoManager
 from guard_core.handlers.redis_handler import RedisManager
 from guard_core.handlers.security_headers_handler import SecurityHeadersManager
@@ -145,8 +149,8 @@ async def test_an_unban_through_two_apps_of_one_identity_unbans_it_once(
     assert identity == ban._grouped_identity_of(V6, second)
     ban.banned_ips[identity] = 10**12
     forgotten = AsyncMock()
-    monkeypatch.setattr(ban, "_write_with_version_bump", AsyncMock())
-    monkeypatch.setattr(ban, "_forget_strikes", forgotten)
+    monkeypatch.setattr(IPBanManager, "_write_with_version_bump", AsyncMock())
+    monkeypatch.setattr(IPBanManager, "_forget_strikes", forgotten)
 
     await ban.unban_ip(V6)
 
@@ -201,3 +205,12 @@ def test_a_default_security_header_that_is_not_text_is_refused(
 
     with pytest.raises(TypeError, match="default xss_protection setting"):
         apply_security_headers_settings(SecurityHeadersManager(), config)
+
+
+def test_the_shared_manager_keeps_no_patched_write_or_forget() -> None:
+    assert (
+        sorted(
+            {"_write_with_version_bump", "_forget_strikes"} & set(vars(ip_ban_manager))
+        )
+        == []
+    )

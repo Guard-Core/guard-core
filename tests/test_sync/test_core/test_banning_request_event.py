@@ -1,5 +1,5 @@
 import logging
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -8,6 +8,7 @@ from guard_core.sync.core.checks.implementations.suspicious_activity import (
     SuspiciousActivityCheck,
 )
 from guard_core.sync.detection_result import DetectionResult
+from guard_core.sync.handlers.ipban_handler import IPBanManager, ip_ban_manager
 
 CLIENT_IP = "203.0.113.20"
 
@@ -40,7 +41,12 @@ def _build(
         )
 
     def ban(
-        ip: str, duration: int, reason: str = "", *, grouped: bool = False
+        _self: object,
+        ip: str,
+        duration: int,
+        reason: str = "",
+        *,
+        grouped: bool = False,
     ) -> int | None:
         return duration
 
@@ -49,7 +55,7 @@ def _build(
         ".get_cached_detection_result",
         detect,
     )
-    monkeypatch.setattr(check.ip_ban_manager, "_ban_ip_escalating", ban)
+    monkeypatch.setattr(IPBanManager, "_ban_ip_escalating", ban)
     return check, send_event
 
 
@@ -98,3 +104,12 @@ def test_the_ban_log_names_the_duration(
     ]
     assert len(banned) == 1
     assert "(ban duration 777s)" in banned[0]
+
+
+def test_the_shared_manager_keeps_no_patched_ban() -> None:
+    assert sorted({"_ban_ip_escalating"} & set(vars(ip_ban_manager))) == []
+
+
+def test_a_class_level_ban_patch_reaches_the_shared_manager() -> None:
+    with patch.object(IPBanManager, "_ban_ip_escalating", MagicMock(return_value=7)):
+        assert ip_ban_manager._ban_ip_escalating("203.0.113.9", 60, "x") == 7

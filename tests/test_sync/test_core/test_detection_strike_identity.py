@@ -9,6 +9,7 @@ from guard_core.sync.core.checks.implementations.suspicious_activity import (
     SuspiciousActivityCheck,
 )
 from guard_core.sync.detection_result import DetectionResult
+from guard_core.sync.handlers.ipban_handler import IPBanManager, ip_ban_manager
 from guard_core.sync.handlers.redis_handler import RedisManager
 from tests.test_sync.conftest import REDIS_URL, suite_redis_prefix
 
@@ -56,13 +57,18 @@ class _Worker:
             )
 
         def ban(
-            ip: str, duration: int, reason: str = "", *, grouped: bool = False
+            _self: object,
+            ip: str,
+            duration: int,
+            reason: str = "",
+            *,
+            grouped: bool = False,
         ) -> int | None:
             self.bans.append((ip, duration, reason))
             return duration
 
         monkeypatch.setattr(f"{DETECT_MODULE}.get_cached_detection_result", detect)
-        monkeypatch.setattr(self.check.ip_ban_manager, "_ban_ip_escalating", ban)
+        monkeypatch.setattr(IPBanManager, "_ban_ip_escalating", ban)
 
     def strike(self, client_ip: str) -> None:
         request = MagicMock()
@@ -144,3 +150,7 @@ def test_shared_strikes_are_keyed_by_the_prefix_identity(
 
     banned_by = first.bans + second.bans
     assert [ban[1:] for ban in banned_by] == [(300, "penetration_attempt")]
+
+
+def test_the_shared_manager_keeps_no_patched_ban() -> None:
+    assert sorted({"_ban_ip_escalating"} & set(vars(ip_ban_manager))) == []

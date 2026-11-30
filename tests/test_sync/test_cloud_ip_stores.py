@@ -5,7 +5,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from guard_core.sync.handlers.cloud_handler import CloudManager
+from guard_core.sync.handlers.cloud_handler import CloudManager, cloud_handler
 from guard_core.sync.handlers.cloud_ip_stores import (
     InMemoryCloudIpStore,
     RedisCloudIpStore,
@@ -283,7 +283,7 @@ def test_cloud_manager_initialize_redis_upgrades_default_store_to_redis(
     def _no_op_refresh(*_args: object, **_kwargs: object) -> None:
         return None
 
-    monkeypatch.setattr(mgr, "refresh_async", _no_op_refresh)
+    monkeypatch.setattr(CloudManager, "refresh_async", _no_op_refresh)
     mgr.initialize_redis(redis_handler, {"AWS"})
     assert isinstance(mgr._store, RedisCloudIpStore)
 
@@ -310,7 +310,7 @@ def test_cloud_manager_initialize_redis_keeps_user_store(
     def _no_op_refresh(*_args: object, **_kwargs: object) -> None:
         return None
 
-    monkeypatch.setattr(mgr, "refresh_async", _no_op_refresh)
+    monkeypatch.setattr(CloudManager, "refresh_async", _no_op_refresh)
     mgr.initialize_redis(redis_handler, {"AWS"})
     assert mgr._store is user_store
 
@@ -444,3 +444,7 @@ def test_redis_cloud_ip_store_custom_key_prefix_respected() -> None:
     redis_handler = MagicMock()
     store = RedisCloudIpStore(redis_handler, key_prefix="my_custom_prefix")
     assert store._prefix == "my_custom_prefix"
+
+
+def test_the_shared_cloud_handler_keeps_no_patched_refresh() -> None:
+    assert sorted({"refresh_async"} & set(vars(cloud_handler))) == []

@@ -10,7 +10,7 @@ from guard_core.sync.core.checks.implementations.suspicious_activity import (
     SuspiciousActivityCheck,
 )
 from guard_core.sync.detection_result import DetectionResult
-from guard_core.sync.handlers.ipban_handler import IPBanManager
+from guard_core.sync.handlers.ipban_handler import IPBanManager, ip_ban_manager
 from guard_core.sync.handlers.suspatterns_handler import ALL_DETECTION_CATEGORIES
 
 
@@ -94,10 +94,17 @@ def _patch_detect_and_ban(
         _make_detect_fn(result),
     )
 
-    def fake_ban(ip: str, duration: int, reason: str, *, grouped: bool = False) -> None:
+    def fake_ban(
+        _self: object,
+        ip: str,
+        duration: int,
+        reason: str,
+        *,
+        grouped: bool = False,
+    ) -> None:
         ban_calls.append((ip, duration, reason))
 
-    monkeypatch.setattr(check.ip_ban_manager, "_ban_ip_escalating", fake_ban)
+    monkeypatch.setattr(IPBanManager, "_ban_ip_escalating", fake_ban)
 
 
 def _make_request(client_ip: str) -> MagicMock:
@@ -514,3 +521,7 @@ def test_per_category_ban_refused_returns_none() -> None:
     ip_ban_manager._ban_ip_escalating.assert_called_once_with(
         "127.0.0.1", 86400, "penetration_attempt:xss", grouped=False
     )
+
+
+def test_the_shared_manager_keeps_no_patched_ban() -> None:
+    assert sorted({"_ban_ip_escalating"} & set(vars(ip_ban_manager))) == []
