@@ -1,11 +1,13 @@
 import json
 import logging
-from collections.abc import Callable
-from unittest.mock import AsyncMock
+from collections.abc import Awaitable, Callable
 
 import pytest
 
-from guard_core.handlers.suspatterns_handler import sus_patterns_handler
+from guard_core.handlers.suspatterns_handler import (
+    SusPatternsManager,
+    sus_patterns_handler,
+)
 from guard_core.models import SecurityConfig
 from guard_core.utils import detect_penetration_attempt
 from tests.conftest import MockGuardRequest
@@ -82,10 +84,16 @@ async def test_the_detector_still_reads_the_raw_header_name(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     sus_patterns_handler.configure(SecurityConfig())
-    spy = AsyncMock(wraps=sus_patterns_handler.detect)
-    monkeypatch.setattr(sus_patterns_handler, "detect", spy)
+    calls: list[dict[str, object]] = []
+    original: Callable[..., Awaitable[object]] = SusPatternsManager.detect
+
+    async def spy(self: SusPatternsManager, *args: object, **kwargs: object) -> object:
+        calls.append(kwargs)
+        return await original(self, *args, **kwargs)
+
+    monkeypatch.setattr(SusPatternsManager, "detect", spy)
     name = f"X-{CREDENTIAL}[$ne]"
     await detect_penetration_attempt(
         MockGuardRequest(headers={name: "a"}), SecurityConfig()
     )
-    assert name in [call.kwargs["content"] for call in spy.call_args_list]
+    assert name in [call["content"] for call in calls]

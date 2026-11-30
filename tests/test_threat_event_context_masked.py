@@ -1,10 +1,12 @@
 import json
-from collections.abc import Callable
-from unittest.mock import AsyncMock
+from collections.abc import Awaitable, Callable
 
 import pytest
 
-from guard_core.handlers.suspatterns_handler import sus_patterns_handler
+from guard_core.handlers.suspatterns_handler import (
+    SusPatternsManager,
+    sus_patterns_handler,
+)
 from guard_core.models import SecurityConfig
 from guard_core.utils import detect_penetration_attempt
 from tests.conftest import MockGuardRequest
@@ -19,11 +21,11 @@ def sent(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, object]]:
     sus_patterns_handler.configure(SecurityConfig())
     events: list[dict[str, object]] = []
 
-    async def capture(**fields: object) -> None:
+    async def capture(self: SusPatternsManager, **fields: object) -> None:
         fields.pop("consumer_fields", None)
         events.append(fields)
 
-    monkeypatch.setattr(sus_patterns_handler, "_send_pattern_event", capture)
+    monkeypatch.setattr(SusPatternsManager, "_send_pattern_event", capture)
     return events
 
 
@@ -58,15 +60,15 @@ async def test_the_pattern_event_of_a_flagged_name_holds_no_credential(
 async def test_the_detector_still_receives_the_raw_context(
     monkeypatch: pytest.MonkeyPatch, sent: list[dict[str, object]]
 ) -> None:
-    spy = AsyncMock(wraps=sus_patterns_handler.detect)
-    monkeypatch.setattr(sus_patterns_handler, "detect", spy)
+    contexts: list[object] = []
+    original: Callable[..., Awaitable[object]] = SusPatternsManager.detect
+
+    async def spy(self: SusPatternsManager, *args: object, **kwargs: object) -> object:
+        contexts.append(args[2] if len(args) > 2 else kwargs.get("context"))
+        return await original(self, *args, **kwargs)
+
+    monkeypatch.setattr(SusPatternsManager, "detect", spy)
     await detect_penetration_attempt(_header_request(), SecurityConfig())
-    contexts = [call.args[2] for call in spy.call_args_list if len(call.args) > 2]
-    contexts += [
-        call.kwargs["context"]
-        for call in spy.call_args_list
-        if "context" in call.kwargs
-    ]
     assert f"header:X-{CREDENTIAL}" in contexts
     assert all(CREDENTIAL not in str(event["context"]) for event in sent)
 

@@ -1,12 +1,14 @@
 import json
 import logging
 from collections.abc import Callable
-from unittest.mock import MagicMock
 
 import pytest
 
 from guard_core.models import SyncSecurityConfig
-from guard_core.sync.handlers.suspatterns_handler import sus_patterns_handler
+from guard_core.sync.handlers.suspatterns_handler import (
+    SusPatternsManager,
+    sus_patterns_handler,
+)
 from guard_core.sync.utils import detect_penetration_attempt
 from tests.test_sync.conftest import SyncMockGuardRequest
 
@@ -82,10 +84,16 @@ def test_the_detector_still_reads_the_raw_header_name(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     sus_patterns_handler.configure(SyncSecurityConfig())
-    spy = MagicMock(wraps=sus_patterns_handler.detect)
-    monkeypatch.setattr(sus_patterns_handler, "detect", spy)
+    calls: list[dict[str, object]] = []
+    original: Callable[..., object] = SusPatternsManager.detect
+
+    def spy(self: SusPatternsManager, *args: object, **kwargs: object) -> object:
+        calls.append(kwargs)
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(SusPatternsManager, "detect", spy)
     name = f"X-{CREDENTIAL}[$ne]"
     detect_penetration_attempt(
         SyncMockGuardRequest(headers={name: "a"}), SyncSecurityConfig()
     )
-    assert name in [call.kwargs["content"] for call in spy.call_args_list]
+    assert name in [call["content"] for call in calls]
