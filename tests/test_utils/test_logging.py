@@ -31,6 +31,8 @@ from guard_core.utils import (
 )
 from tests.conftest import MockGuardRequest
 
+pytestmark = pytest.mark.usefixtures("raw_log_values")
+
 
 class _RecordingHandler(logging.Handler):
     def __init__(self) -> None:

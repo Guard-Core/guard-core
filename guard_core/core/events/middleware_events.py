@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Protocol
 
 from guard_core._lazy_patterns import LazyPatterns, module_attribute_lookup
+from guard_core._utils.log_privacy import log_ip
 from guard_core._utils.request_logging import (
     redact_endpoint_for_display,
     redact_header_value_for_display,
@@ -69,7 +70,7 @@ class SecurityEventBus:
             return country
         except Exception as e:
             self.logger.warning(
-                f"GeoIP lookup failed for {client_ip}: "
+                f"GeoIP lookup failed for {log_ip(client_ip, self.config)}: "
                 f"{redacted_exception_text(e, self.config)}"
             )
             invoke_error_hook(

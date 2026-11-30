@@ -997,6 +997,7 @@ def test_detect_penetration_fallback_pattern_exception() -> None:
             assert "Detection engine failure" in call[0][0]
 
 
+@pytest.mark.usefixtures("raw_log_values")
 def test_detect_penetration_short_body() -> None:
     from tests.test_sync.conftest import SyncMockGuardRequest
 

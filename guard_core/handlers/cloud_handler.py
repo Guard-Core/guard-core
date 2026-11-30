@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 from guard_core._utils.app_managers import AppManagers
 from guard_core._utils.app_scope import ScopedAgentHandler, ScopedRedisHandler
 from guard_core._utils.ip_extraction import _parsed_ip_or_none
+from guard_core._utils.log_privacy import log_ip
 from guard_core._utils.logging_utils import _sanitize_for_log
 from guard_core._utils.sampling import observe_sampled_key
 from guard_core._utils.sensitive_names import (
@@ -681,7 +682,7 @@ class CloudManager(CloudRangeScan, SwitchedReads):
         blocked, carved, carving = _parsed_cloud_selectors(frozenset(providers))
         ip_obj = _parsed_ip_or_none(ip)
         if ip_obj is None:
-            self.logger.error(f"Invalid IP address: {ip}")
+            self.logger.error(f"Invalid IP address: {log_ip(ip)}")
             return False
         return self._a_ranged_provider_holds(ip_obj, blocked, carved, carving)
 
@@ -706,7 +707,7 @@ class CloudManager(CloudRangeScan, SwitchedReads):
                         return (provider, str(network))
             return None
         except ValueError:
-            self.logger.error(f"Invalid IP address: {ip}")
+            self.logger.error(f"Invalid IP address: {log_ip(ip)}")
             return None
 
     async def send_cloud_detection_event(

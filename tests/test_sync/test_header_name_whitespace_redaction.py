@@ -12,6 +12,8 @@ from guard_core.sync.handlers.suspatterns_handler import sus_patterns_handler
 from guard_core.sync.utils import detect_penetration_attempt
 from tests.test_sync.conftest import SyncMockGuardRequest
 
+pytestmark = pytest.mark.usefixtures("raw_log_values")
+
 _SECRET = "SECRET-HEADER-TRAILING-SPACE"
 
 

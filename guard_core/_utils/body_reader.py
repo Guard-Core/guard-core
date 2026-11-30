@@ -13,6 +13,7 @@ from guard_core._misconfiguration_kinds import (
     kinds_log_extra,
 )
 from guard_core._utils.capability import has_callable, serves_attributes_dynamically
+from guard_core._utils.log_privacy import log_ip
 from guard_core._utils.sampling import PerApp, WarnedRequestKinds
 from guard_core._utils.sensitive_names import (
     masking_tracebacks,
@@ -371,7 +372,7 @@ def _warn_body_inspect_bytes_cap_reached(
         "first %d bytes of the request body are scanned and the request gets "
         "the body-read failure outcome (%s)",
         max_bytes,
-        client_ip,
+        log_ip(client_ip),
         max_bytes,
         inspect_limit_fix_hint(content_type),
     )
@@ -385,7 +386,7 @@ def _warn_body_inspect_bytes_cap_reached_no_bounded_reader(
         "request body is not read because the adapter does not implement a "
         "bounded reader (read_body_prefix) (%s)",
         max_bytes,
-        client_ip,
+        log_ip(client_ip),
         inspect_limit_fix_hint(content_type),
     )
 

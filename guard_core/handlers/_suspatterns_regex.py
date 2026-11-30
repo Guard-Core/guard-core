@@ -36,6 +36,7 @@ from guard_core._utils.detection_scan import (
     _timed_in_worker,
     _warn_scan_time_cap_reached_once,
 )
+from guard_core._utils.log_privacy import log_ip
 from guard_core._utils.logging_utils import _sanitize_for_reporting
 from guard_core._utils.sensitive_names import (
     masking_tracebacks,
@@ -643,7 +644,7 @@ class _SusPatternsRegexMixin(_SusPatternsRegistryMixin, _SusPatternsEnhancedMixi
             logger.warning(
                 f"Regex timeout exceeded for pattern: "
                 f"{_redact_pattern_source(pattern.pattern, self)[:50]}... "
-                f"Potential ReDoS attack blocked. IP: {ip_address}"
+                f"Potential ReDoS attack blocked. IP: {log_ip(ip_address)}"
             )
             future.cancel()
             report_scan_timeout()
@@ -695,7 +696,7 @@ class _SusPatternsRegexMixin(_SusPatternsRegistryMixin, _SusPatternsEnhancedMixi
             logger.warning(
                 f"Regex timeout exceeded for pattern: "
                 f"{_redact_pattern_source(pattern.pattern, self)[:50]}... "
-                f"Potential ReDoS attack blocked. IP: {ip_address}"
+                f"Potential ReDoS attack blocked. IP: {log_ip(ip_address)}"
             )
             future.cancel()
             report_scan_timeout()

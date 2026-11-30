@@ -36,6 +36,7 @@ from guard_core._utils.detection_scan import (
     LazyPreview,
     _body_field_category_skips,
     _budget_that_is_never_spent,
+    _categories_of,
     _check_always_scan_header,
     _check_request_component,
     _log_detected_component,
@@ -332,14 +333,26 @@ async def _scan_excluded_header_component(
     if enabled_categories is None or "cmd_injection" in enabled_categories:
         detected, trigger, threats = _check_always_scan_header(key)
         if detected:
-            _log_detected_component(key, f"header name '{key}'", client_ip, log_level)
+            _log_detected_component(
+                key,
+                f"header name '{key}'",
+                client_ip,
+                log_level,
+                category=_categories_of(threats),
+            )
             return True, f"Header name '{mask_name_shapes(key)}': {trigger}", threats
         detected, trigger, threats = _check_always_scan_header(value)
         if detected:
             display = redact_blob_preview_for_display(
                 value, sensitive_params, sensitive_body_fields, sensitive_headers
             )
-            _log_detected_component(display, f"header '{key}'", client_ip, log_level)
+            _log_detected_component(
+                display,
+                f"header '{key}'",
+                client_ip,
+                log_level,
+                category=_categories_of(threats),
+            )
             return True, f"Header '{mask_name_shapes(key)}': {trigger}", threats
 
     effective_categories = _excluded_header_effective_categories(
@@ -804,7 +817,11 @@ async def _scan_body_field(
         return False, "", []
     resolved = _resolve_preview(log_value)
     _log_detected_component(
-        resolved if resolved is not None else value, label, client_ip, log_level
+        resolved if resolved is not None else value,
+        label,
+        client_ip,
+        log_level,
+        category=_categories_of(threats),
     )
     return True, f"Request body field '{mask_name_shapes(label)}': {trigger}", threats
 
@@ -891,6 +908,7 @@ async def _scan_blob_body(
             "request body",
             client_ip,
             log_level,
+            category=_categories_of(leaf_hit[2]),
         )
         return leaf_hit
     with _budget_that_is_never_spent():

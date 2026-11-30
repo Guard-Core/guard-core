@@ -2,6 +2,7 @@ from collections.abc import Collection
 
 from guard_core.models import SyncSecurityConfig
 from guard_core.protocols.response_protocol import GuardResponse
+from guard_core.sync._utils.log_privacy import log_header_value
 from guard_core.sync._utils.request_logging import redact_url_for_display
 from guard_core.sync.core.checks._pending_ban import resolve_pending_ban
 from guard_core.sync.core.checks.base import SecurityCheck
@@ -92,6 +93,9 @@ class ReferrerCheck(SecurityCheck):
             self.logger,
             log_type="suspicious",
             reason=f"Invalid referrer: {redacted_referrer}",
+            log_reason=(
+                f"Invalid referrer: {log_header_value(redacted_referrer, self.config)}"
+            ),
             level=self.config.log_suspicious_level,
             passive_mode=self.config.passive_mode,
             check_name=self.check_name,

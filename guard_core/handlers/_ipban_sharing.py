@@ -11,6 +11,7 @@ from guard_core._utils.app_scope import (
     existing_app_scope_of,
     in_app_scope,
 )
+from guard_core._utils.log_privacy import log_ip
 from guard_core._utils.nat64 import nat64_table_of
 from guard_core._utils.sampling import PerApp, WarnedKeys
 from guard_core.handlers._ipban_bans import IpBanOperationsMixin
@@ -89,7 +90,7 @@ class IpBanSharedAppsMixin(
                 warned.add(ip)
                 self.logger.warning(
                     _UNENFORCED_BAN_WARNING,
-                    ip,
+                    log_ip(ip, config),
                     config.redis_prefix,
                     _redact_redis_url(config.redis_url),
                     extra=kinds_log_extra(K_BAN_UNENFORCED_FOR_APP, None),

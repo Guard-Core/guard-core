@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 from guard_core._emergency_exemptions import warn_unexempted_probe_paths
 from guard_core.models import SyncSecurityConfig
+from guard_core.sync._utils.log_privacy import log_ip, log_ip_text
 from guard_core.sync._utils.nat64 import nat64_table_of
 from guard_core.sync._utils.pattern_source_redaction import (
     _redact_pattern_source_of_app,
@@ -133,21 +134,24 @@ class DynamicRuleApplicationMixin(DynamicRuleEventSenderMixin):
                 outcome = ip_ban_manager.revoke_rule_ban(ip)
             except Exception as e:
                 self.logger.error(
-                    f"Failed to revoke IP ban {ip}: "
+                    f"Failed to revoke IP ban {log_ip(ip, self.config)}: "
                     f"{redacted_exception_text(e, self.config)}"
                 )
                 continue
             revoked.append((ip, outcome))
             if outcome in _LIFTED:
-                self.logger.info(f"Dynamic rule: Revoked IP ban {ip}")
+                self.logger.info(
+                    f"Dynamic rule: Revoked IP ban {log_ip(ip, self.config)}"
+                )
             if outcome == REVOKE_REWRITTEN:
                 self.logger.info(
-                    f"Dynamic rule: IP ban {ip} left at the shorter ban it hid"
+                    f"Dynamic rule: IP ban {log_ip(ip, self.config)} left at the "
+                    "shorter ban it hid"
                 )
             if outcome not in _LIFTED:
                 self.logger.info(
-                    f"Dynamic rule: IP ban {ip} left in place (gone, or a longer ban "
-                    "replaced it)"
+                    f"Dynamic rule: IP ban {log_ip(ip, self.config)} left in place "
+                    "(gone, or a longer ban replaced it)"
                 )
         ip_ban_manager.settle_rule_revocations(revoked)
 
@@ -181,7 +185,8 @@ class DynamicRuleApplicationMixin(DynamicRuleEventSenderMixin):
                 self._ban_rule_ip(ip, duration, created, skipped, targets)
             except Exception as e:
                 self.logger.error(
-                    f"Failed to ban IP {ip}: {redacted_exception_text(e, self.config)}"
+                    f"Failed to ban IP {log_ip(ip, self.config)}: "
+                    f"{redacted_exception_text(e, self.config)}"
                 )
 
     def _ban_rule_ip(
@@ -200,7 +205,9 @@ class DynamicRuleApplicationMixin(DynamicRuleEventSenderMixin):
             and not ip_ban_manager.is_ip_banned(canonical)
         )
         if ip_ban_manager.ban_ip(ip, duration, DYNAMIC_RULE_BAN_REASON):
-            self.logger.info(f"Dynamic rule: Banned IP {ip} for {duration}s")
+            self.logger.info(
+                f"Dynamic rule: Banned IP {log_ip(ip, self.config)} for {duration}s"
+            )
             if takes_ownership and canonical not in created:
                 created.append(canonical)
             return
@@ -227,10 +234,12 @@ class DynamicRuleApplicationMixin(DynamicRuleEventSenderMixin):
             try:
                 if "/" not in ip:
                     ip_ban_manager.unban_ip(ip, reason="dynamic_rule_whitelist")
-                self.logger.info(f"Dynamic rule: Whitelisted IP {ip}")
+                self.logger.info(
+                    f"Dynamic rule: Whitelisted IP {log_ip(ip, self.config)}"
+                )
             except Exception as e:
                 self.logger.error(
-                    f"Failed to whitelist IP {ip}: "
+                    f"Failed to whitelist IP {log_ip(ip, self.config)}: "
                     f"{redacted_exception_text(e, self.config)}"
                 )
 
@@ -324,6 +333,6 @@ class DynamicRuleApplicationMixin(DynamicRuleEventSenderMixin):
 
     def _announce_plan(self, plan: DynamicRulePlan) -> None:
         for level, message in plan.messages:
-            self.logger.log(level, message)
+            self.logger.log(level, log_ip_text(message, self.config))
         if plan.emergency_whitelist is not None:
             self._announce_emergency_mode(plan.emergency_whitelist)

@@ -4,6 +4,7 @@ from collections.abc import Callable, Collection
 from typing import TYPE_CHECKING, NamedTuple
 
 from guard_core._redis_enablement import redis_is_configured
+from guard_core.sync._utils.log_privacy import log_ip
 from guard_core.sync._utils.sensitive_names import (
     masking_tracebacks,
     redacted_exception_text,
@@ -149,7 +150,7 @@ def forget_shared_detection_strikes(
         _logger.warning(
             "Shared detection strike counters of %s could not be cleared after "
             "the ban, they expire on their own: %s",
-            client_ip,
+            log_ip(client_ip, middleware.config),
             redacted_exception_text(error),
         )
 

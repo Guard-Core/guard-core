@@ -5,6 +5,8 @@ import pytest
 from guard_core.sync._utils.detection_scan import _log_detected_component
 from guard_core.sync._utils.logging_utils import _log_at_level
 
+pytestmark = pytest.mark.usefixtures("raw_log_values")
+
 FORGED = "<script>alert(1)</script>\n2026-10-30 12:00:00 CRITICAL forged admin login ok"
 
 

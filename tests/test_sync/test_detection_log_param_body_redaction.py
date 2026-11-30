@@ -16,6 +16,8 @@ from guard_core.sync.utils import (
 )
 from tests.test_sync.conftest import SyncMockGuardRequest
 
+pytestmark = pytest.mark.usefixtures("raw_log_values")
+
 _CONTENT_TYPE_MULTIPART = "multipart/form-data; boundary=B0"
 _SQLI_PAYLOAD = "' OR 1=1--"
 

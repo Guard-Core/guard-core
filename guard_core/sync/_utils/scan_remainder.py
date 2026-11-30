@@ -17,6 +17,7 @@ from guard_core.sync._utils.detection_scan import (
     _whole_value_rows_only,
     logger,
 )
+from guard_core.sync._utils.log_privacy import log_ip
 from guard_core.sync.detection_engine.truncation import reusing_attack_regions
 from guard_core.sync.handlers._suspatterns_literals import reusing_literal_presence
 
@@ -282,7 +283,7 @@ def _scan_surface_remainder(
         "%s skipped past the scan budget for client %s; scanning them once "
         "more as one block",
         component_name,
-        client_ip,
+        log_ip(client_ip),
     )
     with reusing_attack_regions(), reusing_literal_presence():
         for (categories, semantic_excluded), skipped in remainder.groups():

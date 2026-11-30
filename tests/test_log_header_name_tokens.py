@@ -8,6 +8,8 @@ from guard_core._utils.request_logging import _redact_sensitive_headers, log_act
 from guard_core.decorators.base import RouteConfig
 from tests.conftest import MockGuardRequest
 
+pytestmark = pytest.mark.usefixtures("raw_log_values")
+
 SECRET = "SEKRET-VALUE-123"
 
 

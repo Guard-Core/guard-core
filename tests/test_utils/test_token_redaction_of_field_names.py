@@ -12,6 +12,8 @@ from guard_core.models import SecurityConfig
 from guard_core.utils import detect_penetration_attempt
 from tests.conftest import MockGuardRequest
 
+pytestmark = pytest.mark.usefixtures("raw_log_values")
+
 SENSITIVE_NAMES = [
     "new_password",
     "id_token",

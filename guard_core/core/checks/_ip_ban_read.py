@@ -3,6 +3,7 @@ from ipaddress import ip_address
 from typing import NamedTuple
 
 from guard_core._utils.ip_extraction import UNKNOWN_CLIENT_IDENTITY, _parsed_ip_or_none
+from guard_core._utils.log_privacy import log_ip
 from guard_core._utils.nat64 import DEFAULT_NAT64_TABLE, Nat64Table, nat64_table_of
 from guard_core.core.checks._ban_flow import NO_BAN_FLOW, BanFlow
 from guard_core.core.checks._pending_ban import PendingBan
@@ -176,7 +177,7 @@ class IpBanReadMixin(SecurityCheck):
         self.logger.warning(
             "Redis unavailable: ban lookup skipped for %s, the IP lists "
             "still apply (redis_fail_open=True)",
-            client_ip,
+            log_ip(client_ip, self.config),
         )
 
     def _ban_lookup_lost(self, client_ip: str) -> bool:

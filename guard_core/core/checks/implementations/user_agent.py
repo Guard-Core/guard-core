@@ -3,6 +3,7 @@ from typing import ClassVar
 
 from guard_core._utils.agent_events import agent_receives_events
 from guard_core._utils.detection_scan import _user_agent_verdict
+from guard_core._utils.log_privacy import log_header_value
 from guard_core._utils.request_logging import redact_header_value_for_display
 from guard_core._utils.rule_attribution import user_agent_attribution
 from guard_core._utils.rule_attribution_shared import Stamp
@@ -127,6 +128,10 @@ class UserAgentCheck(SecurityCheck):
             self.logger,
             log_type="suspicious",
             reason=f"Blocked user agent: {redacted_user_agent}",
+            log_reason=(
+                f"Blocked user agent: "
+                f"{log_header_value(redacted_user_agent, self.config)}"
+            ),
             level=self.config.log_suspicious_level,
             passive_mode=self.config.passive_mode,
             check_name=self.check_name,

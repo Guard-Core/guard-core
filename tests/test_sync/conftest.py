@@ -23,8 +23,10 @@ from guard_core.protocols.request_protocol import RequestState
 from guard_core.sync._utils import body_reader
 from guard_core.sync._utils import detection_scan as _detection_scan_module
 from guard_core.sync._utils import ip_extraction as _ip_extraction_module
+from guard_core.sync._utils import log_privacy as _log_privacy_module
 from guard_core.sync._utils import rule_attribution as _rule_attribution_module
 from guard_core.sync._utils.app_scope import WeakableConfig
+from guard_core.sync._utils.log_privacy import LogPrivacy
 from guard_core.sync.core.checks.implementations import (
     emergency_mode as _emergency_mode_module,
 )
@@ -984,4 +986,17 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     assert not unmuted, (
         "guard_agent is in sys.modules at session end but these telemetry "
         "models were never muted: " + ", ".join(unmuted)
+    )
+
+
+@pytest.fixture
+def raw_log_values(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The lines of v4.4.0: query values, header values and matched values shown,
+    whatever the config of the test says."""
+    monkeypatch.setattr(
+        _log_privacy_module,
+        "log_privacy_of",
+        lambda config=None: LogPrivacy(
+            query_values=True, header_values=True, matched_values=True
+        ),
     )

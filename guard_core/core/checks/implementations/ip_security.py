@@ -7,6 +7,7 @@ from guard_core._utils.ip_extraction import (
     _is_trusted_proxy,
     forwarded_for_addresses,
 )
+from guard_core._utils.log_privacy import log_ip
 from guard_core._utils.nat64 import nat64_table_of
 from guard_core._utils.rule_attribution import (
     ban_attribution,
@@ -385,7 +386,7 @@ class IpSecurityCheck(IpBanReadMixin):
         self.logger.warning(
             "GeoIP lookup failed (%s) for %s: %s",
             access_result.geo_failure,
-            client_ip,
+            log_ip(client_ip, self.config),
             "the request is denied (fail_secure)"
             if denied and not self.config.passive_mode
             else "the request is let through",

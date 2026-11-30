@@ -11,6 +11,7 @@ from guard_core.sync._utils.ip_extraction import (
     UNKNOWN_CLIENT_IDENTITY,
     _canonicalize_ip,
 )
+from guard_core.sync._utils.log_privacy import log_ip
 from guard_core.sync._utils.logging_utils import _log_at_level
 from guard_core.sync._utils.nat64 import DEFAULT_NAT64_TABLE, Nat64Table, nat64_table_of
 from guard_core.sync._utils.sensitive_names import masking_tracebacks
@@ -59,13 +60,15 @@ def _log_country_check_result(
 ) -> None:
     if result_type == "no_rules":
         logger.debug(
-            f"No countries blocked or whitelisted {ip} - "
+            f"No countries blocked or whitelisted {log_ip(ip, config)} - "
             "No countries blocked or whitelisted"
         )
     elif result_type == "no_geolocation":
-        logger.debug(f"IP not geolocated {ip} - IP geolocation failed")
+        logger.debug(f"IP not geolocated {log_ip(ip, config)} - IP geolocation failed")
     elif result_type == "loopback_exempt":
-        logger.debug(f"Loopback IP exempt from country allowlist check {ip}")
+        logger.debug(
+            f"Loopback IP exempt from country allowlist check {log_ip(ip, config)}"
+        )
     elif result_type == "blocked":
         level = config.log_suspicious_level
         if level is None:
@@ -73,7 +76,8 @@ def _log_country_check_result(
         _log_at_level(
             logger,
             level,
-            f"IP from blocked country {ip} - {country} - IP from blocked country",
+            f"IP from blocked country {log_ip(ip, config)} - {country} - "
+            "IP from blocked country",
         )
     elif result_type in ("whitelisted", "not_affected"):
         level = config.log_country_check_level
@@ -83,14 +87,15 @@ def _log_country_check_result(
             _log_at_level(
                 logger,
                 level,
-                f"IP from whitelisted country {ip} - {country} - "
+                f"IP from whitelisted country {log_ip(ip, config)} - {country} - "
                 "IP from whitelisted country",
             )
         else:
             _log_at_level(
                 logger,
                 level,
-                f"IP not from blocked or whitelisted country {ip} - {country} - "
+                "IP not from blocked or whitelisted country "
+                f"{log_ip(ip, config)} - {country} - "
                 "IP not from blocked or whitelisted country",
             )
 

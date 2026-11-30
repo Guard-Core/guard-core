@@ -12,6 +12,8 @@ from guard_core.sync._utils.request_logging import (
 from guard_core.sync.utils import detect_penetration_attempt
 from tests.test_sync.conftest import SyncMockGuardRequest
 
+pytestmark = pytest.mark.usefixtures("raw_log_values")
+
 SENSITIVE_NAMES = [
     "new_password",
     "id_token",

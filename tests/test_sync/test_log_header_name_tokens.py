@@ -11,6 +11,8 @@ from guard_core.sync._utils.request_logging import (
 from guard_core.sync.decorators.base import RouteConfig
 from tests.test_sync.conftest import SyncMockGuardRequest
 
+pytestmark = pytest.mark.usefixtures("raw_log_values")
+
 SECRET = "SEKRET-VALUE-123"
 
 

@@ -16,6 +16,7 @@ from guard_core._tracking_caps import (
 )
 from guard_core._utils.identity_hash import _hash_identity_segment
 from guard_core._utils.ip_extraction import _client_identity
+from guard_core._utils.log_privacy import log_ip, log_ip_text
 from guard_core._utils.lru_store import DEFAULT_MAX_TRACKED_KEYS, _lru_pop_or_create
 from guard_core._utils.nat64 import Nat64Table, nat64_table_of
 from guard_core._utils.request_logging import redact_endpoint_for_display
@@ -388,7 +389,8 @@ async def _feed_rate_limit_autoban(
         if shared is not None and redis_handler is not None:
             await forget_shared_violations(redis_handler, identity)
         _by_ip_logger.warning(
-            "check_rate_limit_by_ip: auto-banned %s (rate_limit_exceeded)", ip
+            "check_rate_limit_by_ip: auto-banned %s (rate_limit_exceeded)",
+            log_ip(ip, config),
         )
 
 
@@ -404,7 +406,9 @@ async def _report_by_ip_block(
         f"({request_count} requests in {tier.window}s window)"
     )
     if config.log_suspicious_level and "rate_limit" not in config.muted_check_logs:
-        _by_ip_logger.log(getattr(logging, config.log_suspicious_level), reason)
+        _by_ip_logger.log(
+            getattr(logging, config.log_suspicious_level), log_ip_text(reason, config)
+        )
     if agent_handler is None:
         return
     await _send_by_ip_event(ip, config, reason, request_count, tier, agent_handler)
