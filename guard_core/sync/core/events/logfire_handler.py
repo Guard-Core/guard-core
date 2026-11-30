@@ -21,6 +21,10 @@ except ImportError:
 
 
 _configure_lock = threading.Lock()
+# logfire is configured once per process: the handlers of several warm states share
+# the configuration the first of them applied, and the last of them to stop shuts it
+# down. The users are counted per configuration object, guarded by _configure_lock.
+_guard_config_users: dict[int, tuple[object, int]] = {}
 
 
 class LogfireHandler:
@@ -28,6 +32,7 @@ class LogfireHandler:
         self._config = config
         self._started = False
         self._configured_by_guard = False
+        self._guard_config: object | None = None
 
     def start(self) -> None:
         if not _logfire_available:
@@ -38,6 +43,7 @@ class LogfireHandler:
                 return
             if logfire.DEFAULT_LOGFIRE_INSTANCE.config._initialized:
                 self._started = True
+                self._join_guard_config()
                 logger.warning(
                     "logfire is already configured for this process (by a host "
                     "application or an earlier guard_core instance); guard_core "
@@ -48,14 +54,36 @@ class LogfireHandler:
             logfire.configure(service_name=self._config.logfire_service_name)
             self._configured_by_guard = True
             self._started = True
+            self._join_guard_config()
+
+    def _join_guard_config(self) -> None:
+        config = logfire.DEFAULT_LOGFIRE_INSTANCE.config
+        entry = _guard_config_users.get(id(config))
+        users = entry[1] if entry is not None and entry[0] is config else 0
+        if self._configured_by_guard or users > 0:
+            _guard_config_users[id(config)] = (config, users + 1)
+            self._guard_config = config
+
+    def _leave_guard_config(self) -> bool:
+        """True when the guard's configuration has no other handler using it."""
+        config = self._guard_config
+        self._guard_config = None
+        if config is None:
+            return self._configured_by_guard
+        users = _guard_config_users[id(config)][1] - 1
+        if users:
+            _guard_config_users[id(config)] = (config, users)
+            return False
+        del _guard_config_users[id(config)]
+        return True
 
     def stop(self) -> None:
         if not _logfire_available:
             return
         with _configure_lock:
-            if self._configured_by_guard:
+            if self._leave_guard_config():
                 logfire.shutdown()
-                self._configured_by_guard = False
+            self._configured_by_guard = False
             self._started = False
 
     def send_event(self, event: object) -> None:

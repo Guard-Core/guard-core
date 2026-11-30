@@ -56,6 +56,51 @@ _EVENT_SPAN_ATTRS: tuple[tuple[str, str], ...] = (
 )
 
 
+class _SharedProviders:
+    """The users of one process-global provider. OpenTelemetry sets a global provider
+    once per process, so the handlers of several warm states share the one the first
+    of them installed, and the last of them to stop shuts it down."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self._users: dict[int, tuple[object, int]] = {}
+
+    def add(self, provider: object) -> None:
+        self._users[id(provider)] = (provider, 1)
+
+    def join(self, provider: object) -> object | None:
+        entry = self._users.get(id(provider))
+        if entry is None:
+            return None
+        self._users[id(provider)] = (provider, entry[1] + 1)
+        return provider
+
+    def release(self, provider: object) -> bool:
+        """True when no other handler uses the provider any more."""
+        entry = self._users.get(id(provider))
+        if entry is None:
+            return True
+        if entry[1] > 1:
+            self._users[id(provider)] = (provider, entry[1] - 1)
+            return False
+        del self._users[id(provider)]
+        return True
+
+
+_SHARED_TRACER_PROVIDERS = _SharedProviders()
+_SHARED_METER_PROVIDERS = _SharedProviders()
+
+
+def _release_provider(shared: _SharedProviders, *providers: object) -> None:
+    for provider in providers:
+        if provider is None:
+            continue
+        with shared.lock:
+            last = shared.release(provider)
+        if last and hasattr(provider, "shutdown"):
+            provider.shutdown()
+
+
 class OtelHandler:
     def __init__(self, config: SyncSecurityConfig) -> None:
         self._config = config
@@ -66,6 +111,8 @@ class OtelHandler:
         self._error_counter: Counter | None = None
         self._owned_tracer_provider: TracerProvider | None = None
         self._owned_meter_provider: MeterProvider | None = None
+        self._joined_tracer_provider: object | None = None
+        self._joined_meter_provider: object | None = None
         self._lock = threading.Lock()
 
     def start(self) -> None:
@@ -82,13 +129,27 @@ class OtelHandler:
             endpoint = self._config.otel_exporter_endpoint
             traces_endpoint = self._otlp_signal_endpoint(endpoint, "/v1/traces")
             metrics_endpoint = self._otlp_signal_endpoint(endpoint, "/v1/metrics")
-            self._owned_tracer_provider = self._claim_tracer_provider(
-                resource, traces_endpoint
-            )
+            with _SHARED_TRACER_PROVIDERS.lock:
+                self._joined_tracer_provider = _SHARED_TRACER_PROVIDERS.join(
+                    trace.get_tracer_provider()
+                )
+                if self._joined_tracer_provider is None:
+                    self._owned_tracer_provider = self._claim_tracer_provider(
+                        resource, traces_endpoint
+                    )
+                    if self._owned_tracer_provider is not None:
+                        _SHARED_TRACER_PROVIDERS.add(self._owned_tracer_provider)
             self._tracer = trace.get_tracer("guard_core.otel")
-            self._owned_meter_provider = self._claim_meter_provider(
-                resource, metrics_endpoint
-            )
+            with _SHARED_METER_PROVIDERS.lock:
+                self._joined_meter_provider = _SHARED_METER_PROVIDERS.join(
+                    metrics.get_meter_provider()
+                )
+                if self._joined_meter_provider is None:
+                    self._owned_meter_provider = self._claim_meter_provider(
+                        resource, metrics_endpoint
+                    )
+                    if self._owned_meter_provider is not None:
+                        _SHARED_METER_PROVIDERS.add(self._owned_meter_provider)
             self._meter = metrics.get_meter("guard_core.otel")
             self._rt_histogram = self._meter.create_histogram(
                 "guard.request.duration", unit="s"
@@ -140,18 +201,19 @@ class OtelHandler:
         if not _otel_available:
             return
         with self._lock:
-            if self._owned_tracer_provider is not None and hasattr(
-                self._owned_tracer_provider, "shutdown"
-            ):
-                self._owned_tracer_provider.shutdown()
+            tracer_providers = (
+                self._owned_tracer_provider,
+                self._joined_tracer_provider,
+            )
+            meter_providers = (self._owned_meter_provider, self._joined_meter_provider)
             self._owned_tracer_provider = None
+            self._joined_tracer_provider = None
             self._tracer = None
-            if self._owned_meter_provider is not None and hasattr(
-                self._owned_meter_provider, "shutdown"
-            ):
-                self._owned_meter_provider.shutdown()
             self._owned_meter_provider = None
+            self._joined_meter_provider = None
             self._meter = None
+            _release_provider(_SHARED_TRACER_PROVIDERS, *tracer_providers)
+            _release_provider(_SHARED_METER_PROVIDERS, *meter_providers)
 
     def send_event(self, event: object) -> None:
         if not _otel_available or not self._tracer:

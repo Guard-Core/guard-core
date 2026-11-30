@@ -81,7 +81,9 @@ def recorded_bounds(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     return bounds
 
 
-async def _finishes_within(seconds: float, call: Callable[[], Awaitable[None]]) -> bool:
+async def _finishes_within(
+    seconds: float, call: Callable[[], Awaitable[object]]
+) -> bool:
     try:
         await asyncio.wait_for(call(), seconds)
     except asyncio.TimeoutError:
@@ -154,7 +156,8 @@ async def test_an_event_sent_while_the_final_flush_runs_is_delivered() -> None:
     stopping = asyncio.create_task(initializer.shutdown_agent_integrations())
     await agent.stopping.wait()
     slot_during_stop = app_scope_of(config).agent_handler
-    assert slot_during_stop is composite
+    assert slot_during_stop is not None
+    assert id(slot_during_stop) == id(composite)
     await slot_during_stop.send_event(SimpleNamespace(event_type="late"))
     agent.release.set()
     await stopping
@@ -183,10 +186,15 @@ async def test_a_direct_stop_logs_an_overrun_exactly_once_and_returns_it(
 ) -> None:
     hung = FakeAgent(stop_timeout=2.0, hangs=True)
     composite = CompositeAgentHandler(_handlers(hung, FakeAgent()))
+    overruns: list[tuple[object, float]] = []
+
+    async def stop_and_collect() -> None:
+        overruns.extend(await composite.stop())
+
     with caplog.at_level(logging.WARNING, logger="guard_core"):
-        overruns = await composite.stop()
+        await _finishes_within(3.0, stop_and_collect)
     assert caplog.text.count("did not finish stopping") == 1
-    assert [(o.handler is hung, o.seconds) for o in overruns] == [(True, 3.0)]
+    assert [(o[0] is hung, o[1]) for o in overruns] == [(True, 3.0)]
 
 
 async def test_a_caller_that_reports_overruns_itself_gets_them_without_the_log(
