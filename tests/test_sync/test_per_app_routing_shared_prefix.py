@@ -655,8 +655,6 @@ def test_the_rate_limit_feed_uses_the_callers_config_for_a_stored_ban() -> None:
         second.redis.close()
 
 
-def test_the_shared_manager_keeps_no_patched_ban_methods_after_the_patching_test() -> (
-    None
-):
+def test_the_shared_manager_keeps_no_patched_ban_methods() -> None:
     shared = ip_ban_manager_for(SyncSecurityConfig())
     assert sorted({"is_ip_banned", "ban_ip"} & set(vars(shared))) == []

@@ -111,7 +111,5 @@ async def test_every_peerless_client_shares_one_rate_limit_bucket() -> None:
     assert second_connection == [429]
 
 
-async def test_the_shared_manager_keeps_no_patched_ban_after_the_patching_tests() -> (
-    None
-):
+async def test_the_shared_manager_keeps_no_patched_ban() -> None:
     assert "_ban_ip_escalating" not in vars(ip_ban_manager)

@@ -116,7 +116,7 @@ def test_a_non_redis_check_error_still_answers_500_without_retry_after(
     assert "Retry-After" not in response.headers
 
 
-def test_the_shared_manager_keeps_no_patched_is_ip_banned_after_the_500_test() -> None:
+def test_the_shared_manager_keeps_no_patched_is_ip_banned() -> None:
     assert "is_ip_banned" not in vars(ip_ban_manager)
 
 
