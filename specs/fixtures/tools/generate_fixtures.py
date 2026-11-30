@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import importlib.util
 import json
+import random
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -54,6 +56,93 @@ DETECTION_KNOBS = [
 FLOAT_KEYS = {"threat_score", "weight", "score", "probability"}
 DROP_KEYS = {"execution_time"}
 FIXED_IP = "203.0.113.7"
+
+
+def _opaque(seed: str, size: int = 60, urlsafe: bool = False) -> str:
+    """A synthetic signature: seeded random bytes in base64 (base64url when urlsafe),
+    cut so that its edges are letters or digits."""
+    rng = random.Random(seed)
+    raw = bytes(rng.getrandbits(8) for _ in range(size))
+    encoder = base64.urlsafe_b64encode if urlsafe else base64.b64encode
+    return encoder(raw).decode().strip("+/=-_")
+
+
+_PANEL_WORDS = (
+    "CSCOE",
+    "dana-na",
+    "dana-cached",
+    "sslvpn",
+    "RDWeb",
+    "sonicui",
+    "myvpn",
+    "vpntunnel",
+    "global-protect",
+)
+OPAQUE_VPN_CASES = [
+    ("recon_vpn_cisco_logon", "url_path", "/+CSCOE+/logon.html"),
+    ("recon_vpn_pulse_welcome", "url_path", "/dana-na/auth/url_default/welcome.cgi"),
+    ("recon_vpn_rdweb_login", "url_path", "/RDWeb/Pages/en-US/login.aspx"),
+    ("recon_vpn_sonicwall_login", "url_path", "/sonicui/7/login/"),
+    ("recon_vpn_globalprotect_login", "url_path", "/global-protect/login.esp"),
+    ("recon_vpn_myvpn_in_a_body_url", "request_body", "https://198.51.100.7/myvpn/"),
+    ("recon_vpn_in_a_query_value", "query_param", "/x/y/vpntunnel/connect"),
+    ("recon_vpn_after_an_equals_sign", "request_body", "next=sslvpn/Login/Login"),
+    *(
+        (
+            f"opaque_value_holds_{word.lower().replace('-', '_')}",
+            "request_body",
+            f"{_opaque(f'left-{word}')}{word}{_opaque(f'right-{word}')}",
+        )
+        for word in _PANEL_WORDS
+    ),
+    (
+        "opaque_value_holds_myvpn_after_a_plus_sign",
+        "query_param",
+        f"{_opaque('plus-left')}+myvpn/{_opaque('plus-right')}",
+    ),
+    (
+        "opaque_value_holds_rdweb_after_a_plus_sign",
+        "request_body",
+        f"{_opaque('plus-left-2')}+RDWeb={_opaque('plus-right-2')}",
+    ),
+    (
+        "opaque_url_safe_value_holds_dana_na_between_hyphens",
+        "request_body",
+        f"{_opaque('url-left', urlsafe=True)}-dana-na-{_opaque('url-right', True)}",
+    ),
+]
+OPAQUE_PICKLE_CASES = [
+    (
+        "deser_pickle_posix_global",
+        "request_body",
+        "cposix\nsystem\n(S'id'\ntR.",
+    ),
+    (
+        "deser_pickle_subprocess_global",
+        "request_body",
+        "csubprocess\ncheck_output\n(S'id'\ntR.",
+    ),
+    (
+        "deser_pickle_builtin_global",
+        "request_body",
+        "c__builtin__\neval\n(S'1'\ntR.",
+    ),
+    (
+        "deser_pickle_global_after_an_opcode",
+        "request_body",
+        "Rcposix\nsystem\n(S'id'\ntR.",
+    ),
+    ("deser_pickle_posix_at_a_token_start", "query_param", "cposixZm9vZm9v"),
+    *(
+        (
+            f"opaque_value_holds_{literal}_in_{context}",
+            context,
+            f"{_opaque(f'pickle-left-{literal}')}{literal}{_opaque(f'pickle-right-{literal}')}",
+        )
+        for literal in ("cposix", "csubprocess", "c__builtin__")
+        for context in ("request_body", "query_param", "header")
+    ),
+]
 
 XSS_SUITE = [
     ("xss_script_alert", "request_body", "<script>alert(1)</script>"),
@@ -252,6 +341,7 @@ INCLUSION_SUITE = [
     ("recon_server_status", "url_path", "/server-status"),
     ("recon_actuator", "url_path", "/actuator/env"),
     ("recon_django_debug", "url_path", "/admin/login/?next=/admin/"),
+    *OPAQUE_VPN_CASES,
 ]
 
 MISC_INJECTION_SUITE = [
@@ -427,6 +517,7 @@ MISC_INJECTION_SUITE = [
     ("file_upload_aspx_ntfs_stream", "request_body", 'filename="shell.aspx::$DATA"'),
     ("file_upload_php_ntfs_stream", "request_body", 'filename="shell.php::$DATA"'),
     ("file_upload_aspx_dots_and_spaces", "request_body", 'filename="shell.aspx. . "'),
+    *OPAQUE_PICKLE_CASES,
 ]
 
 ENCODING_SUITE = [
