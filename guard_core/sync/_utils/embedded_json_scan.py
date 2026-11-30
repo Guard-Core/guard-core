@@ -172,6 +172,7 @@ def _check_embedded_json(
         sensitive_body_fields,
         redact_all,
         sensitive_params,
+        exclusion_paths=False,
         patterns=patterns,
     )
 
@@ -187,6 +188,7 @@ def _walk_parsed_embedded_json(
     redact_all: bool,
     sensitive_params: frozenset[str],
     *,
+    exclusion_paths: bool,
     patterns: "SusPatternsManager | None" = None,
 ) -> tuple[bool, str, list[dict], str | None]:
     with _embedded_json_scan():
@@ -203,6 +205,7 @@ def _walk_parsed_embedded_json(
             preview_override="[REDACTED]" if redact_all else None,
             redact_keys=redact_all,
             sensitive_params=sensitive_params,
+            exclusion_paths=exclusion_paths,
             patterns=patterns,
         )
     if not detected:
@@ -256,5 +259,6 @@ def _scan_escaped_literals_through_exclusions(
         sensitive_body_fields,
         redact_all,
         sensitive_params,
+        exclusion_paths=True,
         patterns=patterns,
     )

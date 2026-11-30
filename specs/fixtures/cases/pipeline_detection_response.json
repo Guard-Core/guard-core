@@ -603,6 +603,1130 @@
           ]
         }
       ]
+    },
+    {
+      "id": "body_field_bare_name_is_the_top_level_key_only",
+      "config": {},
+      "geo_countries": {},
+      "routes": {
+        "/api/signed": {
+          "excluded_detection_body_fields": [
+            "sig"
+          ]
+        }
+      },
+      "drives": [
+        {
+          "client_ip": "192.0.2.10",
+          "method": "POST",
+          "url_path": "/api/signed",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"sig\":\"<script>alert(1)</script>\"}",
+          "parsed_body": {
+            "sig": "<script>alert(1)</script>"
+          }
+        },
+        {
+          "client_ip": "192.0.2.10",
+          "method": "POST",
+          "url_path": "/api/signed",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"anything\":{\"sig\":\"<script>alert(1)</script>\"}}",
+          "parsed_body": {
+            "anything": {
+              "sig": "<script>alert(1)</script>"
+            }
+          }
+        },
+        {
+          "client_ip": "192.0.2.10",
+          "method": "POST",
+          "url_path": "/api/signed",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"a\":[{\"sig\":\"<script>alert(1)</script>\"}]}",
+          "parsed_body": {
+            "a": [
+              {
+                "sig": "<script>alert(1)</script>"
+              }
+            ]
+          }
+        }
+      ],
+      "expected": [
+        {
+          "status": null,
+          "is_exempt": false,
+          "is_whitelisted": false
+        },
+        {
+          "status": 400,
+          "body": "Suspicious activity detected",
+          "headers": {
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "SAMEORIGIN",
+            "X-XSS-Protection": "0",
+            "Referrer-Policy": "strict-origin-when-cross-origin",
+            "Permissions-Policy": "geolocation=(), microphone=(), camera=()",
+            "X-Permitted-Cross-Domain-Policies": "none",
+            "X-Download-Options": "noopen",
+            "Cross-Origin-Opener-Policy": "same-origin",
+            "Cross-Origin-Resource-Policy": "same-site",
+            "Strict-Transport-Security": "max-age=31536000; includeSubDomains"
+          },
+          "is_exempt": false,
+          "is_whitelisted": false,
+          "events": [
+            [
+              "penetration_attempt",
+              "request_blocked"
+            ]
+          ],
+          "on_block": [
+            {
+              "check_name": "suspicious_activity",
+              "reason": "Suspicious activity detected for IP: 192.0.2.10 - Request body field 'sig': Value matched pattern '<script[^>]*>[^<]*<\\/script\\s*>'",
+              "trigger_info": "",
+              "passive_mode": false,
+              "client_ip": "192.0.2.10",
+              "path": "/api/signed",
+              "method": "POST",
+              "status_code": 400
+            }
+          ]
+        },
+        {
+          "status": 400,
+          "body": "Suspicious activity detected",
+          "headers": {
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "SAMEORIGIN",
+            "X-XSS-Protection": "0",
+            "Referrer-Policy": "strict-origin-when-cross-origin",
+            "Permissions-Policy": "geolocation=(), microphone=(), camera=()",
+            "X-Permitted-Cross-Domain-Policies": "none",
+            "X-Download-Options": "noopen",
+            "Cross-Origin-Opener-Policy": "same-origin",
+            "Cross-Origin-Resource-Policy": "same-site",
+            "Strict-Transport-Security": "max-age=31536000; includeSubDomains"
+          },
+          "is_exempt": false,
+          "is_whitelisted": false,
+          "events": [
+            [
+              "penetration_attempt",
+              "request_blocked"
+            ]
+          ],
+          "on_block": [
+            {
+              "check_name": "suspicious_activity",
+              "reason": "Suspicious activity detected for IP: 192.0.2.10 - Request body field 'sig': Value matched pattern '<script[^>]*>[^<]*<\\/script\\s*>'",
+              "trigger_info": "",
+              "passive_mode": false,
+              "client_ip": "192.0.2.10",
+              "path": "/api/signed",
+              "method": "POST",
+              "status_code": 400
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "body_field_dotted_path_names_exactly_that_field",
+      "config": {},
+      "geo_countries": {},
+      "routes": {
+        "/api/signed": {
+          "excluded_detection_body_fields": [
+            "proof.sig"
+          ]
+        }
+      },
+      "drives": [
+        {
+          "client_ip": "192.0.2.10",
+          "method": "POST",
+          "url_path": "/api/signed",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"proof\":{\"sig\":\"<script>alert(1)</script>\"}}",
+          "parsed_body": {
+            "proof": {
+              "sig": "<script>alert(1)</script>"
+            }
+          }
+        },
+        {
+          "client_ip": "192.0.2.10",
+          "method": "POST",
+          "url_path": "/api/signed",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"other\":{\"sig\":\"<script>alert(1)</script>\"}}",
+          "parsed_body": {
+            "other": {
+              "sig": "<script>alert(1)</script>"
+            }
+          }
+        },
+        {
+          "client_ip": "192.0.2.10",
+          "method": "POST",
+          "url_path": "/api/signed",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"sig\":\"<script>alert(1)</script>\"}",
+          "parsed_body": {
+            "sig": "<script>alert(1)</script>"
+          }
+        },
+        {
+          "client_ip": "192.0.2.10",
+          "method": "POST",
+          "url_path": "/api/signed",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"proof\":{\"sig\":\"ok\",\"note\":\"<script>alert(1)</script>\"}}",
+          "parsed_body": {
+            "proof": {
+              "sig": "ok",
+              "note": "<script>alert(1)</script>"
+            }
+          }
+        }
+      ],
+      "expected": [
+        {
+          "status": null,
+          "is_exempt": false,
+          "is_whitelisted": false
+        },
+        {
+          "status": 400,
+          "body": "Suspicious activity detected",
+          "headers": {
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "SAMEORIGIN",
+            "X-XSS-Protection": "0",
+            "Referrer-Policy": "strict-origin-when-cross-origin",
+            "Permissions-Policy": "geolocation=(), microphone=(), camera=()",
+            "X-Permitted-Cross-Domain-Policies": "none",
+            "X-Download-Options": "noopen",
+            "Cross-Origin-Opener-Policy": "same-origin",
+            "Cross-Origin-Resource-Policy": "same-site",
+            "Strict-Transport-Security": "max-age=31536000; includeSubDomains"
+          },
+          "is_exempt": false,
+          "is_whitelisted": false,
+          "events": [
+            [
+              "penetration_attempt",
+              "request_blocked"
+            ]
+          ],
+          "on_block": [
+            {
+              "check_name": "suspicious_activity",
+              "reason": "Suspicious activity detected for IP: 192.0.2.10 - Request body field 'sig': Value matched pattern '<script[^>]*>[^<]*<\\/script\\s*>'",
+              "trigger_info": "",
+              "passive_mode": false,
+              "client_ip": "192.0.2.10",
+              "path": "/api/signed",
+              "method": "POST",
+              "status_code": 400
+            }
+          ]
+        },
+        {
+          "status": 400,
+          "body": "Suspicious activity detected",
+          "headers": {
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "SAMEORIGIN",
+            "X-XSS-Protection": "0",
+            "Referrer-Policy": "strict-origin-when-cross-origin",
+            "Permissions-Policy": "geolocation=(), microphone=(), camera=()",
+            "X-Permitted-Cross-Domain-Policies": "none",
+            "X-Download-Options": "noopen",
+            "Cross-Origin-Opener-Policy": "same-origin",
+            "Cross-Origin-Resource-Policy": "same-site",
+            "Strict-Transport-Security": "max-age=31536000; includeSubDomains"
+          },
+          "is_exempt": false,
+          "is_whitelisted": false,
+          "events": [
+            [
+              "penetration_attempt",
+              "request_blocked"
+            ]
+          ],
+          "on_block": [
+            {
+              "check_name": "suspicious_activity",
+              "reason": "Suspicious activity detected for IP: 192.0.2.10 - Request body field 'sig': Value matched pattern '<script[^>]*>[^<]*<\\/script\\s*>'",
+              "trigger_info": "",
+              "passive_mode": false,
+              "client_ip": "192.0.2.10",
+              "path": "/api/signed",
+              "method": "POST",
+              "status_code": 400
+            }
+          ]
+        },
+        {
+          "status": 400,
+          "body": "Suspicious activity detected",
+          "headers": {
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "SAMEORIGIN",
+            "X-XSS-Protection": "0",
+            "Referrer-Policy": "strict-origin-when-cross-origin",
+            "Permissions-Policy": "geolocation=(), microphone=(), camera=()",
+            "X-Permitted-Cross-Domain-Policies": "none",
+            "X-Download-Options": "noopen",
+            "Cross-Origin-Opener-Policy": "same-origin",
+            "Cross-Origin-Resource-Policy": "same-site",
+            "Strict-Transport-Security": "max-age=31536000; includeSubDomains"
+          },
+          "is_exempt": false,
+          "is_whitelisted": false,
+          "events": [
+            [
+              "penetration_attempt",
+              "request_blocked"
+            ]
+          ],
+          "on_block": [
+            {
+              "check_name": "suspicious_activity",
+              "reason": "Suspicious activity detected for IP: 192.0.2.10 - Request body field 'note': Value matched pattern '<script[^>]*>[^<]*<\\/script\\s*>'",
+              "trigger_info": "",
+              "passive_mode": false,
+              "client_ip": "192.0.2.10",
+              "path": "/api/signed",
+              "method": "POST",
+              "status_code": 400
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "body_field_array_edge_crosses_every_element",
+      "config": {},
+      "geo_countries": {},
+      "routes": {
+        "/api/signed": {
+          "excluded_detection_body_fields": [
+            "proofs[].sig"
+          ]
+        }
+      },
+      "drives": [
+        {
+          "client_ip": "192.0.2.10",
+          "method": "POST",
+          "url_path": "/api/signed",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"proofs\":[{\"sig\":\"<script>alert(1)</script>\"},{\"sig\":\"<script>alert(1)</script>\"}]}",
+          "parsed_body": {
+            "proofs": [
+              {
+                "sig": "<script>alert(1)</script>"
+              },
+              {
+                "sig": "<script>alert(1)</script>"
+              }
+            ]
+          }
+        },
+        {
+          "client_ip": "192.0.2.10",
+          "method": "POST",
+          "url_path": "/api/signed",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"proofs\":[{\"note\":\"<script>alert(1)</script>\"}]}",
+          "parsed_body": {
+            "proofs": [
+              {
+                "note": "<script>alert(1)</script>"
+              }
+            ]
+          }
+        },
+        {
+          "client_ip": "192.0.2.10",
+          "method": "POST",
+          "url_path": "/api/signed",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"other\":[{\"sig\":\"<script>alert(1)</script>\"}]}",
+          "parsed_body": {
+            "other": [
+              {
+                "sig": "<script>alert(1)</script>"
+              }
+            ]
+          }
+        }
+      ],
+      "expected": [
+        {
+          "status": null,
+          "is_exempt": false,
+          "is_whitelisted": false
+        },
+        {
+          "status": 400,
+          "body": "Suspicious activity detected",
+          "headers": {
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "SAMEORIGIN",
+            "X-XSS-Protection": "0",
+            "Referrer-Policy": "strict-origin-when-cross-origin",
+            "Permissions-Policy": "geolocation=(), microphone=(), camera=()",
+            "X-Permitted-Cross-Domain-Policies": "none",
+            "X-Download-Options": "noopen",
+            "Cross-Origin-Opener-Policy": "same-origin",
+            "Cross-Origin-Resource-Policy": "same-site",
+            "Strict-Transport-Security": "max-age=31536000; includeSubDomains"
+          },
+          "is_exempt": false,
+          "is_whitelisted": false,
+          "events": [
+            [
+              "penetration_attempt",
+              "request_blocked"
+            ]
+          ],
+          "on_block": [
+            {
+              "check_name": "suspicious_activity",
+              "reason": "Suspicious activity detected for IP: 192.0.2.10 - Request body field 'note': Value matched pattern '<script[^>]*>[^<]*<\\/script\\s*>'",
+              "trigger_info": "",
+              "passive_mode": false,
+              "client_ip": "192.0.2.10",
+              "path": "/api/signed",
+              "method": "POST",
+              "status_code": 400
+            }
+          ]
+        },
+        {
+          "status": 400,
+          "body": "Suspicious activity detected",
+          "headers": {
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "SAMEORIGIN",
+            "X-XSS-Protection": "0",
+            "Referrer-Policy": "strict-origin-when-cross-origin",
+            "Permissions-Policy": "geolocation=(), microphone=(), camera=()",
+            "X-Permitted-Cross-Domain-Policies": "none",
+            "X-Download-Options": "noopen",
+            "Cross-Origin-Opener-Policy": "same-origin",
+            "Cross-Origin-Resource-Policy": "same-site",
+            "Strict-Transport-Security": "max-age=31536000; includeSubDomains"
+          },
+          "is_exempt": false,
+          "is_whitelisted": false,
+          "events": [
+            [
+              "penetration_attempt",
+              "request_blocked"
+            ]
+          ],
+          "on_block": [
+            {
+              "check_name": "suspicious_activity",
+              "reason": "Suspicious activity detected for IP: 192.0.2.10 - Request body field 'sig': Value matched pattern '<script[^>]*>[^<]*<\\/script\\s*>'",
+              "trigger_info": "",
+              "passive_mode": false,
+              "client_ip": "192.0.2.10",
+              "path": "/api/signed",
+              "method": "POST",
+              "status_code": 400
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "body_field_bracket_form_names_a_key_holding_a_dot",
+      "config": {},
+      "geo_countries": {},
+      "routes": {
+        "/api/signed": {
+          "excluded_detection_body_fields": [
+            "[\"a.b\"]"
+          ]
+        }
+      },
+      "drives": [
+        {
+          "client_ip": "192.0.2.10",
+          "method": "POST",
+          "url_path": "/api/signed",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"a.b\":\"<script>alert(1)</script>\"}",
+          "parsed_body": {
+            "a.b": "<script>alert(1)</script>"
+          }
+        },
+        {
+          "client_ip": "192.0.2.10",
+          "method": "POST",
+          "url_path": "/api/signed",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"a\":{\"b\":\"<script>alert(1)</script>\"}}",
+          "parsed_body": {
+            "a": {
+              "b": "<script>alert(1)</script>"
+            }
+          }
+        }
+      ],
+      "expected": [
+        {
+          "status": null,
+          "is_exempt": false,
+          "is_whitelisted": false
+        },
+        {
+          "status": 400,
+          "body": "Suspicious activity detected",
+          "headers": {
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "SAMEORIGIN",
+            "X-XSS-Protection": "0",
+            "Referrer-Policy": "strict-origin-when-cross-origin",
+            "Permissions-Policy": "geolocation=(), microphone=(), camera=()",
+            "X-Permitted-Cross-Domain-Policies": "none",
+            "X-Download-Options": "noopen",
+            "Cross-Origin-Opener-Policy": "same-origin",
+            "Cross-Origin-Resource-Policy": "same-site",
+            "Strict-Transport-Security": "max-age=31536000; includeSubDomains"
+          },
+          "is_exempt": false,
+          "is_whitelisted": false,
+          "events": [
+            [
+              "penetration_attempt",
+              "request_blocked"
+            ]
+          ],
+          "on_block": [
+            {
+              "check_name": "suspicious_activity",
+              "reason": "Suspicious activity detected for IP: 192.0.2.10 - Request body field 'b': Value matched pattern '<script[^>]*>[^<]*<\\/script\\s*>'",
+              "trigger_info": "",
+              "passive_mode": false,
+              "client_ip": "192.0.2.10",
+              "path": "/api/signed",
+              "method": "POST",
+              "status_code": 400
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "body_field_dotted_name_is_a_nested_path_not_a_dotted_key",
+      "config": {},
+      "geo_countries": {},
+      "routes": {
+        "/api/signed": {
+          "excluded_detection_body_fields": [
+            "a.b"
+          ]
+        }
+      },
+      "drives": [
+        {
+          "client_ip": "192.0.2.10",
+          "method": "POST",
+          "url_path": "/api/signed",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"a\":{\"b\":\"<script>alert(1)</script>\"}}",
+          "parsed_body": {
+            "a": {
+              "b": "<script>alert(1)</script>"
+            }
+          }
+        },
+        {
+          "client_ip": "192.0.2.10",
+          "method": "POST",
+          "url_path": "/api/signed",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"a.b\":\"<script>alert(1)</script>\"}",
+          "parsed_body": {
+            "a.b": "<script>alert(1)</script>"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "status": null,
+          "is_exempt": false,
+          "is_whitelisted": false
+        },
+        {
+          "status": 400,
+          "body": "Suspicious activity detected",
+          "headers": {
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "SAMEORIGIN",
+            "X-XSS-Protection": "0",
+            "Referrer-Policy": "strict-origin-when-cross-origin",
+            "Permissions-Policy": "geolocation=(), microphone=(), camera=()",
+            "X-Permitted-Cross-Domain-Policies": "none",
+            "X-Download-Options": "noopen",
+            "Cross-Origin-Opener-Policy": "same-origin",
+            "Cross-Origin-Resource-Policy": "same-site",
+            "Strict-Transport-Security": "max-age=31536000; includeSubDomains"
+          },
+          "is_exempt": false,
+          "is_whitelisted": false,
+          "events": [
+            [
+              "penetration_attempt",
+              "request_blocked"
+            ]
+          ],
+          "on_block": [
+            {
+              "check_name": "suspicious_activity",
+              "reason": "Suspicious activity detected for IP: 192.0.2.10 - Request body field 'a.b': Value matched pattern '<script[^>]*>[^<]*<\\/script\\s*>'",
+              "trigger_info": "",
+              "passive_mode": false,
+              "client_ip": "192.0.2.10",
+              "path": "/api/signed",
+              "method": "POST",
+              "status_code": 400
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "body_field_path_segments_are_case_insensitive",
+      "config": {},
+      "geo_countries": {},
+      "routes": {
+        "/api/signed": {
+          "excluded_detection_body_fields": [
+            "Proof.Sig"
+          ]
+        }
+      },
+      "drives": [
+        {
+          "client_ip": "192.0.2.10",
+          "method": "POST",
+          "url_path": "/api/signed",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"proof\":{\"sig\":\"<script>alert(1)</script>\"}}",
+          "parsed_body": {
+            "proof": {
+              "sig": "<script>alert(1)</script>"
+            }
+          }
+        },
+        {
+          "client_ip": "192.0.2.10",
+          "method": "POST",
+          "url_path": "/api/signed",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"PROOF\":{\"SIG\":\"<script>alert(1)</script>\"}}",
+          "parsed_body": {
+            "PROOF": {
+              "SIG": "<script>alert(1)</script>"
+            }
+          }
+        }
+      ],
+      "expected": [
+        {
+          "status": null,
+          "is_exempt": false,
+          "is_whitelisted": false
+        },
+        {
+          "status": null,
+          "is_exempt": false,
+          "is_whitelisted": false
+        }
+      ]
+    },
+    {
+      "id": "body_field_category_skip_is_for_its_own_path_only",
+      "config": {},
+      "geo_countries": {},
+      "routes": {
+        "/api/signed": {
+          "excluded_detection_body_fields": {
+            "comment": [
+              "xss"
+            ]
+          }
+        }
+      },
+      "drives": [
+        {
+          "client_ip": "192.0.2.10",
+          "method": "POST",
+          "url_path": "/api/signed",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"comment\":\"<script>alert(1)</script>\"}",
+          "parsed_body": {
+            "comment": "<script>alert(1)</script>"
+          }
+        },
+        {
+          "client_ip": "192.0.2.10",
+          "method": "POST",
+          "url_path": "/api/signed",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"x\":{\"comment\":\"<script>alert(1)</script>\"}}",
+          "parsed_body": {
+            "x": {
+              "comment": "<script>alert(1)</script>"
+            }
+          }
+        },
+        {
+          "client_ip": "192.0.2.10",
+          "method": "POST",
+          "url_path": "/api/signed",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"comment\":\".env\"}",
+          "parsed_body": {
+            "comment": ".env"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "status": null,
+          "is_exempt": false,
+          "is_whitelisted": false
+        },
+        {
+          "status": 400,
+          "body": "Suspicious activity detected",
+          "headers": {
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "SAMEORIGIN",
+            "X-XSS-Protection": "0",
+            "Referrer-Policy": "strict-origin-when-cross-origin",
+            "Permissions-Policy": "geolocation=(), microphone=(), camera=()",
+            "X-Permitted-Cross-Domain-Policies": "none",
+            "X-Download-Options": "noopen",
+            "Cross-Origin-Opener-Policy": "same-origin",
+            "Cross-Origin-Resource-Policy": "same-site",
+            "Strict-Transport-Security": "max-age=31536000; includeSubDomains"
+          },
+          "is_exempt": false,
+          "is_whitelisted": false,
+          "events": [
+            [
+              "penetration_attempt",
+              "request_blocked"
+            ]
+          ],
+          "on_block": [
+            {
+              "check_name": "suspicious_activity",
+              "reason": "Suspicious activity detected for IP: 192.0.2.10 - Request body field 'comment': Value matched pattern '<script[^>]*>[^<]*<\\/script\\s*>'",
+              "trigger_info": "",
+              "passive_mode": false,
+              "client_ip": "192.0.2.10",
+              "path": "/api/signed",
+              "method": "POST",
+              "status_code": 400
+            }
+          ]
+        },
+        {
+          "status": 400,
+          "body": "Suspicious activity detected",
+          "headers": {
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "SAMEORIGIN",
+            "X-XSS-Protection": "0",
+            "Referrer-Policy": "strict-origin-when-cross-origin",
+            "Permissions-Policy": "geolocation=(), microphone=(), camera=()",
+            "X-Permitted-Cross-Domain-Policies": "none",
+            "X-Download-Options": "noopen",
+            "Cross-Origin-Opener-Policy": "same-origin",
+            "Cross-Origin-Resource-Policy": "same-site",
+            "Strict-Transport-Security": "max-age=31536000; includeSubDomains"
+          },
+          "is_exempt": false,
+          "is_whitelisted": false,
+          "events": [
+            [
+              "penetration_attempt",
+              "request_blocked"
+            ]
+          ],
+          "on_block": [
+            {
+              "check_name": "suspicious_activity",
+              "reason": "Suspicious activity detected for IP: 192.0.2.10 - Request body field 'comment': Value matched pattern '[REDACTED]'",
+              "trigger_info": "",
+              "passive_mode": false,
+              "client_ip": "192.0.2.10",
+              "path": "/api/signed",
+              "method": "POST",
+              "status_code": 400
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "body_field_excluded_object_or_array_skips_its_subtree",
+      "config": {},
+      "geo_countries": {},
+      "routes": {
+        "/api/signed": {
+          "excluded_detection_body_fields": [
+            "proof",
+            "notes[]"
+          ]
+        }
+      },
+      "drives": [
+        {
+          "client_ip": "192.0.2.10",
+          "method": "POST",
+          "url_path": "/api/signed",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"proof\":{\"sig\":\"<script>alert(1)</script>\",\"deep\":[{\"x\":\"<script>alert(1)</script>\"}]}}",
+          "parsed_body": {
+            "proof": {
+              "sig": "<script>alert(1)</script>",
+              "deep": [
+                {
+                  "x": "<script>alert(1)</script>"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "client_ip": "192.0.2.10",
+          "method": "POST",
+          "url_path": "/api/signed",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"notes\":[\"<script>alert(1)</script>\",{\"x\":\"<script>alert(1)</script>\"}]}",
+          "parsed_body": {
+            "notes": [
+              "<script>alert(1)</script>",
+              {
+                "x": "<script>alert(1)</script>"
+              }
+            ]
+          }
+        },
+        {
+          "client_ip": "192.0.2.10",
+          "method": "POST",
+          "url_path": "/api/signed",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"other\":{\"proof\":\"<script>alert(1)</script>\"}}",
+          "parsed_body": {
+            "other": {
+              "proof": "<script>alert(1)</script>"
+            }
+          }
+        }
+      ],
+      "expected": [
+        {
+          "status": null,
+          "is_exempt": false,
+          "is_whitelisted": false
+        },
+        {
+          "status": null,
+          "is_exempt": false,
+          "is_whitelisted": false
+        },
+        {
+          "status": 400,
+          "body": "Suspicious activity detected",
+          "headers": {
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "SAMEORIGIN",
+            "X-XSS-Protection": "0",
+            "Referrer-Policy": "strict-origin-when-cross-origin",
+            "Permissions-Policy": "geolocation=(), microphone=(), camera=()",
+            "X-Permitted-Cross-Domain-Policies": "none",
+            "X-Download-Options": "noopen",
+            "Cross-Origin-Opener-Policy": "same-origin",
+            "Cross-Origin-Resource-Policy": "same-site",
+            "Strict-Transport-Security": "max-age=31536000; includeSubDomains"
+          },
+          "is_exempt": false,
+          "is_whitelisted": false,
+          "events": [
+            [
+              "penetration_attempt",
+              "request_blocked"
+            ]
+          ],
+          "on_block": [
+            {
+              "check_name": "suspicious_activity",
+              "reason": "Suspicious activity detected for IP: 192.0.2.10 - Request body field 'proof': Value matched pattern '<script[^>]*>[^<]*<\\/script\\s*>'",
+              "trigger_info": "",
+              "passive_mode": false,
+              "client_ip": "192.0.2.10",
+              "path": "/api/signed",
+              "method": "POST",
+              "status_code": 400
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "body_field_repeated_key_scans_the_parsed_object",
+      "config": {},
+      "geo_countries": {},
+      "routes": {
+        "/api/signed": {
+          "excluded_detection_body_fields": [
+            "sig"
+          ]
+        }
+      },
+      "drives": [
+        {
+          "client_ip": "192.0.2.10",
+          "method": "POST",
+          "url_path": "/api/signed",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"sig\": \"ok\", \"sig\": \"<script>alert(1)</script>\", \"n\": \"<script>alert(1)</script>\"}",
+          "parsed_body": {
+            "sig": "<script>alert(1)</script>",
+            "n": "<script>alert(1)</script>"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "status": 400,
+          "body": "Suspicious activity detected",
+          "headers": {
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "SAMEORIGIN",
+            "X-XSS-Protection": "0",
+            "Referrer-Policy": "strict-origin-when-cross-origin",
+            "Permissions-Policy": "geolocation=(), microphone=(), camera=()",
+            "X-Permitted-Cross-Domain-Policies": "none",
+            "X-Download-Options": "noopen",
+            "Cross-Origin-Opener-Policy": "same-origin",
+            "Cross-Origin-Resource-Policy": "same-site",
+            "Strict-Transport-Security": "max-age=31536000; includeSubDomains"
+          },
+          "is_exempt": false,
+          "is_whitelisted": false,
+          "events": [
+            [
+              "penetration_attempt",
+              "request_blocked"
+            ]
+          ],
+          "on_block": [
+            {
+              "check_name": "suspicious_activity",
+              "reason": "Suspicious activity detected for IP: 192.0.2.10 - Request body field 'n': Value matched pattern '<script[^>]*>[^<]*<\\/script\\s*>'",
+              "trigger_info": "",
+              "passive_mode": false,
+              "client_ip": "192.0.2.10",
+              "path": "/api/signed",
+              "method": "POST",
+              "status_code": 400
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "body_field_bracketed_query_and_form_names_are_not_the_bypass",
+      "config": {},
+      "geo_countries": {},
+      "routes": {
+        "/api/signed": {
+          "excluded_detection_body_fields": [
+            "sig"
+          ]
+        }
+      },
+      "drives": [
+        {
+          "client_ip": "192.0.2.10",
+          "url_path": "/api/signed",
+          "query_string": "anything%5Bsig%5D=%3Cscript%3Ealert(1)%3C%2Fscript%3E",
+          "query_params": {
+            "anything[sig]": "<script>alert(1)</script>"
+          },
+          "nested_query_params": {
+            "anything": {
+              "sig": "<script>alert(1)</script>"
+            }
+          }
+        },
+        {
+          "client_ip": "192.0.2.10",
+          "method": "POST",
+          "url_path": "/api/signed",
+          "headers": {
+            "content-type": "application/x-www-form-urlencoded"
+          },
+          "body": "anything%5Bsig%5D=%3Cscript%3Ealert(1)%3C%2Fscript%3E",
+          "parsed_body": {
+            "anything[sig]": "<script>alert(1)</script>"
+          }
+        },
+        {
+          "client_ip": "192.0.2.10",
+          "method": "POST",
+          "url_path": "/api/signed",
+          "headers": {
+            "content-type": "application/x-www-form-urlencoded"
+          },
+          "body": "sig=%3Cscript%3Ealert(1)%3C%2Fscript%3E",
+          "parsed_body": {
+            "sig": "<script>alert(1)</script>"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "status": 400,
+          "body": "Suspicious activity detected",
+          "headers": {
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "SAMEORIGIN",
+            "X-XSS-Protection": "0",
+            "Referrer-Policy": "strict-origin-when-cross-origin",
+            "Permissions-Policy": "geolocation=(), microphone=(), camera=()",
+            "X-Permitted-Cross-Domain-Policies": "none",
+            "X-Download-Options": "noopen",
+            "Cross-Origin-Opener-Policy": "same-origin",
+            "Cross-Origin-Resource-Policy": "same-site",
+            "Strict-Transport-Security": "max-age=31536000; includeSubDomains"
+          },
+          "is_exempt": false,
+          "is_whitelisted": false,
+          "events": [
+            [
+              "penetration_attempt",
+              "request_blocked"
+            ]
+          ],
+          "on_block": [
+            {
+              "check_name": "suspicious_activity",
+              "reason": "Suspicious activity detected for IP: 192.0.2.10 - Query param 'anything[sig]': Value matched pattern '<script[^>]*>[^<]*<\\/script\\s*>'",
+              "trigger_info": "",
+              "passive_mode": false,
+              "client_ip": "192.0.2.10",
+              "path": "/api/signed",
+              "method": "GET",
+              "status_code": 400
+            }
+          ]
+        },
+        {
+          "status": 400,
+          "body": "Suspicious activity detected",
+          "headers": {
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "SAMEORIGIN",
+            "X-XSS-Protection": "0",
+            "Referrer-Policy": "strict-origin-when-cross-origin",
+            "Permissions-Policy": "geolocation=(), microphone=(), camera=()",
+            "X-Permitted-Cross-Domain-Policies": "none",
+            "X-Download-Options": "noopen",
+            "Cross-Origin-Opener-Policy": "same-origin",
+            "Cross-Origin-Resource-Policy": "same-site",
+            "Strict-Transport-Security": "max-age=31536000; includeSubDomains"
+          },
+          "is_exempt": false,
+          "is_whitelisted": false,
+          "events": [
+            [
+              "penetration_attempt",
+              "request_blocked"
+            ]
+          ],
+          "on_block": [
+            {
+              "check_name": "suspicious_activity",
+              "reason": "Suspicious activity detected for IP: 192.0.2.10 - Request body field 'anything[sig]': Value matched pattern '<script[^>]*>[^<]*<\\/script\\s*>'",
+              "trigger_info": "",
+              "passive_mode": false,
+              "client_ip": "192.0.2.10",
+              "path": "/api/signed",
+              "method": "POST",
+              "status_code": 400
+            }
+          ]
+        },
+        {
+          "status": null,
+          "is_exempt": false,
+          "is_whitelisted": false
+        }
+      ]
     }
   ]
 }

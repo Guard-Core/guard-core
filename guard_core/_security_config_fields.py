@@ -1718,12 +1718,18 @@ class _SecurityConfigFields(BaseModel, Generic[RequestT]):
     ] = Field(
         default_factory=set,
         description=(
-            "JSON body keys to exclude from penetration detection scanning. "
-            "Matched at any nesting depth, and applied to x-www-form-urlencoded "
-            "and multipart text-part field names as well. A set of names "
-            "excludes every category; a mapping of name to a set of detection "
-            "categories excludes only those categories for that field, for "
-            "example {'note': {'sensitive_file'}}."
+            "JSON body fields to exclude from penetration detection scanning, "
+            "by exact path, matched case-insensitively. A bare name ('sig') is "
+            "the top-level key only; 'proof.sig' is that nested field; "
+            "'proofs[].sig' crosses every element of an array; a key holding "
+            "a dot or a bracket is written '[\"a.b\"]'. An excluded object or "
+            "array skips everything under it. An x-www-form-urlencoded or "
+            "multipart text-part field is matched by its name as the framework "
+            "presents it ('proof[sig]' stays one name). A JSON document inside "
+            "a string value is scanned in full. A set of names excludes every "
+            "category; a mapping of name to a set of detection categories "
+            "excludes only those categories for that field, for example "
+            "{'note': {'sensitive_file'}}."
         ),
     )
     detection_scan_body: bool = Field(

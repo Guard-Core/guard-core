@@ -70,6 +70,12 @@ class RequestStep(TypedDict, total=False):
     drop_cached_client_ip: bool
     guard_route_unresolved: bool
     omit_content_length: bool
+    # What a framework that nests bracketed names builds from the raw input
+    # (TypeScript qs-style, PHP). The Python harness replays the raw input, and a
+    # port whose framework nests replays this shape instead.
+    nested_query_params: dict[str, JsonValue]
+    query_string: str
+    parsed_body: JsonValue
 
 
 class PipelineStep(RequestStep, total=False):

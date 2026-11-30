@@ -150,11 +150,13 @@ def test_a_field_name_listed_in_another_case_still_applies() -> None:
 
 
 def test_a_category_listed_for_a_field_of_an_embedded_json_value() -> None:
+    # A JSON inside a string value is not at the path the exclusion names, so the
+    # listed category is scanned in it (a body field skip is by exact path).
     exclusion = {"note": {"sensitive_file"}}
     request = SyncMockGuardRequest(
         path="/api", query_params={"q": json.dumps({"note": SENSITIVE_FILE})}
     )
-    assert _is_threat(request, exclusion) is False
+    assert _is_threat(request, exclusion) is True
     request = SyncMockGuardRequest(
         path="/api", query_params={"q": json.dumps({"other": SENSITIVE_FILE})}
     )

@@ -218,7 +218,7 @@ def _multipart(boundary: str, *parts: str) -> tuple[bytes, dict[str, str]]:
 
 
 async def test_excluded_body_field_suppresses_nested_match() -> None:
-    config = SecurityConfig(excluded_detection_body_fields={"content"})
+    config = SecurityConfig(excluded_detection_body_fields={"messages[].content"})
     body = json.dumps(
         {"messages": [{"role": "user", "content": "<script>alert(1)</script>"}]}
     ).encode()
