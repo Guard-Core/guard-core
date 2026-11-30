@@ -65,6 +65,10 @@ from guard_core._security_config_typed_validators import (
     _STR_SET_OR_CATEGORY_MAP_ADAPTER,
     _validate_typed_collection_field_value,
 )
+from guard_core._utils.sensitive_names import (
+    masking_tracebacks,
+    redacted_exception_text,
+)
 from guard_core._utils.whitelist_match import unwrap_ipv4_mapped_network
 from guard_core.exceptions import AgentPackageNotInstalledError
 
@@ -72,7 +76,7 @@ if TYPE_CHECKING:
     from guard_core._security_config_fields import RequestT
     from guard_core.models import SecurityConfig
 
-logger = logging.getLogger("guard_core.models")
+logger = masking_tracebacks(logging.getLogger("guard_core.models"))
 
 
 CloudProvider = Literal["AWS", "GCP", "Azure", "DigitalOcean", "Linode", "Vultr"]
@@ -708,7 +712,7 @@ def _without_inputs(error: Exception) -> str:
             f"{'.'.join(map(str, found['loc']))}: {found['msg']}"
             for found in error.errors(include_input=False, include_url=False)
         )
-    return str(error)
+    return redacted_exception_text(error)
 
 
 def _require_usable_agent_config(config: "SecurityConfig[RequestT]") -> None:

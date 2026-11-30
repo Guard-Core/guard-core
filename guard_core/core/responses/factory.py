@@ -7,6 +7,10 @@ from guard_core._security_headers_override import (
     OverrideRecord,
 )
 from guard_core._utils.response_prefetch import SHARED_PREFETCH, ResponseBodyPrefetch
+from guard_core._utils.sensitive_names import (
+    masking_tracebacks,
+    redacted_exception_text,
+)
 from guard_core.core.callable_slot import CallableSlot
 from guard_core.core.responses.context import ResponseContext
 from guard_core.decorators.base import RouteConfig
@@ -124,7 +128,9 @@ def _merge_planned_security_headers(
 class ErrorResponseFactory:
     def __init__(self, context: ResponseContext):
         self.context = context
-        self.logger = logging.getLogger("guard_core.core.responses.factory")
+        self.logger = masking_tracebacks(
+            logging.getLogger("guard_core.core.responses.factory")
+        )
         self._modifier_slot: CallableSlot[GuardResponse, GuardResponse] = CallableSlot(
             "custom_response_modifier", context.config.custom_response_modifier
         )
@@ -267,7 +273,7 @@ class ErrorResponseFactory:
         except Exception as exc:
             self.logger.exception(
                 "custom_response_modifier raised %s; returning unmodified response",
-                exc,
+                redacted_exception_text(exc),
             )
         return response
 

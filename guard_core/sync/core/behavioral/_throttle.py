@@ -15,6 +15,7 @@ from guard_core.protocols.response_protocol import GuardResponse
 from guard_core.sync._utils.block_events import fire_block_hook
 from guard_core.sync._utils.request_logging import redact_header_value_for_display
 from guard_core.sync._utils.sampling import observe_sampled_key
+from guard_core.sync._utils.sensitive_names import masking_tracebacks
 from guard_core.sync.core.behavioral.context import BehavioralContext
 from guard_core.sync.handlers._behavior_throttle import (
     ThrottleCheck,
@@ -34,7 +35,7 @@ ErrorResponder = Callable[[int, str], GuardResponse]
 THROTTLE_EVENT_SAMPLE_SECONDS = 60
 MAX_SAMPLED_THROTTLE_KEYS = 10_000
 
-_logger = logging.getLogger("guard_core.sync.core.behavioral")
+_logger = masking_tracebacks(logging.getLogger("guard_core.sync.core.behavioral"))
 _missing_middleware_warned = False
 _NEEDS_MIDDLEWARE_WARNING = (
     "Behavior throttle rules are only logged: this adapter does not pass "

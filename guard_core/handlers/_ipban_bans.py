@@ -12,6 +12,7 @@ from guard_core._utils.app_scope import (
 )
 from guard_core._utils.ip_extraction import MALFORMED_FORWARDED_FOR_PREFIX
 from guard_core._utils.nat64 import nat64_table_of
+from guard_core._utils.sensitive_names import redacted_exception_text
 from guard_core._utils.whitelist_match import parsed_networks
 from guard_core.handlers._ipban_cache import _BanStore, _Network
 from guard_core.handlers._ipban_events import IpBanEventMixin
@@ -69,7 +70,10 @@ class IpBanOperationsMixin(
         try:
             network = ipaddress.ip_network(ip, strict=False)
         except ValueError as e:
-            raise ValueError(f"Invalid CIDR network {ip!r}: {e}") from e
+            raise ValueError(
+                f"Invalid CIDR network {ip!r}: "
+                f"{redacted_exception_text(e, self.config)}"
+            ) from e
 
         if self.redis_handler is None:
             expiry = time.time() + duration
@@ -132,13 +136,18 @@ class IpBanOperationsMixin(
         try:
             ipaddress.ip_address(ip)
         except ValueError as e:
-            raise ValueError(f"Invalid IP address {ip!r}: {e}") from e
+            raise ValueError(
+                f"Invalid IP address {ip!r}: {redacted_exception_text(e, self.config)}"
+            ) from e
 
     def _identity_ban_key(self, identity: str) -> str:
         try:
             return str(ipaddress.ip_network(identity, strict=False))
         except ValueError as e:
-            raise ValueError(f"Invalid identity {identity!r}: {e}") from e
+            raise ValueError(
+                f"Invalid identity {identity!r}: "
+                f"{redacted_exception_text(e, self.config)}"
+            ) from e
 
     async def _ban_identity(self, identity: str, duration: int, reason: str) -> None:
         await self._store_ban(
@@ -230,7 +239,11 @@ class IpBanOperationsMixin(
                 counts[outcomes[await self.redis_handler.purge_owned_ban(member)]] += 1
             except Exception as error:
                 counts["failed"] += 1
-                self.logger.error("Purging the rule ban %s failed: %s", member, error)
+                self.logger.error(
+                    "Purging the rule ban %s failed: %s",
+                    member,
+                    redacted_exception_text(error, self.config),
+                )
                 continue
             self._drop_local_ban(member[len(prefix) :])
         await self._bump_ban_version()

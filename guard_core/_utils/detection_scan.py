@@ -27,7 +27,11 @@ from guard_core._utils.scan_config_scope import (
     _scan_config_scope,
 )
 from guard_core._utils.scan_surface import note_scan_surface
-from guard_core._utils.sensitive_names import mask_name_shapes
+from guard_core._utils.sensitive_names import (
+    mask_name_shapes,
+    masking_tracebacks,
+    redacted_exception_text,
+)
 from guard_core._utils.threat_message import (
     _build_threat_message as _build_threat_message,
 )
@@ -45,7 +49,7 @@ if TYPE_CHECKING:
     from guard_core.protocols.agent_protocol import JsonValue
     from guard_core.protocols.request_protocol import GuardRequest
 
-logger = logging.getLogger("guard_core")
+logger = masking_tracebacks(logging.getLogger("guard_core"))
 
 _T = TypeVar("_T")
 
@@ -705,7 +709,10 @@ async def _check_value_enhanced(
         note_scan_surface(error, context)
         raise
     except Exception as e:
-        logger.error(f"Enhanced detection failed: {e}, falling back to basic check")
+        logger.error(
+            f"Enhanced detection failed: "
+            f"{redacted_exception_text(e)}, falling back to basic check"
+        )
         detected, trigger = await _fallback_pattern_check(
             value, client_ip, context, patterns=patterns
         )

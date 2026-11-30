@@ -7,6 +7,7 @@ from guard_core.protocols.response_protocol import GuardResponse
 from guard_core.sync._utils.response_prefetch import (
     ResponseBodyPrefetch,
 )
+from guard_core.sync._utils.sensitive_names import redacted_exception_text
 from guard_core.sync.core.responses.modifier_view import (
     ModifierResponseView,
     body_gate,
@@ -83,6 +84,7 @@ def apply_modifier_with_bounded_body(
         raise
     except Exception as exc:
         logger.exception(
-            "custom_response_modifier raised %s; returning unmodified response", exc
+            "custom_response_modifier raised %s; returning unmodified response",
+            redacted_exception_text(exc, config),
         )
     return response if result is view else result

@@ -2,6 +2,7 @@ import logging
 from collections.abc import Awaitable, Callable
 
 from guard_core._utils.response_prefetch import ResponseBodyPrefetch
+from guard_core._utils.sensitive_names import redacted_exception_text
 from guard_core.core.responses.modifier_view import (
     READS_BODY_MARKER,
     ModifierResponseView,
@@ -45,7 +46,7 @@ async def _call_on_view(
     except CallableShapeError:
         raise
     except Exception as exc:
-        logger.exception(_MODIFIER_RAISED, exc)
+        logger.exception(_MODIFIER_RAISED, redacted_exception_text(exc))
         return real
     return real if result is view else result
 
@@ -119,7 +120,7 @@ async def apply_modifier_with_bounded_body(
     except CallableShapeError:
         raise
     except Exception as exc:
-        logger.exception(_MODIFIER_RAISED, exc)
+        logger.exception(_MODIFIER_RAISED, redacted_exception_text(exc, config))
     state = first.__dict__
     if not state["body_requested"]:
         return response if result is first else result

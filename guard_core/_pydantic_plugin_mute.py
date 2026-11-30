@@ -1,6 +1,8 @@
 import logging
 from typing import Literal
 
+from guard_core._utils.sensitive_names import masking_tracebacks
+
 _applied = False
 
 TelemetryModelName = Literal["SecurityEvent", "SecurityMetric", "EventBatch"]
@@ -41,7 +43,7 @@ def _mute_pydantic_plugin_instrumentation() -> None:
             model.model_config["plugin_settings"] = plugin_settings
             model.model_rebuild(force=True)
     except Exception:
-        logging.getLogger("guard_core").warning(
+        masking_tracebacks(logging.getLogger("guard_core")).warning(
             "Could not opt guard-agent telemetry models out of pydantic "
             "plugin instrumentation",
             exc_info=True,

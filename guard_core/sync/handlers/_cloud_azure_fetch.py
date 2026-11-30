@@ -7,6 +7,10 @@ from datetime import date, datetime, timezone
 from typing import TypedDict
 from urllib.parse import urlparse
 
+from guard_core.sync._utils.sensitive_names import (
+    masking_tracebacks,
+    redacted_exception_text,
+)
 from guard_core.sync.handlers._cloud_prefix_parse import (
     log_rejected_prefixes,
     parse_prefix_or_note,
@@ -14,7 +18,7 @@ from guard_core.sync.handlers._cloud_prefix_parse import (
 from guard_core.sync.handlers._cloud_range_urls import AZURE_DOWNLOAD_PAGE_URL
 from guard_core.sync.handlers._cloud_total_deadline import get_within_total
 
-logger = logging.getLogger("guard_core.sync.handlers.cloud")
+logger = masking_tracebacks(logging.getLogger("guard_core.sync.handlers.cloud"))
 
 _AZURE_DOWNLOAD_MAX_ATTEMPTS = 3
 _AZURE_DOWNLOAD_RETRY_DELAY_SECONDS = 2.0
@@ -216,5 +220,5 @@ def fetch_azure_ip_ranges() -> set[ipaddress.IPv4Network | ipaddress.IPv6Network
         log_rejected_prefixes("Azure", rejected)
         return networks
     except Exception as e:
-        logger.error(f"Failed to fetch Azure IP ranges: {str(e)}")
+        logger.error(f"Failed to fetch Azure IP ranges: {redacted_exception_text(e)}")
         return set()

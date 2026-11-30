@@ -29,11 +29,15 @@ from guard_core.sync._utils.nat64 import (
     nat64_table_of,
 )
 from guard_core.sync._utils.sampling import CountedKeys, PerApp, observe_counted_key
+from guard_core.sync._utils.sensitive_names import (
+    masking_tracebacks,
+    redacted_exception_text,
+)
 from guard_core.sync._utils.whitelist_match import is_listed
 from guard_core.sync.protocols.agent_protocol import SyncAgentHandlerProtocol
 from guard_core.sync.protocols.request_protocol import SyncGuardRequest
 
-logger = logging.getLogger("guard_core")
+logger = masking_tracebacks(logging.getLogger("guard_core"))
 
 UNKNOWN_CLIENT_IDENTITY = "unknown"
 MALFORMED_FORWARDED_FOR_PREFIX = "malformed-xff@"
@@ -579,7 +583,7 @@ def _resolve_client_ip_from_forwarded_chain(
             _warn_forwarded_header_selected_entry_trusted_proxy(client_ip)
         return client_ip
     except (ValueError, IndexError) as e:
-        logger.warning(f"Error processing client IP: {str(e)}")
+        logger.warning(f"Error processing client IP: {redacted_exception_text(e)}")
 
     return canonical_connecting_ip
 

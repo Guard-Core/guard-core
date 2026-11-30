@@ -6,6 +6,7 @@ from guard_core._utils.request_logging import (
     redact_endpoint_for_display,
     redact_header_value_for_display,
 )
+from guard_core._utils.sensitive_names import redacted_exception_text
 from guard_core.protocols.agent_protocol import AgentHandlerProtocol
 
 _SECURITY_HEADERS_HANDLER_NAME = "security_headers"
@@ -62,7 +63,9 @@ class SecurityHeadersEventsMixin:
             )
             await agent_handler.send_event(event)
         except Exception as e:
-            self.logger.debug(f"Failed to send headers event to agent: {e}")
+            self.logger.debug(
+                f"Failed to send headers event to agent: {redacted_exception_text(e)}"
+            )
 
     async def validate_csp_report(self, report: Mapping[str, object]) -> bool:
         required_fields = ["document-uri", "violated-directive", "blocked-uri"]
@@ -115,7 +118,7 @@ class SecurityHeadersEventsMixin:
             )
             await agent_handler.send_event(event)
         except Exception as e:
-            safe_error = redact_header_value_for_display(str(e), None, None)
             self.logger.debug(
-                f"Failed to send CSP violation event to agent: {safe_error}"
+                f"Failed to send CSP violation event to agent: "
+                f"{redacted_exception_text(e)}"
             )

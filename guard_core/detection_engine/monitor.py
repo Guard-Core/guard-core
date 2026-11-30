@@ -8,6 +8,10 @@ from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
 from guard_core._utils.pattern_source_redaction import _SensitiveNameSets
+from guard_core._utils.sensitive_names import (
+    masking_tracebacks,
+    redacted_exception_text,
+)
 
 from .monitor_anomalies import (
     build_anomaly_event_data,
@@ -44,7 +48,7 @@ __all__ = [
     "_DEFAULT_RECENT_TIMES_WINDOW",
 ]
 
-logger = logging.getLogger("guard_core.detection_engine.monitor")
+logger = masking_tracebacks(logging.getLogger("guard_core.detection_engine.monitor"))
 
 
 class PerformanceMonitor:
@@ -212,7 +216,9 @@ class PerformanceMonitor:
         try:
             await agent_handler.send_event(event)
         except Exception as e:
-            logger.error("Failed to send anomaly event to agent: %s", e)
+            logger.error(
+                "Failed to send anomaly event to agent: %s", redacted_exception_text(e)
+            )
 
     def _sanitize_anomaly_data(self, anomaly: dict[str, object]) -> dict[str, object]:
         return sanitize_anomaly_data(anomaly, self.redaction_names)
@@ -231,7 +237,10 @@ class PerformanceMonitor:
         try:
             await agent_handler.send_event(event)
         except Exception as e:
-            logger.error("Failed to send callback-error event to agent: %s", e)
+            logger.error(
+                "Failed to send callback-error event to agent: %s",
+                redacted_exception_text(e),
+            )
 
     async def _notify_callbacks(
         self,

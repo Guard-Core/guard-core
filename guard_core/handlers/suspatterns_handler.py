@@ -31,7 +31,7 @@ from guard_core._utils.detection_scan import (
     _context_header_is_semantic_excluded,
     _whole_value_rows_only,
 )
-from guard_core._utils.sensitive_names import mask_name_shapes
+from guard_core._utils.sensitive_names import mask_name_shapes, masking_tracebacks
 from guard_core.detection_engine import (
     ContentPreprocessor,
     PatternCompiler,
@@ -346,7 +346,7 @@ from guard_core.handlers._suspatterns_xml_xxe import (
 )
 from guard_core.protocols.agent_protocol import JsonValue
 
-logger = logging.getLogger("guard_core.handlers.suspatterns")
+logger = masking_tracebacks(logging.getLogger("guard_core.handlers.suspatterns"))
 
 _LEGACY_DETECTION_WARNING = (
     "Detection is running without a SecurityConfig (legacy mode): pass a "

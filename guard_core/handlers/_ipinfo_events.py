@@ -1,6 +1,7 @@
 import logging
 from datetime import datetime, timezone
 
+from guard_core._utils.sensitive_names import redacted_exception_text
 from guard_core.core.events.event_types import EVENT_COUNTRY_BLOCKED
 from guard_core.protocols.agent_protocol import AgentHandlerProtocol
 
@@ -41,7 +42,9 @@ class IpInfoEventsMixin:
             )
             await self.agent_handler.send_event(event)
         except Exception as e:
-            self.logger.error(f"Failed to send geo event to agent: {e}")
+            self.logger.error(
+                f"Failed to send geo event to agent: {redacted_exception_text(e)}"
+            )
 
     async def check_country_access(
         self,

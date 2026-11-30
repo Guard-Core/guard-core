@@ -13,6 +13,10 @@ from guard_core.sync._utils.app_scope import ScopedAgentHandler, ScopedRedisHand
 from guard_core.sync._utils.ip_extraction import _parsed_ip_or_none
 from guard_core.sync._utils.logging_utils import _sanitize_for_log
 from guard_core.sync._utils.sampling import observe_sampled_key
+from guard_core.sync._utils.sensitive_names import (
+    masking_tracebacks,
+    redacted_exception_text,
+)
 from guard_core.sync.handlers import _cloud_followers
 from guard_core.sync.handlers._background_log_write import (
     reporting_a_failed_log_write,
@@ -111,7 +115,7 @@ __all__ = [
     "rebind_cloud_handler",
 ]
 
-logger = logging.getLogger("guard_core.sync.handlers.cloud")
+logger = masking_tracebacks(logging.getLogger("guard_core.sync.handlers.cloud"))
 
 
 if TYPE_CHECKING:
@@ -198,7 +202,9 @@ class CloudManager(CloudRangeScan, SwitchedReads):
         instance.last_updated = {provider: None for provider in _ALL_PROVIDERS}
         instance.redis_handler = None
         instance.agent_handler = None
-        instance.logger = logging.getLogger("guard_core.sync.handlers.cloud")
+        instance.logger = masking_tracebacks(
+            logging.getLogger("guard_core.sync.handlers.cloud")
+        )
         instance._store = InMemoryCloudIpStore()
         instance._redis_store_is_the_engines = False
         instance._store_before_first_app = None
@@ -420,7 +426,10 @@ class CloudManager(CloudRangeScan, SwitchedReads):
                     self.last_updated[provider] = datetime.now(timezone.utc)
             except Exception as e:
                 self._reraise_missing_downloader(e)
-                self.logger.error(f"Failed to fetch {provider} IP ranges: {str(e)}")
+                self.logger.error(
+                    f"Failed to fetch {provider} IP ranges: "
+                    f"{redacted_exception_text(e)}"
+                )
                 if provider not in self.ip_ranges:
                     self.ip_ranges[provider] = set()
                     self.network_regions[provider] = {}
@@ -536,7 +545,10 @@ class CloudManager(CloudRangeScan, SwitchedReads):
             except Exception as e:
                 lazy_start_checkpoint()
                 self._reraise_missing_downloader(e)
-                self.logger.error(f"Failed to refresh {provider} IP ranges: {str(e)}")
+                self.logger.error(
+                    f"Failed to refresh {provider} IP ranges: "
+                    f"{redacted_exception_text(e)}"
+                )
                 if provider not in self.ip_ranges:
                     self.ip_ranges[provider] = set()
 
@@ -583,7 +595,10 @@ class CloudManager(CloudRangeScan, SwitchedReads):
             except Exception as e:
                 lazy_start_checkpoint()
                 self._reraise_missing_downloader(e)
-                self.logger.error(f"Failed to refresh {provider} IP ranges: {str(e)}")
+                self.logger.error(
+                    f"Failed to refresh {provider} IP ranges: "
+                    f"{redacted_exception_text(e)}"
+                )
                 if provider not in self.ip_ranges:
                     self.ip_ranges[provider] = set()
 
@@ -754,7 +769,9 @@ class CloudManager(CloudRangeScan, SwitchedReads):
             )
             self.agent_handler.send_event(event)
         except Exception as e:
-            self.logger.error(f"Failed to send cloud event to agent: {e}")
+            self.logger.error(
+                f"Failed to send cloud event to agent: {redacted_exception_text(e)}"
+            )
 
 
 cloud_handler = CloudManager()

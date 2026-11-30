@@ -8,6 +8,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from guard_core.sync._utils.sensitive_names import redacted_exception_text
 from guard_core.sync.handlers._ipinfo_redis_pieces import (
     DatabaseKeyChanged,
     read_pieces_into_file,
@@ -98,7 +99,10 @@ class IpInfoRedisCopyMixin:
             try:
                 self._store_copy_in(redis_handler, only_if_absent)
             except Exception as e:
-                self.logger.warning("Failed to cache GeoIP database in Redis: %s", e)
+                self.logger.warning(
+                    "Failed to cache GeoIP database in Redis: %s",
+                    redacted_exception_text(e),
+                )
 
     def _store_copy_in(
         self, redis_handler: SyncRedisHandlerProtocol, only_if_absent: bool
@@ -161,7 +165,9 @@ class IpInfoRedisCopyMixin:
             return False
         except Exception as e:
             target.unlink(missing_ok=True)
-            self.logger.warning("Cached GeoIP database unavailable: %s", e)
+            self.logger.warning(
+                "Cached GeoIP database unavailable: %s", redacted_exception_text(e)
+            )
             return False
         if not present:
             target.unlink(missing_ok=True)
@@ -172,7 +178,10 @@ class IpInfoRedisCopyMixin:
             self._drop_cached_database(redis_handler)
             return False
         except OSError as e:
-            self.logger.warning("Cached GeoIP database could not be installed: %s", e)
+            self.logger.warning(
+                "Cached GeoIP database could not be installed: %s",
+                redacted_exception_text(e),
+            )
             return False
         return self._adopt_installed_database(redis_handler)
 
@@ -190,7 +199,9 @@ class IpInfoRedisCopyMixin:
         try:
             cached_db = as_stored_value(redis_handler.get_key("ipinfo", "database"))
         except Exception as e:
-            self.logger.warning("Cached GeoIP database unavailable: %s", e)
+            self.logger.warning(
+                "Cached GeoIP database unavailable: %s", redacted_exception_text(e)
+            )
             return False
         if not cached_db:
             return False
@@ -204,7 +215,10 @@ class IpInfoRedisCopyMixin:
             self._drop_cached_database(redis_handler)
             return False
         except OSError as e:
-            self.logger.warning("Cached GeoIP database could not be installed: %s", e)
+            self.logger.warning(
+                "Cached GeoIP database could not be installed: %s",
+                redacted_exception_text(e),
+            )
             return False
         return self._adopt_installed_database(redis_handler)
 
@@ -213,7 +227,10 @@ class IpInfoRedisCopyMixin:
         try:
             redis_handler.delete("ipinfo", "database")
         except Exception as e:
-            self.logger.warning("Cached GeoIP database could not be dropped: %s", e)
+            self.logger.warning(
+                "Cached GeoIP database could not be dropped: %s",
+                redacted_exception_text(e),
+            )
 
     def _claim_download_lock(self) -> bool:
         self._download_lock_token = uuid.uuid4().hex
@@ -228,7 +245,8 @@ class IpInfoRedisCopyMixin:
                 )
             except Exception as e:
                 self.logger.warning(
-                    "GeoIP download lock unavailable, downloading anyway: %s", e
+                    "GeoIP download lock unavailable, downloading anyway: %s",
+                    redacted_exception_text(e),
                 )
                 continue
             if not won:
@@ -246,4 +264,6 @@ class IpInfoRedisCopyMixin:
                 ):
                     redis.delete("ipinfo", "download_lock")
             except Exception as e:
-                self.logger.warning("GeoIP download lock not released: %s", e)
+                self.logger.warning(
+                    "GeoIP download lock not released: %s", redacted_exception_text(e)
+                )

@@ -17,6 +17,7 @@ from guard_core._tracking_caps import (
 )
 from guard_core._utils.identity_hash import _hash_identity_segment
 from guard_core._utils.lru_store import _lru_pop_or_create
+from guard_core._utils.sensitive_names import masking_tracebacks
 from guard_core.handlers._behavior_action_dispatch import BehaviorActionDispatchMixin
 from guard_core.handlers._behavior_response_pattern import (
     BehaviorResponsePatternMixin,
@@ -118,7 +119,9 @@ class BehaviorTracker(
 ):
     def __init__(self, config: SecurityConfig):
         self.config = config
-        self.logger = logging.getLogger("guard_core.handlers.behavior")
+        self.logger = masking_tracebacks(
+            logging.getLogger("guard_core.handlers.behavior")
+        )
         self.usage_counts: dict[str, dict[str, list[float]]] = defaultdict(
             lambda: defaultdict(list)
         )

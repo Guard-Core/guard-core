@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, TypedDict
 from guard_core._redis_enablement import redis_is_configured
 from guard_core._utils.ip_extraction import _client_identity
 from guard_core._utils.nat64 import nat64_table_of
+from guard_core._utils.sensitive_names import masking_tracebacks
 from guard_core.core.checks._ban_flow import NO_BAN_FLOW, BanFlow
 from guard_core.core.checks._pending_ban import PendingBan
 from guard_core.core.checks._shared_strikes import FusedStrike
@@ -37,7 +38,7 @@ if TYPE_CHECKING:
     from guard_core.core.checks._rate_limit_plans import TierPlan
     from guard_core.core.checks.implementations.rate_limit import RateLimitCheck
 
-_logger = logging.getLogger("guard_core.handlers.ratelimit")
+_logger = masking_tracebacks(logging.getLogger("guard_core.handlers.ratelimit"))
 _SHA = hashlib.sha1(
     BAN_FIRST_RATE_LIMIT_SCRIPT.encode(), usedforsecurity=False
 ).hexdigest()

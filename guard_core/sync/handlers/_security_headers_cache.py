@@ -16,6 +16,7 @@ from guard_core._security_headers_override import (
 )
 from guard_core.models import SyncSecurityConfig
 from guard_core.sync._utils.logging_utils import _sanitize_for_log
+from guard_core.sync._utils.sensitive_names import redacted_exception_text
 from guard_core.sync.protocols.agent_protocol import SyncAgentHandlerProtocol
 from guard_core.sync.protocols.redis_protocol import SyncSecurityHeadersRedisHandler
 
@@ -180,7 +181,7 @@ class SecurityHeadersCacheMixin:
             self.logger.warning(
                 "Ignored cached %s from Redis, keeping this manager's own config: %s",
                 name,
-                _sanitize_for_log(str(error)),
+                _sanitize_for_log(redacted_exception_text(error)),
             )
             return None
 
@@ -240,7 +241,8 @@ class SecurityHeadersCacheMixin:
                 )
             except Exception as e:
                 self.logger.warning(
-                    f"Failed to load cached header config: {_sanitize_for_log(str(e))}"
+                    f"Failed to load cached header config: "
+                    f"{_sanitize_for_log(redacted_exception_text(e))}"
                 )
 
         if self._startup_hash is not None:
@@ -274,7 +276,10 @@ class SecurityHeadersCacheMixin:
                         ttl=86400,
                     )
             except Exception as e:
-                self.logger.warning(f"Failed to cache header configuration: {e}")
+                self.logger.warning(
+                    f"Failed to cache header configuration: "
+                    f"{redacted_exception_text(e)}"
+                )
 
         if self._startup_hash is not None:
             self._save_override_record()
@@ -299,7 +304,9 @@ class SecurityHeadersCacheMixin:
                         f"{self.redis_handler.config.redis_prefix}security_headers:*",
                     )
             except Exception as e:
-                self.logger.warning(f"Failed to clear Redis cache: {e}")
+                self.logger.warning(
+                    f"Failed to clear Redis cache: {redacted_exception_text(e)}"
+                )
 
         self.redis_handler = None
         self.agent_handler = None

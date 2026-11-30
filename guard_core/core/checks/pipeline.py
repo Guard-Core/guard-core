@@ -11,7 +11,11 @@ from guard_core._utils.app_scope import (
 )
 from guard_core._utils.block_events import fire_block_hook
 from guard_core._utils.request_logging import redact_header_value_for_display
-from guard_core._utils.sensitive_names import mask_credential_runs
+from guard_core._utils.sensitive_names import (
+    mask_credential_runs,
+    masking_tracebacks,
+    redacted_exception_text,
+)
 from guard_core.core.checks._ban_flow import BanFlow
 from guard_core.core.checks._pending_ban import PendingBan, resolve_pending_ban
 from guard_core.core.checks._usage_rules_step import (
@@ -62,7 +66,7 @@ class SecurityCheckPipeline:
     ) -> None:
         self.checks = checks
         self.muted_check_logs = muted_check_logs or frozenset()
-        self.logger = logging.getLogger(__name__)
+        self.logger = masking_tracebacks(logging.getLogger(__name__))
         self._config = config
         self._rebuild_checks = rebuild_checks
         self._watched_container_fields = watched_container_fields or ()
@@ -264,7 +268,7 @@ class SecurityCheckPipeline:
         self, request: GuardRequest, error: Exception
     ) -> GuardResponse | None:
         self.logger.error(
-            f"Error rebuilding security checks: {error}",
+            f"Error rebuilding security checks: {redacted_exception_text(error)}",
             extra={
                 "path": mask_credential_runs(str(request.url_path)),
                 "method": request.method,

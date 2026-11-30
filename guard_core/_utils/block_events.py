@@ -3,9 +3,13 @@ import logging
 from collections.abc import Callable
 
 from guard_core._utils.ip_extraction import UNKNOWN_CLIENT_IDENTITY, _canonicalize_ip
+from guard_core._utils.sensitive_names import (
+    masking_tracebacks,
+    redacted_exception_text,
+)
 from guard_core.protocols.request_protocol import GuardRequest
 
-logger = logging.getLogger("guard_core")
+logger = masking_tracebacks(logging.getLogger("guard_core"))
 
 ON_BLOCK_EXCLUDED_CHECK_NAMES = frozenset(
     {"custom_request", "custom_validators", "https_enforcement"}
@@ -24,7 +28,7 @@ async def invoke_block_hook(
         if inspect.isawaitable(result):
             await result
     except Exception as hook_error:
-        logger.error(f"on_block hook raised: {hook_error}")
+        logger.error(f"on_block hook raised: {redacted_exception_text(hook_error)}")
 
 
 def build_block_payload(

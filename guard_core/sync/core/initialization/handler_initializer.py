@@ -8,6 +8,7 @@ from guard_core._geo_handler_for_tree import (
 )
 from guard_core.sync._utils.config_registry import REDIS_HANDLERS
 from guard_core.sync._utils.pending_rule_base import revert_pending_rule_base
+from guard_core.sync._utils.sensitive_names import masking_tracebacks
 from guard_core.sync.core.initialization._handler_initializer_steps import (
     _HandlerInitializerStepsMixin,
     _RateLimitSlot,
@@ -77,7 +78,9 @@ class HandlerInitializer(_HandlerInitializerStepsMixin):
         )
         self._lazy_init_task: threading.Thread | None = None
         self._decorator_adoption_lock = ConnectionLocks()
-        self.logger = logging.getLogger("guard_core.sync.core.initialization")
+        self.logger = masking_tracebacks(
+            logging.getLogger("guard_core.sync.core.initialization")
+        )
         self._require_tree_downloader(adapter)
         self.inject_bound_ban_manager()
 

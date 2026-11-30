@@ -8,9 +8,12 @@ from guard_core._misconfiguration import (
 from guard_core._security_headers_override import CorsParams, cors_params_of
 from guard_core.models import SyncSecurityConfig
 from guard_core.protocols.request_protocol import GuardRequestHeaders
+from guard_core.sync._utils.sensitive_names import masking_tracebacks
 from guard_core.sync.handlers.security_headers_handler import SecurityHeadersManager
 
-cors_logger = logging.getLogger("guard_core.sync.handlers.cors_handler")
+cors_logger = masking_tracebacks(
+    logging.getLogger("guard_core.sync.handlers.cors_handler")
+)
 
 ALLOWED_PREFLIGHT_REQUEST_HEADER = "access-control-request-method"
 

@@ -3,6 +3,7 @@ import time
 from collections.abc import Mapping, MutableMapping
 from datetime import datetime, timezone
 
+from guard_core.sync._utils.sensitive_names import redacted_exception_text
 from guard_core.sync.protocols.agent_protocol import SyncAgentHandlerProtocol
 
 _IP_BAN_HANDLER_NAME = "ip_ban"
@@ -59,7 +60,9 @@ class IpBanEventMixin:
             )
             agent_handler.send_event(event)
         except Exception as e:
-            self.logger.error("Failed to send ban event to agent: %s", e)
+            self.logger.error(
+                "Failed to send ban event to agent: %s", redacted_exception_text(e)
+            )
 
     def _send_ban_refused_event(
         self,
@@ -91,7 +94,10 @@ class IpBanEventMixin:
             )
             agent_handler.send_event(event)
         except Exception as e:
-            self.logger.error("Failed to send ban refused event to agent: %s", e)
+            self.logger.error(
+                "Failed to send ban refused event to agent: %s",
+                redacted_exception_text(e),
+            )
 
     def _send_ban_evicted_event(
         self,
@@ -126,7 +132,10 @@ class IpBanEventMixin:
             )
             agent_handler.send_event(event)
         except Exception as e:
-            self.logger.error("Failed to send ban evicted event to agent: %s", e)
+            self.logger.error(
+                "Failed to send ban evicted event to agent: %s",
+                redacted_exception_text(e),
+            )
 
     def _send_unban_event(
         self,
@@ -153,4 +162,6 @@ class IpBanEventMixin:
             )
             agent_handler.send_event(event)
         except Exception as e:
-            self.logger.error("Failed to send unban event to agent: %s", e)
+            self.logger.error(
+                "Failed to send unban event to agent: %s", redacted_exception_text(e)
+            )

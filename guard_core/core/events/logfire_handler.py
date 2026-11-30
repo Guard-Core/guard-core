@@ -4,12 +4,14 @@ import logging
 import threading
 from typing import TYPE_CHECKING
 
+from guard_core._utils.sensitive_names import masking_tracebacks
+
 if TYPE_CHECKING:
     from guard_core.models import DynamicRules, SecurityConfig
     from guard_core.protocols.agent_protocol import JsonValue
     from guard_core.protocols.redis_protocol import RedisHandlerProtocol
 
-logger = logging.getLogger("guard_core")
+logger = masking_tracebacks(logging.getLogger("guard_core"))
 
 try:
     import logfire

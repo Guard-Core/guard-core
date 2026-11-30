@@ -3,6 +3,10 @@ from datetime import datetime, timezone
 
 from guard_core._utils.request_logging import redact_endpoint_for_display
 from guard_core._utils.route_gate import metric_route_template
+from guard_core._utils.sensitive_names import (
+    masking_tracebacks,
+    redacted_exception_text,
+)
 from guard_core.core.events.event_types import (
     METRIC_ERROR_RATE,
     METRIC_REQUEST_COUNT,
@@ -27,7 +31,7 @@ class MetricsCollector:
         self.agent_handler = agent_handler
         self.config = config
         self.event_filter = event_filter or EventFilter()
-        self.logger = logging.getLogger(__name__)
+        self.logger = masking_tracebacks(logging.getLogger(__name__))
         self._unmatched_endpoints: set[str] = set()
 
     def _metric_endpoint(self, request: GuardRequest) -> str:
@@ -69,7 +73,10 @@ class MetricsCollector:
                 )
                 await self.agent_handler.send_metric(metric)
             except Exception as e:
-                self.logger.error(f"Failed to send metric to agent: {e}")
+                self.logger.error(
+                    f"Failed to send metric to agent: "
+                    f"{redacted_exception_text(e, self.config)}"
+                )
 
     async def collect_request_metrics(
         self, request: GuardRequest, response_time: float, status_code: int

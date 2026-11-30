@@ -4,6 +4,10 @@ import logging
 from collections.abc import Iterable
 from typing import Protocol
 
+from guard_core._utils.sensitive_names import (
+    masking_tracebacks,
+    redacted_exception_text,
+)
 from guard_core.handlers.redis_handler import is_connected_redis_manager
 from guard_core.models import SecurityConfig
 from guard_core.protocols.redis_protocol import RedisHandlerProtocol
@@ -12,7 +16,9 @@ _NAMESPACE = "whitelist"
 _APPLIED_KEY = "strikes_applied"
 _LOCK_KEY = "strikes_lock"
 _LOCK_SECONDS = 60
-_logger = logging.getLogger("guard_core.core.initialization.whitelist_strikes")
+_logger = masking_tracebacks(
+    logging.getLogger("guard_core.core.initialization.whitelist_strikes")
+)
 
 
 class StrikeResetBanManager(Protocol):
@@ -80,7 +86,7 @@ async def reset_strikes_for_changed_whitelist(
         _logger.warning(
             "The strikes of the startup whitelist could not be reset, the next "
             "start tries again: %s",
-            error,
+            redacted_exception_text(error, config),
         )
 
 

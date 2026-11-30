@@ -6,6 +6,7 @@ from guard_core._misconfiguration_kinds import (
     K_IPV6_PREFIX_LENGTH_REDIS_MISMATCH,
     Problem,
 )
+from guard_core.sync._utils.sensitive_names import redacted_exception_text
 
 if TYPE_CHECKING:
     from guard_core.models import SyncSecurityConfig
@@ -25,7 +26,8 @@ def _recorded_prefix_length(
         recorded = redis_handler.get_key(_NAMESPACE, _KEY)
     except Exception as error:
         logger.warning(
-            "The recorded ipv6_prefix_length could not be checked: %s", error
+            "The recorded ipv6_prefix_length could not be checked: %s",
+            redacted_exception_text(error),
         )
         return None, key
     return (None if recorded is None else str(recorded)), key

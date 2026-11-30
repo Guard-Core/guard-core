@@ -37,6 +37,10 @@ from guard_core.sync._utils.detection_scan import (
     _warn_scan_time_cap_reached_once,
 )
 from guard_core.sync._utils.logging_utils import _sanitize_for_reporting
+from guard_core.sync._utils.sensitive_names import (
+    masking_tracebacks,
+    redacted_exception_text,
+)
 from guard_core.sync.detection_engine.binary_prefix import (
     BinaryPrefix,
     build_binary_prefix,
@@ -129,7 +133,7 @@ from guard_core.sync.handlers._suspatterns_windowed_finders import (
 if TYPE_CHECKING:
     from guard_core.protocols.agent_protocol import JsonValue
 
-logger = logging.getLogger("guard_core.sync.handlers.suspatterns")
+logger = masking_tracebacks(logging.getLogger("guard_core.sync.handlers.suspatterns"))
 
 
 def _build_regex_threat(
@@ -557,7 +561,8 @@ class _SusPatternsRegexMixin(_SusPatternsRegistryMixin, _SusPatternsEnhancedMixi
         except Exception as e:
             logger.error(
                 f"Error in windowed regex search for pattern "
-                f"{_redact_pattern_source(pattern.pattern, self)[:50]}...: {e}"
+                f"{_redact_pattern_source(pattern.pattern, self)[:50]}...: "
+                f"{redacted_exception_text(e)}"
             )
             raise PatternScanError from e
         if not matches and _inline_run_was_late(timeout, pattern_start):
@@ -644,7 +649,8 @@ class _SusPatternsRegexMixin(_SusPatternsRegistryMixin, _SusPatternsEnhancedMixi
         except Exception as e:
             logger.error(
                 f"Error in regex search for pattern "
-                f"{_redact_pattern_source(pattern.pattern, self)[:50]}...: {e}"
+                f"{_redact_pattern_source(pattern.pattern, self)[:50]}...: "
+                f"{redacted_exception_text(e)}"
             )
             raise PatternScanError from e
         finally:
@@ -695,7 +701,8 @@ class _SusPatternsRegexMixin(_SusPatternsRegistryMixin, _SusPatternsEnhancedMixi
         except Exception as e:
             logger.error(
                 f"Error in regex search for pattern "
-                f"{_redact_pattern_source(pattern.pattern, self)[:50]}...: {e}"
+                f"{_redact_pattern_source(pattern.pattern, self)[:50]}...: "
+                f"{redacted_exception_text(e)}"
             )
             raise PatternScanError from e
 

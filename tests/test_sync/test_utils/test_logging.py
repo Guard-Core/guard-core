@@ -44,19 +44,19 @@ class _RecordingHandler(logging.Handler):
 @pytest.fixture(autouse=True)
 def _restore_logger_state() -> Iterator[None]:
     root_logger = logging.getLogger()
-    guard_logger = logging.getLogger("guard_core")
+    masking_tracebacks = logging.getLogger("guard_core")
     original_root_handlers = root_logger.handlers[:]
     original_root_level = root_logger.level
-    original_guard_handlers = guard_logger.handlers[:]
-    original_guard_level = guard_logger.level
-    original_guard_propagate = guard_logger.propagate
+    original_guard_handlers = masking_tracebacks.handlers[:]
+    original_guard_level = masking_tracebacks.level
+    original_guard_propagate = masking_tracebacks.propagate
     yield
-    for handler in guard_logger.handlers[:]:
+    for handler in masking_tracebacks.handlers[:]:
         if handler not in original_guard_handlers:
             handler.close()
-    guard_logger.handlers = original_guard_handlers
-    guard_logger.setLevel(original_guard_level)
-    guard_logger.propagate = original_guard_propagate
+    masking_tracebacks.handlers = original_guard_handlers
+    masking_tracebacks.setLevel(original_guard_level)
+    masking_tracebacks.propagate = original_guard_propagate
     for handler in root_logger.handlers[:]:
         if handler not in original_root_handlers:
             handler.close()
@@ -409,9 +409,9 @@ def test_repeated_setup_does_not_stack_handlers_or_filters() -> None:
 
 
 def test_setup_custom_logging_keeps_a_foreign_handler_across_repeated_setup() -> None:
-    guard_logger = logging.getLogger("guard_core")
+    masking_tracebacks = logging.getLogger("guard_core")
     foreign_handler = _RecordingHandler()
-    guard_logger.addHandler(foreign_handler)
+    masking_tracebacks.addHandler(foreign_handler)
 
     try:
         setup_custom_logging(None)
@@ -425,13 +425,13 @@ def test_setup_custom_logging_keeps_a_foreign_handler_across_repeated_setup() ->
         assert len(foreign_handler.records) == 1
         assert foreign_handler.records[0].getMessage() == "still-attached"
     finally:
-        guard_logger.removeHandler(foreign_handler)
+        masking_tracebacks.removeHandler(foreign_handler)
 
 
 def test_no_duplicate_logs(caplog: pytest.LogCaptureFixture, tmp_path: Path) -> None:
     log_file = tmp_path / "test_no_duplicates.log"
 
-    guard_logger = setup_custom_logging(str(log_file))
+    masking_tracebacks = setup_custom_logging(str(log_file))
 
     root_logger = logging.getLogger()
     original_handlers = root_logger.handlers.copy()
@@ -447,7 +447,7 @@ def test_no_duplicate_logs(caplog: pytest.LogCaptureFixture, tmp_path: Path) -> 
         caplog.set_level(logging.INFO)
 
         test_message = "Test message for duplicate check"
-        guard_logger.info(test_message)
+        masking_tracebacks.info(test_message)
 
         matching_records = [r for r in caplog.records if test_message in r.message]
 
@@ -472,18 +472,18 @@ def test_no_duplicate_logs(caplog: pytest.LogCaptureFixture, tmp_path: Path) -> 
 
 
 def test_hierarchical_namespace_isolation() -> None:
-    guard_logger = logging.getLogger("fastapi_guard")
+    masking_tracebacks = logging.getLogger("fastapi_guard")
     guard_handler_logger = logging.getLogger("fastapi_guard.handlers.redis")
     user_logger = logging.getLogger("myapp")
 
-    assert guard_handler_logger.parent == guard_logger
-    assert guard_logger.parent == logging.getLogger()
+    assert guard_handler_logger.parent == masking_tracebacks
+    assert masking_tracebacks.parent == logging.getLogger()
     assert user_logger.parent == logging.getLogger()
 
-    assert guard_logger is not user_logger
+    assert masking_tracebacks is not user_logger
     assert guard_handler_logger is not user_logger
 
-    assert guard_logger.name == "fastapi_guard"
+    assert masking_tracebacks.name == "fastapi_guard"
     assert guard_handler_logger.name == "fastapi_guard.handlers.redis"
     assert user_logger.name == "myapp"
 

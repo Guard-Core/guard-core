@@ -18,6 +18,7 @@ from guard_core.models import SyncSecurityConfig, ThreatBanConfig
 from guard_core.sync._utils.access_control import load_geo_database_for_route_rules
 from guard_core.sync._utils.nat64 import DEFAULT_NAT64_TABLE, Nat64Table
 from guard_core.sync._utils.request_logging import redact_blob_for_display
+from guard_core.sync._utils.sensitive_names import masking_tracebacks
 from guard_core.sync.core.checks._shared_strikes import (
     SharedStrikes,
     StrikeReport,
@@ -83,7 +84,7 @@ if TYPE_CHECKING:
         SyncGuardMiddlewareProtocol,
     )
 
-_geo_logger = logging.getLogger(__name__)
+_geo_logger = masking_tracebacks(logging.getLogger(__name__))
 SUSPICIOUS_COUNT_WINDOW_SECONDS = 3600
 _DETECTION_RESULT_STATE_ATTR = "_guard_detection_result_cache"
 _MAX_RETAINED_EVENTS_PER_CATEGORY = 10_000
@@ -690,7 +691,7 @@ def _log_exception_safely(logger: logging.Logger, message: str, *args: object) -
     try:
         logger.exception(message, *args)
     except Exception:
-        logging.getLogger(__name__).exception(message, *args)
+        masking_tracebacks(logging.getLogger(__name__)).exception(message, *args)
 
 
 def count_hostile_signal_and_maybe_ban(

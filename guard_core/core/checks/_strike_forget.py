@@ -4,6 +4,8 @@ import weakref
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Protocol
 
+from guard_core._utils.sensitive_names import masking_tracebacks
+
 if TYPE_CHECKING:
     from guard_core.models import SecurityConfig
 
@@ -15,7 +17,7 @@ class StrikeCountingMiddleware(Protocol):
 
 _registered: "weakref.WeakSet[StrikeCountingMiddleware]" = weakref.WeakSet()
 _registry_lock = threading.Lock()
-_logger = logging.getLogger("guard_core.core.checks.strike_forget")
+_logger = masking_tracebacks(logging.getLogger("guard_core.core.checks.strike_forget"))
 _unregistrable_warned = False
 
 

@@ -750,7 +750,8 @@ _ASYNC_SWITCH_ADOPT_SRC = (
     "    def _note_switched_read_failure(self, error: Exception"
     " | None, outage: str) -> None:\n"
     "        self.logger.error(\n"
-    '            f"Failed to read the switched cloud IP store: {error} ({outage})"\n'
+    '            f"Failed to read the switched cloud IP store: "\n'
+    '            f"{redacted_exception_text(error)} ({outage})"\n'
     "        )\n"
     "\n"
     "    def _note_switched_read_recovered(self,"
@@ -1036,7 +1037,8 @@ _SYNC_SWITCH_ADOPT_REPLACEMENT = (
     "    def _note_switched_read_failure(self, error: Exception"
     " | None, outage: str) -> None:\n"
     "        self.logger.error(\n"
-    '            f"Failed to read the switched cloud IP store: {error} ({outage})"\n'
+    '            f"Failed to read the switched cloud IP store: "\n'
+    '            f"{redacted_exception_text(error)} ({outage})"\n'
     "        )\n"
     "\n"
     "    def _note_switched_read_recovered(self,"

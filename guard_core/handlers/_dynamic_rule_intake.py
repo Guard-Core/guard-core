@@ -5,6 +5,7 @@ from contextlib import AbstractContextManager
 
 from guard_core._dynamic_rules import content_fingerprint
 from guard_core._misconfiguration_kinds import listed_problems_log_extra
+from guard_core._utils.sensitive_names import redacted_exception_text
 from guard_core.handlers._dynamic_rule_events import DynamicRuleEventSenderMixin
 from guard_core.handlers._dynamic_rule_purge import DynamicRulePurgeMixin
 from guard_core.handlers._dynamic_rule_validation import find_malformed_values
@@ -151,4 +152,7 @@ class DynamicRuleIntakeMixin(DynamicRuleEventSenderMixin, DynamicRulePurgeMixin)
             await self._send_rule_applied_event(rules, skipped)
 
         except Exception as e:
-            self.logger.error(f"Failed to update dynamic rules: {e}")
+            self.logger.error(
+                f"Failed to update dynamic rules: "
+                f"{redacted_exception_text(e, self.config)}"
+            )

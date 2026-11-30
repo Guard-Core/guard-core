@@ -72,13 +72,14 @@ from guard_core._security_config_geo_validators import (
     _validate_country_set_value,
     _warn_country_allowlist_shadows_blocklist,
 )
+from guard_core._utils.sensitive_names import masking_tracebacks
 
 if TYPE_CHECKING:
     from guard_core._security_config_fields import RequestT
     from guard_core.models import SecurityConfig
 
 
-logger = logging.getLogger("guard_core.models")
+logger = masking_tracebacks(logging.getLogger("guard_core.models"))
 
 __all__ = [
     "VALID_CLOUD_PROVIDERS",

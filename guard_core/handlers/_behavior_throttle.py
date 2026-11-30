@@ -13,6 +13,7 @@ from guard_core._utils.identity_hash import _hash_identity_segment
 from guard_core._utils.ip_extraction import _client_identity
 from guard_core._utils.lru_store import _lru_pop_or_create
 from guard_core._utils.nat64 import nat64_table_of
+from guard_core._utils.sensitive_names import masking_tracebacks
 from guard_core.exceptions import GuardRedisError
 from guard_core.handlers._behavior_evictions import BehaviorEvictionMixin
 from guard_core.handlers._redis_outage_watch import OutageWatch
@@ -31,7 +32,7 @@ MAX_TRIP_MARKERS = _tracking_caps.MAX_TRIP_MARKERS
 MAX_TRACKED_BUCKETS = _tracking_caps.MAX_TRACKED_BUCKETS
 MAX_TRACKED_CLIENTS_PER_BUCKET = _tracking_caps.MAX_TRACKED_CLIENTS_PER_BUCKET
 
-_logger = logging.getLogger("guard_core.handlers.behavior")
+_logger = masking_tracebacks(logging.getLogger("guard_core.handlers.behavior"))
 _throttle_outage = OutageWatch("behavior_throttle")
 
 

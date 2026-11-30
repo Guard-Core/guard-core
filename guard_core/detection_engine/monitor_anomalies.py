@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 
 from guard_core._utils.detection_scan import _redact_pattern_source
 from guard_core._utils.pattern_source_redaction import _SensitiveNameSets
+from guard_core._utils.sensitive_names import redacted_exception_text
 
 from .monitor_types import PatternStats, PerformanceMetric
 
@@ -133,11 +134,11 @@ def build_callback_error_event_data(
         "event_type": EVENT_DETECTION_ENGINE_CALLBACK_ERROR,
         "ip_address": "system",
         "action_taken": "logged",
-        "reason": f"Anomaly callback failed: {str(error)}",
+        "reason": f"Anomaly callback failed: {redacted_exception_text(error)}",
         "metadata": {
             "component": "PerformanceMonitor",
             "correlation_id": correlation_id,
-            "callback_error": str(error),
+            "callback_error": redacted_exception_text(error),
             "anomaly_type": safe_anomaly.get("type", "unknown"),
         },
     }

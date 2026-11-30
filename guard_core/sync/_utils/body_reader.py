@@ -22,6 +22,10 @@ from guard_core.sync._utils.capability import (
     serves_attributes_dynamically,
 )
 from guard_core.sync._utils.sampling import PerApp, WarnedRequestKinds
+from guard_core.sync._utils.sensitive_names import (
+    masking_tracebacks,
+    redacted_exception_text,
+)
 from guard_core.sync.protocols.request_protocol import SyncGuardRequest
 
 if TYPE_CHECKING:
@@ -29,7 +33,7 @@ if TYPE_CHECKING:
     from guard_core.sync.decorators.base import RouteConfig
     from guard_core.sync.handlers.suspatterns_handler import SusPatternsManager
 
-logger = logging.getLogger("guard_core")
+logger = masking_tracebacks(logging.getLogger("guard_core"))
 
 _CONTENT_LENGTH_RE = re.compile(r"[0-9]+")
 
@@ -485,7 +489,10 @@ def _read_capped_body(
     try:
         return _read_capped_body_or_raise(request, config, client_ip, patterns=patterns)
     except (BodyReadStalledError, BodyReadFailedError) as exc:
-        logger.warning("%s; the body is treated as unavailable", exc)
+        logger.warning(
+            "%s; the body is treated as unavailable",
+            redacted_exception_text(exc, config),
+        )
         return None
 
 

@@ -21,8 +21,9 @@ from guard_core._redis_enablement import (
     redis_is_configured as redis_is_configured,
 )
 from guard_core._utils.sampling import PerApp, WarnedKeys
+from guard_core._utils.sensitive_names import masking_tracebacks
 
-logger = logging.getLogger("guard_core.models")
+logger = masking_tracebacks(logging.getLogger("guard_core.models"))
 
 
 class StagedDefaultsConfig(RedisFieldsConfig, Protocol):

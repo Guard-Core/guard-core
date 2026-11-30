@@ -5,9 +5,10 @@ from collections import Counter
 from time import thread_time
 from typing import TypedDict
 
+from guard_core.sync._utils.sensitive_names import masking_tracebacks
 from guard_core.sync.detection_engine.printable_count import printable_count
 
-logger = logging.getLogger(__name__)
+logger = masking_tracebacks(logging.getLogger(__name__))
 
 _BINARY_CONTENT_RATIO_THRESHOLD = 0.2
 # CPU time of the parse, not wall time: a loaded host that delays the scan must

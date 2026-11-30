@@ -1,6 +1,8 @@
+import logging
 import re
 from collections.abc import Callable, Collection
 from functools import lru_cache
+from typing import Protocol
 from urllib.parse import quote, unquote
 
 from guard_core._lazy_patterns import LazyPatterns, module_attribute_lookup
@@ -206,3 +208,61 @@ def mask_name_shapes(name: str) -> str:
     carrier's name (``password``, ``Authorization``) stays named. Accepted limit:
     a random token with no known prefix, used as a name, is shown."""
     return mask_email_runs(mask_credential_runs(name))
+
+
+class SensitiveLogNames(Protocol):
+    @property
+    def log_sensitive_params(self) -> frozenset[str]: ...
+
+    @property
+    def log_sensitive_body_fields(self) -> frozenset[str]: ...
+
+    @property
+    def log_sensitive_headers(self) -> frozenset[str]: ...
+
+
+def redacted_exception_text(
+    error: object, config: SensitiveLogNames | None = None
+) -> str:
+    """The text of ``error`` as it may be written into a log line, an event reason
+    or a message that is logged later: credential runs, the password of a URL's
+    userinfo, email addresses and the value of a sensitive-named pair are masked,
+    with the config's sensitive names when the site has a config and the defaults
+    otherwise. The exception object itself (``exc_info``) is not touched. The
+    import is local because request_logging imports half of the engine."""
+    from guard_core.sync._utils.request_logging import redact_blob_for_display
+
+    if config is None:
+        return redact_blob_for_display(str(error), None, None)
+    return redact_blob_for_display(
+        str(error),
+        config.log_sensitive_params,
+        config.log_sensitive_body_fields,
+        config.log_sensitive_headers,
+    )
+
+
+class _MaskExceptionTextOfRecord(logging.Filter):
+    """Masks credential, email and URL-password shapes in the traceback text of a
+    record (``record.exc_text``, which every formatter that does not format the
+    exception itself prints). The frames stay and so does ``exc_info``."""
+
+    _TRACEBACK = logging.Formatter()
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        info = record.exc_info
+        if info is not None and info[1] is not None:
+            text = record.exc_text or self._TRACEBACK.formatException(info)
+            record.exc_text = mask_text_shapes(text)
+        return True
+
+
+_MASK_EXCEPTION_TEXT = _MaskExceptionTextOfRecord()
+
+
+def masking_tracebacks(logger: logging.Logger) -> logging.Logger:
+    """``logger`` with the traceback masking filter on it. A filter of a parent
+    logger does not see the records of its children, so every logger the engine
+    writes to goes through here."""
+    logger.addFilter(_MASK_EXCEPTION_TEXT)
+    return logger

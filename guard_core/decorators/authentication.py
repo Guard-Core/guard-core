@@ -5,6 +5,7 @@ from guard_core._misconfiguration_kinds import (
     K_REQUIRE_AUTH_CAPITALIZED_SCHEME,
     kinds_log_extra,
 )
+from guard_core._utils.sensitive_names import masking_tracebacks
 from guard_core.decorators.base import (
     AuthVerifier,
     BaseSecurityMixin,
@@ -12,7 +13,7 @@ from guard_core.decorators.base import (
     GuardedReturn,
 )
 
-logger = logging.getLogger("guard_core.decorators")
+logger = masking_tracebacks(logging.getLogger("guard_core.decorators"))
 
 
 class AuthenticationMixin(BaseSecurityMixin):

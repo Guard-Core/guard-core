@@ -1,0 +1,175 @@
+import ast
+from pathlib import Path
+
+import pytest
+
+import guard_core
+
+_ENGINE = Path(guard_core.__file__).resolve().parent
+_EXCEPTION_ANNOTATION_WORDS = ("Exception", "Error", "BaseException")
+_LOG_METHODS = frozenset(
+    {"debug", "info", "warning", "error", "exception", "critical", "log"}
+)
+_TEXT_OF = frozenset({"str", "repr"})
+
+
+def _is_exception_parameter(arg: ast.arg) -> bool:
+    return arg.annotation is not None and any(
+        word in ast.unparse(arg.annotation) for word in _EXCEPTION_ANNOTATION_WORDS
+    )
+
+
+def _bare_exception_name(node: ast.expr, names: frozenset[str]) -> str | None:
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id in _TEXT_OF
+        and len(node.args) == 1
+    ):
+        node = node.args[0]
+    if isinstance(node, ast.Name) and node.id in names:
+        return node.id
+    return None
+
+
+def _raw_exception_text_in(source: str) -> list[tuple[int, str, str]]:
+    found: list[tuple[int, str, str]] = []
+
+    def note(node: ast.AST, how: str, name: str | None) -> None:
+        if name is not None:
+            found.append((getattr(node, "lineno", 0), how, name))
+
+    def visit(node: ast.AST, names: frozenset[str]) -> None:
+        if isinstance(node, ast.ExceptHandler) and node.name:
+            names |= {node.name}
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            names |= {
+                arg.arg
+                for arg in node.args.posonlyargs + node.args.args + node.args.kwonlyargs
+                if _is_exception_parameter(arg)
+            }
+        if isinstance(node, ast.FormattedValue):
+            note(node, "f-string", _bare_exception_name(node.value, names))
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            if node.func.attr in _LOG_METHODS:
+                for arg in node.args[1:]:
+                    note(arg, "log argument", _bare_exception_name(arg, names))
+            if node.func.attr == "format":
+                for arg in [*node.args, *(kw.value for kw in node.keywords)]:
+                    note(arg, "str.format", _bare_exception_name(arg, names))
+        if (
+            isinstance(node, ast.BinOp)
+            and isinstance(node.op, ast.Mod)
+            and isinstance(node.left, ast.Constant)
+        ):
+            operands = node.right.elts if isinstance(node.right, ast.Tuple) else []
+            for operand in operands or [node.right]:
+                note(operand, "% format", _bare_exception_name(operand, names))
+        for child in ast.iter_child_nodes(node):
+            visit(child, names)
+
+    visit(ast.parse(source), frozenset())
+    return found
+
+
+def _guard_core_loggers_left_unmasked(source: str) -> list[int]:
+    tree = ast.parse(source)
+    masked = {
+        id(arg)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and ast.unparse(node.func) == "masking_tracebacks"
+        for arg in node.args
+    }
+    lines = []
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Call)
+            and ast.unparse(node.func) == "logging.getLogger"
+            and node.args
+            and id(node) not in masked
+        ):
+            target = node.args[0]
+            engine_named = isinstance(target, ast.Constant) and str(
+                target.value
+            ).startswith("guard_core")
+            if engine_named or ast.unparse(target) == "__name__":
+                lines.append(node.lineno)
+    return lines
+
+
+def _in_handler(statement: str, name: str = "e") -> str:
+    return f"try:\n    pass\nexcept Exception as {name}:\n    {statement}\n"
+
+
+_PLANTED = {
+    "plain": _in_handler("logger.error(f'x {e}')"),
+    "str-call": _in_handler("logger.error(f'x {str(e)}')"),
+    "repr-conversion": _in_handler("logger.error(f'x {e!r}')"),
+    "continuation-line": _in_handler(
+        "logger.error(\n        'a '\n        f'b {failure}'\n    )", "failure"
+    ),
+    "log-argument": _in_handler("logger.warning('x %s', e)"),
+    "percent": _in_handler("m = 'x %s' % e"),
+    "format-call": _in_handler("m = 'x {}'.format(e)"),
+    "reason-of-an-event": _in_handler("r = dict(reason=f'x {e}')"),
+    "raised-text": _in_handler("raise KeyError(f'x {e}') from e"),
+    "exception-parameter": (
+        "def f(error: Exception | None) -> None:\n    logger.error(f'x {error}')\n"
+    ),
+    "nested-function": _in_handler("def g():\n        return f'x {e}'"),
+}
+
+_ALLOWED = {
+    "helper": _in_handler("logger.error(f'x {redacted_exception_text(e)}')"),
+    "type-name": _in_handler("logger.error(f'x {type(e).__name__}')"),
+    "exc-info": _in_handler("logger.error('x', exc_info=e)"),
+    "chained": _in_handler("raise KeyError('x') from e"),
+    "the-name-after-the-handler": _in_handler("pass") + "logger.error(f'{e}')\n",
+}
+
+
+@pytest.mark.parametrize("kind", list(_PLANTED))
+def test_the_scan_refuses_raw_exception_text_planted_as(kind: str) -> None:
+    assert _raw_exception_text_in(_PLANTED[kind])
+
+
+@pytest.mark.parametrize("kind", list(_ALLOWED))
+def test_the_scan_allows_the_helper_and_the_bare_exception_object(kind: str) -> None:
+    assert _raw_exception_text_in(_ALLOWED[kind]) == []
+
+
+def test_no_engine_module_writes_raw_exception_text_into_a_message() -> None:
+    assert len(list(_ENGINE.rglob("*.py"))) > 300
+    raw: list[str] = []
+    for path in sorted(_ENGINE.rglob("*.py")):
+        for line, how, name in _raw_exception_text_in(path.read_text("utf-8")):
+            raw.append(f"{path.relative_to(_ENGINE.parent)}:{line} {how} {name}")
+    assert raw == []
+
+
+def test_every_engine_logger_is_made_through_masking_tracebacks() -> None:
+    direct: list[str] = []
+    for path in sorted(_ENGINE.rglob("*.py")):
+        for line in _guard_core_loggers_left_unmasked(path.read_text("utf-8")):
+            direct.append(f"{path.relative_to(_ENGINE.parent)}:{line}")
+    assert direct == []
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'log = logging.getLogger("guard_core.sync.handlers.x")\n',
+        "log = logging.getLogger(__name__)\n",
+    ],
+)
+def test_the_scan_refuses_an_engine_logger_made_without_the_mask(
+    source: str,
+) -> None:
+    assert _guard_core_loggers_left_unmasked(source)
+
+
+def test_the_scan_allows_an_engine_logger_made_with_the_mask() -> None:
+    source = (
+        'log = masking_tracebacks(logging.getLogger("guard_core.sync.handlers.x"))\n'
+    )
+    assert _guard_core_loggers_left_unmasked(source) == []

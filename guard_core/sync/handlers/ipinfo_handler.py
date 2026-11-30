@@ -13,6 +13,7 @@ from guard_core._misconfiguration_kinds import (
     kinds_log_extra,
 )
 from guard_core.exceptions import GeoDatabaseLoadError, GeoLookupFailedError
+from guard_core.sync._utils.sensitive_names import masking_tracebacks
 from guard_core.sync.core.events.event_types import (
     EVENT_GEO_LOOKUP_FAILED,
 )
@@ -141,7 +142,9 @@ class IPInfoManager(
         instance.reader = None
         instance.redis_handler = None
         instance.agent_handler = None
-        instance.logger = logging.getLogger("guard_core.sync.handlers.ipinfo")
+        instance.logger = masking_tracebacks(
+            logging.getLogger("guard_core.sync.handlers.ipinfo")
+        )
         instance._max_age = max_age
         instance.last_refreshed = None
         instance._initialization_attempted = False

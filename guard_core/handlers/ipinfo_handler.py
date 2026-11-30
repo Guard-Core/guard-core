@@ -13,6 +13,7 @@ from guard_core._misconfiguration_kinds import (
     K_IPINFO_DOWNLOAD_URL_IGNORED,
     kinds_log_extra,
 )
+from guard_core._utils.sensitive_names import masking_tracebacks
 from guard_core.core.events.event_types import (
     EVENT_GEO_LOOKUP_FAILED,
 )
@@ -142,7 +143,9 @@ class IPInfoManager(
         instance.reader = None
         instance.redis_handler = None
         instance.agent_handler = None
-        instance.logger = logging.getLogger("guard_core.handlers.ipinfo")
+        instance.logger = masking_tracebacks(
+            logging.getLogger("guard_core.handlers.ipinfo")
+        )
         instance._max_age = max_age
         instance.last_refreshed = None
         instance._initialization_attempted = False

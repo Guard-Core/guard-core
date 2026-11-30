@@ -4,8 +4,9 @@ from ipaddress import IPv4Address, IPv6Address, IPv6Network
 
 from guard_core._utils.app_managers import _HELD_ATTRIBUTE, hold_for_app
 from guard_core._utils.sampling import SampledKeys, observe_sampled_key
+from guard_core._utils.sensitive_names import masking_tracebacks
 
-logger = logging.getLogger("guard_core")
+logger = masking_tracebacks(logging.getLogger("guard_core"))
 
 _NAT64_WELL_KNOWN_PREFIX = IPv6Network("64:ff9b::/96")
 _NAT64_IPV4_OCTET_BIT_POSITIONS = {

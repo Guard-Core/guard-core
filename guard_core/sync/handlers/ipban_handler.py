@@ -10,6 +10,7 @@ from guard_core.sync._utils.app_scope import (
     ScopedRuleExemptNetworks,
     hold_config_weakly,
 )
+from guard_core.sync._utils.sensitive_names import masking_tracebacks
 from guard_core.sync.handlers._ipban_bans import _LOOPBACK_NETWORKS
 from guard_core.sync.handlers._ipban_cache import (
     DEFAULT_MAX_LOCAL_BANS,
@@ -77,7 +78,9 @@ class IPBanManager(IpBanSharedAppsMixin):
     def _fresh(cls: type["IPBanManager"]) -> "IPBanManager":
         instance = super().__new__(cls)
         instance.evictions_count = 0
-        instance.logger = logging.getLogger("guard_core.sync.handlers.ipban")
+        instance.logger = masking_tracebacks(
+            logging.getLogger("guard_core.sync.handlers.ipban")
+        )
         instance.banned_ips = _BanStore(
             maxsize=cls.MAX_LOCAL_BANS, on_evict=instance._on_eviction
         )

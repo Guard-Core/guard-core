@@ -14,6 +14,10 @@ from guard_core._misconfiguration_kinds import (
 )
 from guard_core._utils.capability import has_callable, serves_attributes_dynamically
 from guard_core._utils.sampling import PerApp, WarnedRequestKinds
+from guard_core._utils.sensitive_names import (
+    masking_tracebacks,
+    redacted_exception_text,
+)
 from guard_core.exceptions import (
     BodyReadFailedError,
     BodyReadSlotsExhaustedError,
@@ -26,7 +30,7 @@ if TYPE_CHECKING:
     from guard_core.handlers.suspatterns_handler import SusPatternsManager
     from guard_core.models import SecurityConfig
 
-logger = logging.getLogger("guard_core")
+logger = masking_tracebacks(logging.getLogger("guard_core"))
 
 _CONTENT_LENGTH_RE = re.compile(r"[0-9]+")
 
@@ -528,7 +532,10 @@ async def _read_capped_body(
             request, config, client_ip, patterns=patterns
         )
     except (BodyReadStalledError, BodyReadFailedError) as exc:
-        logger.warning("%s; the body is treated as unavailable", exc)
+        logger.warning(
+            "%s; the body is treated as unavailable",
+            redacted_exception_text(exc, config),
+        )
         return None
 
 

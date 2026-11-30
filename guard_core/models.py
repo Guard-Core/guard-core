@@ -104,6 +104,7 @@ from guard_core._staged_defaults import (
     warn_redis_prefix_left_default,
 )
 from guard_core._utils.pattern_source_redaction import _ConfigSensitiveNames
+from guard_core._utils.sensitive_names import masking_tracebacks
 from guard_core.exceptions import AgentPackageNotInstalledError
 from guard_core.protocols.cloud_ip_store_protocol import (
     CloudIpStoreFactory as CloudIpStoreFactory,
@@ -132,7 +133,7 @@ VALID_BYPASS_CHECKS: frozenset[str] = frozenset(
     {"all", "ip_ban", "ip", "clouds", "rate_limit", "penetration"}
 )
 
-logger = logging.getLogger("guard_core.models")
+logger = masking_tracebacks(logging.getLogger("guard_core.models"))
 
 _skip_revalidation: contextvars.ContextVar[bool] = contextvars.ContextVar(
     "guard_core_security_config_skip_revalidation", default=False

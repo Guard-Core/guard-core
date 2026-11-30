@@ -9,6 +9,7 @@ from guard_core.models import SyncSecurityConfig
 from guard_core.protocols.response_protocol import GuardResponse
 from guard_core.sync._utils.capability import has_callable
 from guard_core.sync._utils.response_prefetch import read_shared_prefix
+from guard_core.sync._utils.sensitive_names import redacted_exception_text
 from guard_core.sync.handlers._behavior_json_pattern import BehaviorJsonPatternMixin
 
 
@@ -87,5 +88,8 @@ class BehaviorResponsePatternMixin(BehaviorJsonPatternMixin):
 
             return pattern.lower() in body_str.lower()
         except Exception as e:
-            self.logger.error(f"Error checking response pattern: {str(e)}")
+            self.logger.error(
+                f"Error checking response pattern: "
+                f"{redacted_exception_text(e, self.config)}"
+            )
             return False

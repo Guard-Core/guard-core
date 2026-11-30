@@ -11,6 +11,10 @@ from guard_core._misconfiguration_kinds import (
 from guard_core.models import SyncSecurityConfig
 from guard_core.protocols.response_protocol import GuardResponse
 from guard_core.sync._utils.body_reader import _parse_content_length
+from guard_core.sync._utils.sensitive_names import (
+    masking_tracebacks,
+    redacted_exception_text,
+)
 from guard_core.sync.decorators.base import (
     BaseSecurityMixin,
     GuardedParams,
@@ -19,7 +23,7 @@ from guard_core.sync.decorators.base import (
 from guard_core.sync.protocols.request_protocol import SyncGuardRequest
 from guard_core.sync.utils import _read_capped_body
 
-logger = logging.getLogger(__name__)
+logger = masking_tracebacks(logging.getLogger(__name__))
 
 
 class _SimpleResponse:
@@ -71,7 +75,10 @@ def _log_unparsable_json(error: Exception | None) -> None:
             "fully inspected for trap fields"
         )
     elif error is not None:
-        logger.debug("honeypot_detection: skipping unparsable JSON body: %s", error)
+        logger.debug(
+            "honeypot_detection: skipping unparsable JSON body: %s",
+            redacted_exception_text(error),
+        )
 
 
 class AdvancedMixin(BaseSecurityMixin):
