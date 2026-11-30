@@ -237,6 +237,24 @@ _RECON_VPN_PANEL_ROW = (
     r"|/owa/|/ecp/|ssl-vpn/|svpn/|/remote/login|versa/login)"
 )
 
+# A pickle global opcode (a "c" and a module name) is not the start of a token inside an
+# opaque value: a letter, a digit, "+", "/", "-", "_" or "." on its left is that value's
+# alphabet. A pickle text starts it at the edge, after a newline, a quote or a bracket.
+# The module's newline follows every pickle's opcode (the engine's text view holds it as
+# a space, a JSON text as a backslash and an "n"), and an opaque value holds neither, so
+# the opcode flags wherever that follows it, as in "Rcposix\nsystem\n".
+_PICKLE_LITERAL_LEFT = r"(?<![A-Za-z0-9+/_.-])"
+_PICKLE_LITERAL_NEWLINE = r"(?=\s|\\n)"
+
+
+def _pickle_literal_row(module: str) -> str:
+    return rf"(?:{_PICKLE_LITERAL_LEFT}c{module}|c{module}{_PICKLE_LITERAL_NEWLINE})"
+
+
+_PICKLE_LITERAL_BUILTIN_ROW = _pickle_literal_row("__builtin__")
+_PICKLE_LITERAL_SUBPROCESS_ROW = _pickle_literal_row("subprocess")
+_PICKLE_LITERAL_POSIX_ROW = _pickle_literal_row("posix")
+
 _EDITOR_BACKUP_TILDE_ROW = (
     _PATH_ONLY_PREFIX_RE + rf"{_PATH_ONLY_CHAR_RE}*\.\w+~(?:\?\S*)?\s*\Z"
 )
@@ -1041,9 +1059,9 @@ _PATTERN_DEFINITIONS: list[tuple[str, frozenset[str], str]] = [
         _CTX_DESERIALIZATION,
         "deserialization",
     ),
-    (r"c__builtin__", _CTX_DESERIALIZATION, "deserialization"),
-    (r"csubprocess", _CTX_DESERIALIZATION, "deserialization"),
-    (r"cposix", _CTX_DESERIALIZATION, "deserialization"),
+    (_PICKLE_LITERAL_BUILTIN_ROW, _CTX_DESERIALIZATION, "deserialization"),
+    (_PICKLE_LITERAL_SUBPROCESS_ROW, _CTX_DESERIALIZATION, "deserialization"),
+    (_PICKLE_LITERAL_POSIX_ROW, _CTX_DESERIALIZATION, "deserialization"),
     (
         _DESERIALIZATION_PICKLE_GLOBAL_GENERIC_RE,
         _CTX_DESERIALIZATION,
