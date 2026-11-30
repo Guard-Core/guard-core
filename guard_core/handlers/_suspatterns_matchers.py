@@ -1,6 +1,6 @@
-import bisect
 import re
 from collections.abc import Iterator
+from itertools import pairwise
 
 from guard_core._lazy_patterns import LazyPatterns, module_attribute_lookup
 from guard_core.detection_engine.scan_window import bounded_finditer
@@ -307,6 +307,10 @@ _PATTERNS = LazyPatterns(
             re.IGNORECASE,
         ),
         "_PICKLE_GLOBAL_NON_MODULE_CHAR_RE": (r"[^A-Za-z0-9_.]", re.IGNORECASE),
+        "_PICKLE_GLOBAL_LAST_NON_MODULE_CHAR_RE": (
+            r".*[^A-Za-z0-9_.]",
+            re.IGNORECASE,
+        ),
         "_PICKLE_GLOBAL_IDENT_START_RE": (r"[A-Za-z_]", re.IGNORECASE),
         "_PICKLE_GLOBAL_OPENER_RE": (r"c", re.IGNORECASE),
     }
@@ -354,34 +358,33 @@ def _pickle_global_chain_start(text: str, nl1: int, floor: int) -> int | None:
     return earliest
 
 
-def _pickle_global_run_start(
-    non_module_positions: list[int], nl1: int, floor: int
-) -> int:
-    idx = bisect.bisect_left(non_module_positions, nl1)
-    return max(floor, non_module_positions[idx - 1] + 1) if idx > 0 else floor
+def _pickle_global_run_start(text: str, nl1: int, floor: int) -> int:
+    # A newline is itself a non-module character, so the last one before nl1 lies on
+    # nl1's own line (no newline inside it, so "." spans it): one greedy match of that
+    # line walks back from its end and no position list is built (6.1381).
+    line_start = text.rfind("\n", 0, nl1) + 1
+    last = _PATTERNS["_PICKLE_GLOBAL_LAST_NON_MODULE_CHAR_RE"].match(
+        text, line_start, nl1
+    )
+    return max(floor, last.end() if last else line_start)
 
 
 def _pickle_global_generic_finditer(
     text: str, compiled: re.Pattern
 ) -> Iterator[re.Match]:
-    # Every match starts with a "c" (case-insensitive): a text without one has none, so
-    # the position lists below are not built for it (6.1262).
+    # Every match starts with a "c" (case-insensitive): a text without one has none,
+    # so no newline is scanned for it (6.1262).
     if _PATTERNS["_PICKLE_GLOBAL_OPENER_RE"].search(text) is None:
         return
-    newline_positions = [m.start() for m in _PICKLE_GLOBAL_NEWLINE_RE.finditer(text)]
-    if len(newline_positions) < 2:
-        return
-    non_module_positions = [
-        m.start() for m in _PATTERNS["_PICKLE_GLOBAL_NON_MODULE_CHAR_RE"].finditer(text)
-    ]
-
     last_end = 0
-    for nl1, nl2 in zip(newline_positions, newline_positions[1:], strict=False):
+    for nl1, nl2 in pairwise(
+        map(re.Match.start, _PICKLE_GLOBAL_NEWLINE_RE.finditer(text))
+    ):
         if nl1 < last_end:
             continue
         if not _PATTERNS["_PICKLE_GLOBAL_IDENT_FULL_RE"].match(text[nl1 + 1 : nl2]):
             continue
-        run_start = _pickle_global_run_start(non_module_positions, nl1, last_end)
+        run_start = _pickle_global_run_start(text, nl1, last_end)
         start = _pickle_global_chain_start(text, nl1, run_start)
         if start is None:
             continue
