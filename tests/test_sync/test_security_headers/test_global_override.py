@@ -1970,7 +1970,7 @@ def test_the_lookup_runs_once_per_window_not_per_response(
         lookups.append(1)
         return original(cfg)
 
-    monkeypatch.setattr(REDIS_HANDLERS, "lookup", counted)
+    monkeypatch.setitem(vars(REDIS_HANDLERS), "lookup", counted)
 
     for _ in range(10):
         _response(factory)
@@ -1986,7 +1986,7 @@ def test_an_app_without_redis_never_looks_a_handler_up(
 ) -> None:
     factory = _app()
     lookups: list[int] = []
-    monkeypatch.setattr(REDIS_HANDLERS, "lookup", lambda cfg: lookups.append(1))
+    monkeypatch.setitem(vars(REDIS_HANDLERS), "lookup", lambda cfg: lookups.append(1))
 
     clock.now += 50.0
     _response(factory)

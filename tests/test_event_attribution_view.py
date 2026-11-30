@@ -57,8 +57,8 @@ def test_the_deciding_ban_entry_follows_the_order_of_the_lookup(
     ]
     ip_ban_manager.banned_ips["198.51.100.7"] = now + 50
     ip_ban_manager.banned_ips["2001:db8:0:1::/64"] = now + 70
-    monkeypatch.setattr(
-        ip_ban_manager,
+    monkeypatch.setitem(
+        vars(ip_ban_manager),
         "_operator_networks",
         _OperatorNetworks({ipaddress.ip_network("203.0.113.0/24"): now + 80}),
     )
@@ -289,7 +289,7 @@ async def test_a_stamp_is_kept_under_the_version_it_was_computed_under(
     ip_ban_manager.config = config
     assert await ip_ban_manager.ban_ip(RULE_IP, 3600, "dynamic_rule")
     view = build_rule_attribution(_rules(ip_blacklist=[RULE_IP]), config, [], [], {})
-    monkeypatch.setattr(ip_ban_manager, "_ban_version_seen", "v1")
+    monkeypatch.setitem(vars(ip_ban_manager), "_ban_version_seen", "v1")
     monkeypatch.setattr(IPBanManager, "_VERSION_RECHECK_SECONDS", 60.0)
     computed: list[str] = []
 
