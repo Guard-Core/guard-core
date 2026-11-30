@@ -115,9 +115,9 @@ _FILE_INCLUSION_REMOTE_NULL_TERMINATED_RE = (
 )
 
 _HTTP_SPLIT_CRLF_DECODED_RE = _HTTP_SPLIT_CRLF_RE + r"(?#url-decoded view)"
-_HTTP_SPLIT_HEADER_NAME_TOKEN = r"[!#$%&'*+.^_`|~0-9A-Za-z-]+"
+_HTTP_SPLIT_HEADER_NAME_CHARS = r"[!#$%&'*+.^_`|~0-9A-Za-z-]+"
 _HTTP_SPLIT_ANY_HEADER_NAME_RE = (
-    r"[\r\n][^\S\r\n]*(?:HTTP\/[0-9.]+|" + _HTTP_SPLIT_HEADER_NAME_TOKEN + r":)"
+    r"[\r\n][^\S\r\n]*(?:HTTP\/[0-9.]+|" + _HTTP_SPLIT_HEADER_NAME_CHARS + r":)"
     r"(?#any header name)"
 )
 _HTTP_SPLIT_ANY_HEADER_NAME_DECODED_RE = (
