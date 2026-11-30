@@ -7,7 +7,7 @@ from cachetools import TTLCache
 from guard_core._redis_enablement import redis_is_configured
 from guard_core._security_headers_override import OverrideRecord
 from guard_core.models import SyncSecurityConfig
-from guard_core.sync._utils.app_scope import ScopedRedisHandler, ScopedToApp
+from guard_core.sync._utils.app_scope import ScopedRedisHandler
 from guard_core.sync.handlers._security_headers_cache import (
     HotHeadersCache,
     SecurityHeadersCacheMixin,
@@ -41,9 +41,7 @@ class _SharedManagerRedisHandler(ScopedRedisHandler):
         self, instance: object, owner: type | None = None
     ) -> "_AppRedis | None": ...
 
-    def __get__(
-        self, instance: object | None, owner: type | None = None
-    ) -> "ScopedToApp[_AppRedis | None] | _AppRedis | None":
+    def __get__(self, instance: object | None, owner: type | None = None) -> object:
         if instance is None:
             return self
         if getattr(type(instance), "_instance", None) is not instance:
