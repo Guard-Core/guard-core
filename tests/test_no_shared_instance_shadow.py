@@ -104,9 +104,12 @@ def _patch_site(
         if not (isinstance(path, str) and path.split(".")[0] in modules):
             return None
         target, attr = _resolve_dotted(path)
-        if target is None:
-            return (path, attr) if _is_a_guard_core_class_function(attr) else None
-        return (path, attr) if _leaves_a_shadow(target, attr) else None
+        refused = (
+            _is_a_guard_core_class_function(attr)
+            if target is None
+            else _leaves_a_shadow(target, attr)
+        )
+        return (path.rpartition(".")[0], attr) if refused else None
     if not (isinstance(second, ast.Constant) and isinstance(second.value, str)):
         return None
     attr = second.value
