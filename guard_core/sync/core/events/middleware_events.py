@@ -2,6 +2,7 @@ import logging
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Protocol
 
+from guard_core._lazy_patterns import LazyPatterns
 from guard_core.models import SyncSecurityConfig
 from guard_core.sync._utils.request_logging import (
     redact_endpoint_for_display,
@@ -26,6 +27,15 @@ if TYPE_CHECKING:
     from guard_core.sync.handlers.cloud_handler import CloudManager
 
 _MIDDLEWARE_HANDLER_NAME = "middleware"
+
+_PATTERNS = LazyPatterns(
+    {
+        "_TRACEPARENT": (
+            r"(?!ff)[0-9a-f]{2}-(?!0{32}-)[0-9a-f]{32}-(?!0{16}-)[0-9a-f]{16}-[0-9a-f]{2}",
+            0,
+        )
+    }
+)
 
 
 class _CountryLookup(Protocol):
@@ -62,15 +72,28 @@ class SecurityEventBus:
             )
             return None
 
-    @staticmethod
     def _forward_trace_headers(
-        request: SyncGuardRequest, kwargs: dict[str, object]
+        self, request: SyncGuardRequest, kwargs: dict[str, object]
     ) -> dict[str, object]:
         forwarded = kwargs
-        for header in ("traceparent", "tracestate"):
-            value = request.headers.get(header)
-            if value and header not in forwarded:
-                forwarded = {**forwarded, header: value}
+        traceparent = request.headers.get("traceparent")
+        if (
+            traceparent
+            and "traceparent" not in forwarded
+            and _PATTERNS["_TRACEPARENT"].fullmatch(traceparent)
+        ):
+            forwarded = {**forwarded, "traceparent": traceparent}
+        tracestate = request.headers.get("tracestate")
+        if tracestate and "tracestate" not in forwarded:
+            forwarded = {
+                **forwarded,
+                "tracestate": redact_header_value_for_display(
+                    tracestate,
+                    self.config.log_sensitive_params,
+                    self.config.log_sensitive_body_fields,
+                    self.config.log_sensitive_headers,
+                ),
+            }
         return forwarded
 
     def _build_event(
