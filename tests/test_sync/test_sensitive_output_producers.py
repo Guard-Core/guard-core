@@ -659,10 +659,10 @@ NON_REQUEST_PRODUCERS: dict[str, str] = {
         "name and fixed text, never the client address or request data"
     ),
     "core/checks/helpers.py:_emit_ban_escalation_failed": (
-        "line 335: reason is f'Escalation ban failed for {client_ip}: "
-        "{error}' - client_ip plus the ban_ip() call's own exception; "
-        "ban_ip() (handlers/_ipban_bans.py) never raises with header/query/"
-        "body content embedded in its message"
+        "reason is f'Escalation ban failed for {client_ip}: {error_text}' - "
+        "client_ip plus the exception text, which goes through "
+        "redact_blob_for_display first, so a decoder, parser or Redis error "
+        "that quotes request input is masked"
     ),
     "core/checks/helpers.py:_log_exception_safely": (
         "lines 346,348: logger.exception(message, *args) where callers "
