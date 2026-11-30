@@ -19,12 +19,13 @@ def _is_exception_parameter(arg: ast.arg) -> bool:
     )
 
 
-def _bare_exception_name(node: ast.expr, names: frozenset[str]) -> str | None:
+def _bare_exception_name(node: ast.expr, names: set[str]) -> str | None:
     """The name of the caught exception whose text ``node`` carries: the name,
     ``str``/``repr`` of it, an attribute or item of it (``e.args[0]``) or a method
     called on any of those; ``e.__class__`` and what hangs off it name a type, never
-    the text. Accepted limit: the exception passed as an argument
-    to another call (``", ".join(e.args)``) is not followed."""
+    the text. A name assigned from such text carries it too. Accepted limit: the
+    exception passed as an argument to another call is not followed, except to a
+    log call and to ``join`` (a generator expression over it is not followed)."""
     while True:
         if isinstance(node, ast.Attribute) and node.attr == "__class__":
             return None
@@ -51,15 +52,22 @@ def _raw_exception_text_in(source: str) -> list[tuple[int, str, str]]:
         if name is not None:
             found.append((getattr(node, "lineno", 0), how, name))
 
-    def visit(node: ast.AST, names: frozenset[str]) -> None:
+    def visit(node: ast.AST, names: set[str]) -> None:
         if isinstance(node, ast.ExceptHandler) and node.name:
-            names |= {node.name}
+            names = {*names, node.name}
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            names |= {
-                arg.arg
-                for arg in node.args.posonlyargs + node.args.args + node.args.kwonlyargs
-                if _is_exception_parameter(arg)
+            names = {
+                *names,
+                *(
+                    arg.arg
+                    for arg in node.args.posonlyargs
+                    + node.args.args
+                    + node.args.kwonlyargs
+                    if _is_exception_parameter(arg)
+                ),
             }
+        if isinstance(node, ast.Assign) and _bare_exception_name(node.value, names):
+            names.update(t.id for t in node.targets if isinstance(t, ast.Name))
         if isinstance(node, ast.FormattedValue):
             note(node, "f-string", _bare_exception_name(node.value, names))
         if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
@@ -75,6 +83,19 @@ def _raw_exception_text_in(source: str) -> list[tuple[int, str, str]]:
             if node.func.attr in _LOG_METHODS:
                 for arg in node.args:
                     note(arg, "log argument", _bare_exception_name(arg, names))
+                for keyword in node.keywords:
+                    if keyword.arg == "msg":
+                        note(
+                            keyword.value,
+                            "log keyword",
+                            _bare_exception_name(keyword.value, names),
+                        )
+            if node.func.attr == "join":
+                for arg in node.args:
+                    for item in (
+                        arg.elts if isinstance(arg, (ast.List, ast.Tuple)) else [arg]
+                    ):
+                        note(item, "join", _bare_exception_name(item, names))
             if node.func.attr == "format":
                 for arg in [*node.args, *(kw.value for kw in node.keywords)]:
                     note(arg, "str.format", _bare_exception_name(arg, names))
@@ -89,7 +110,7 @@ def _raw_exception_text_in(source: str) -> list[tuple[int, str, str]]:
         for child in ast.iter_child_nodes(node):
             visit(child, names)
 
-    visit(ast.parse(source), frozenset())
+    visit(ast.parse(source), set())
     return found
 
 
@@ -166,6 +187,18 @@ _PLANTED = {
     ),
     "augmented-text": _in_handler("m = ''\n    m += str(e)"),
     "augmented-repr": _in_handler("m = ''\n    m += repr(e)"),
+    "alias-of-the-text": _in_handler("msg = str(e)\n    logger.error(msg)"),
+    "alias-of-the-repr-in-an-f-string": _in_handler(
+        "msg = repr(e)\n    logger.error(f'x {msg}')"
+    ),
+    "alias-of-an-alias": _in_handler("a = str(e)\n    b = a\n    logger.error(b)"),
+    "join-of-the-text": _in_handler("m = ', '.join([str(e)])"),
+    "join-of-the-repr-in-a-log-call": _in_handler(
+        "logger.error(', '.join((repr(e), 'x')))"
+    ),
+    "join-of-the-arguments": _in_handler("m = ', '.join(e.args)"),
+    "keyword-message": _in_handler("logger.error(msg=str(e))"),
+    "keyword-message-of-the-name": _in_handler("logger.warning(msg=e)"),
 }
 
 _ALLOWED = {
@@ -185,6 +218,18 @@ _ALLOWED = {
     "class-name-as-the-message": _in_handler("logger.error(e.__class__.__name__)"),
     "augmented-type-name": _in_handler("m = ''\n    m += type(e).__name__"),
     "augmented-other-text": _in_handler("m = ''\n    m += str(other)"),
+    "alias-of-the-type-name": _in_handler(
+        "msg = type(e).__name__\n    logger.error(msg)"
+    ),
+    "alias-of-the-helper": _in_handler(
+        "msg = redacted_exception_text(e)\n    logger.error(msg)"
+    ),
+    "join-of-other-text": _in_handler("m = ', '.join([str(other)])"),
+    "join-of-the-type-name": _in_handler("m = ', '.join([type(e).__name__])"),
+    "keyword-exc-info": _in_handler("logger.error('x', exc_info=e)"),
+    "keyword-message-of-the-helper": _in_handler(
+        "logger.error(msg=redacted_exception_text(e))"
+    ),
 }
 
 
