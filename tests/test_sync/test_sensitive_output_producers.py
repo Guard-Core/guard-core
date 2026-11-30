@@ -1542,7 +1542,8 @@ NON_REQUEST_PRODUCERS: dict[str, str] = {
         "line 172: connection-close lifecycle log, infra only"
     ),
     "handlers/redis_handler.py:RedisManager._fail_on_connection_error": (
-        "line 450: connection failure at checkout or in the body, infra only"
+        "connection failure at checkout or in the body: the exception text "
+        "goes through redact_blob_for_display first"
     ),
     "handlers/redis_handler.py:RedisManager._open_connection": (
         "connection lifecycle/failure log, infra only"
@@ -1551,8 +1552,9 @@ NON_REQUEST_PRODUCERS: dict[str, str] = {
         "fixed warning when no Redis URL is configured, infra only"
     ),
     "handlers/redis_handler.py:RedisManager._raise_operation_failure": (
-        "line 288: wrapped-operation failure, infra only (the operation's "
-        "own exception text, not request content)"
+        "wrapped-operation failure: the exception text goes through "
+        "redact_blob_for_display first, so a URL password, a credential or "
+        "an email the driver quotes is masked"
     ),
     "core/bypass/handler.py:_warn_no_client_address": (
         "lines 26-31: static advisory text with only a fixed 'rejected'/"
