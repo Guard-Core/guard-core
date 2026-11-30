@@ -251,6 +251,10 @@ The `X-Forwarded-For` spoof warning and its telemetry event show only the tokens
 
 Every event, metric and hook payload field that carries a URL or path (`endpoint`, `endpoint_id`, `excluded_path`, `redirect_url`, the on_block `path`, CSP report URIs) goes through the same URL redaction as the log lines, and every displayed header value (user agent and referrer block reasons, content-type violations, decorator events) goes through the same value redaction. Error logs from a failing check print the exception type and a redacted message, never the raw exception text, so a header value that breaks parsing cannot reach the log through the error.
 
+### Exception text and tracebacks
+
+The text of a caught exception that guard-core writes into a log line or an event reason has its credential, email and URL-password shapes masked, and so do the message and the formatted traceback text (`record.exc_text`) of a record logged with its exception, which the standard `logging.Formatter` prints; a formatter or log integration that formats `exc_info` itself (`self.formatException(record.exc_info)`, as structured JSON formatters and error trackers do) receives the original exception, so it prints the text unmasked.
+
 ### Name and path limitation
 
 Field names are never redacted anywhere: a secret used as a JSON key or a query parameter name is disclosed as a name. The URL path is not redacted by name: a bare token embedded as a path segment is printed in full (only a path segment that decodes to JSON with a sensitive key is redacted); put such tokens in a header or query parameter with a sensitive name instead.

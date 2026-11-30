@@ -1,4 +1,7 @@
+import io
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 import pytest
 
@@ -84,3 +87,53 @@ def test_a_record_with_no_exception_is_passed_untouched(
     (record,) = [r for r in caplog.records if r.getMessage() == "plain line"]
     assert record.exc_info is None
     assert record.exc_text is None
+
+
+class _FormatsExceptionInfoItself(logging.Formatter):
+    """A structured JSON formatter or an error-tracker integration: it formats
+    ``exc_info`` itself and never reads ``record.exc_text``."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        assert record.exc_info is not None
+        return self.formatException(record.exc_info)
+
+
+@contextmanager
+def _printed_through(formatter: logging.Formatter) -> Iterator[io.StringIO]:
+    stream = io.StringIO()
+    handler = logging.StreamHandler(stream)
+    handler.setFormatter(formatter)
+    previous = detection_logger.level
+    detection_logger.addHandler(handler)
+    detection_logger.setLevel(logging.ERROR)
+    try:
+        yield stream
+    finally:
+        detection_logger.removeHandler(handler)
+        detection_logger.setLevel(previous)
+
+
+def _log_the_failure() -> None:
+    try:
+        raise ValueError(SHAPED)
+    except ValueError:
+        detection_logger.exception("the step failed")
+
+
+def test_a_standard_formatter_prints_the_traceback_masked() -> None:
+    with _printed_through(logging.Formatter("%(message)s")) as stream:
+        _log_the_failure()
+    printed = stream.getvalue()
+    assert "ValueError: cannot reach " in printed
+    assert all(secret not in printed for secret in SECRETS)
+
+
+def test_a_formatter_that_formats_exc_info_itself_gets_the_original_exception() -> None:
+    """The stated limit: the record's message and ``exc_text`` are masked, the
+    exception object is not. Masking ``exc_info`` itself would flip this pin and
+    the sentence of the logging page together."""
+    with _printed_through(_FormatsExceptionInfoItself("%(message)s")) as stream:
+        _log_the_failure()
+    printed = stream.getvalue()
+    assert "ValueError: " + SHAPED in printed
+    assert all(secret in printed for secret in SECRETS)
