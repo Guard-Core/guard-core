@@ -1,6 +1,7 @@
 import base64
 import json
 import random
+from collections.abc import Mapping
 
 import pytest
 
@@ -21,7 +22,7 @@ def _signature_with_a_panel_path() -> str:
     return chunk() + "/myvpn/" + chunk()
 
 
-def _json_request(document: dict[str, object]) -> MockGuardRequest:
+def _json_request(document: Mapping[str, object]) -> MockGuardRequest:
     body = json.dumps(document).encode()
     return MockGuardRequest(
         method="POST",
