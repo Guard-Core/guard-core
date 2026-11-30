@@ -1,0 +1,116 @@
+"""Fails the test that leaves a patched method on a guard_core module-level object.
+
+``monkeypatch.setattr(instance, "method", fake)`` saves the bound method and its undo
+puts that bound method back on the instance, which then shadows every later patch of the
+class. The guard never repairs: it names the test, so the polluter is fixed."""
+
+import inspect
+import sys
+from collections.abc import Generator
+from types import BuiltinFunctionType, FunctionType, MethodType, ModuleType
+
+import pytest
+
+_UNWATCHED = (ModuleType, type, FunctionType, BuiltinFunctionType)
+_METHOD_KINDS = (FunctionType, staticmethod, classmethod)
+
+Snapshot = dict[int, tuple[str, object, frozenset[str]]]
+
+_this_test: Snapshot = {}
+_this_session: Snapshot | None = None
+
+
+def _instance_dict(obj: object) -> dict[str, object] | None:
+    try:
+        found = vars(obj)
+    except TypeError:
+        return None
+    return found if isinstance(found, dict) else None
+
+
+def watched() -> dict[int, tuple[str, object]]:
+    """Every object a guard_core module holds under a name that has an instance dict,
+    read afresh: a fixture swaps objects and a late import adds them. A WeakSet of
+    PerApp (``_PER_APPS``) adds each live one."""
+    found: dict[int, tuple[str, object]] = {}
+    for module_name, module in tuple(sys.modules.items()):
+        if module is None or not (
+            module_name == "guard_core" or module_name.startswith("guard_core.")
+        ):
+            continue
+        for attr, obj in tuple(vars(module).items()):
+            if attr.startswith("__") or isinstance(obj, _UNWATCHED):
+                continue
+            if _instance_dict(obj) is not None:
+                found.setdefault(id(obj), (f"{module_name}.{attr}", obj))
+        for per_app in tuple(vars(module).get("_PER_APPS", ())):
+            if _instance_dict(per_app) is not None:
+                found.setdefault(id(per_app), (f"{module_name}._PER_APPS", per_app))
+    return found
+
+
+def snapshot() -> Snapshot:
+    return {
+        key: (name, obj, frozenset(vars(obj))) for key, (name, obj) in watched().items()
+    }
+
+
+def _is_a_patched_method(obj: object, attr: str) -> bool:
+    if isinstance(vars(obj).get(attr), MethodType):
+        return True
+    return isinstance(inspect.getattr_static(type(obj), attr, None), _METHOD_KINDS)
+
+
+def method_shadows_since(before: Snapshot) -> list[str]:
+    """The keys that are new in the instance dict of an object ``before`` held, whose
+    class holds a function, staticmethod or classmethod under the name or whose value
+    is a bound method. A cached_property and a plain data attribute (config,
+    redis_handler, a switch) are product state and are not reported; an object that
+    was not in ``before`` is watched from the next snapshot on."""
+    leaks: list[str] = []
+    for key, (name, obj) in watched().items():
+        held = before.get(key)
+        if held is None:
+            continue
+        leaks.extend(
+            f"{name}.{attr}"
+            for attr in vars(obj).keys() - held[2]
+            if _is_a_patched_method(obj, attr)
+        )
+    return sorted(leaks)
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_setup(item: pytest.Item) -> None:
+    global _this_test, _this_session
+    _this_test = snapshot()
+    if _this_session is None:
+        _this_session = _this_test
+
+
+@pytest.hookimpl(wrapper=True, trylast=True)
+def pytest_runtest_teardown(
+    item: pytest.Item, nextitem: pytest.Item | None
+) -> Generator[None, None, None]:
+    # after the yield every fixture finalizer has run, monkeypatch's undo included
+    yield
+    leaks = method_shadows_since(_this_test)
+    if leaks:
+        pytest.fail(
+            f"{item.nodeid} left a patched method on a shared object: "
+            + ", ".join(leaks)
+            + ". Patch the class, use unittest.mock.patch.object on the instance or "
+            "monkeypatch.setitem(vars(instance), name, value).",
+            pytrace=False,
+        )
+
+
+def fail_the_session_on_leaks(session: pytest.Session) -> None:
+    if _this_session is None:
+        return
+    leaks = method_shadows_since(_this_session)
+    if leaks:
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED
+        sys.stderr.write(
+            f"\npatched methods the session left on shared objects: {leaks}\n"
+        )

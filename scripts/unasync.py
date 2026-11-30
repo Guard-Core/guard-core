@@ -159,6 +159,8 @@ SKIP_TESTS = {
     "test_ban_attribution_cross_worker.py",
     "network_guard.py",
     "thread_guard.py",
+    "singleton_shadow_guard.py",
+    "test_singleton_shadow_guard.py",
     "test_thread_guard.py",
     "async_is_connected.py",
     "test_network_guard.py",
