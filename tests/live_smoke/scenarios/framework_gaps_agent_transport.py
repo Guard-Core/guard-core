@@ -271,7 +271,7 @@ def agent_stop_timeout_bounds_the_last_flush_of_a_stop(ctx: ScenarioContext) -> 
     try:
         started = time.monotonic()
         stopped = ctx.client.post(
-            "/smoke/agent-stop", timeout=STOP_HELD_INGEST_SECONDS + 15.0
+            "/smoke/agent-stop", timeout=3 * STOP_HELD_INGEST_SECONDS
         )
         elapsed = time.monotonic() - started
 
