@@ -438,10 +438,11 @@ def test_an_unscoped_ban_on_a_shared_manager_is_refused_when_any_app_refuses(
     caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(_ipban_sharing, "_warned_about_unscoped_calls", False)
-    _, _, ban = _two_apps("wp136-m3r:")
+    first, second, ban = _two_apps("wp136-m3r:")
     with caplog.at_level(logging.WARNING):
         assert ban.ban_ip(PROXY, 60) is False
         assert ban.ban_ip(PROXY, 60) is False
+    assert first.config is not second.config
     warnings = [
         r.getMessage() for r in caplog.records if "no app in scope" in r.getMessage()
     ]

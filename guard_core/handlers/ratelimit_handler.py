@@ -20,10 +20,9 @@ from guard_core._utils.lru_store import DEFAULT_MAX_TRACKED_KEYS, _lru_pop_or_cr
 from guard_core._utils.nat64 import Nat64Table, nat64_table_of
 from guard_core._utils.request_logging import redact_endpoint_for_display
 from guard_core._utils.route_gate import route_template_event_fields
+from guard_core._utils.sensitive_names import masking_tracebacks
 from guard_core._utils.sensitive_names import (
-    SensitiveLogNames,
-    masking_tracebacks,
-    redacted_exception_text,
+    redacted_exception_text as _error_text,
 )
 from guard_core.exceptions import GuardRedisError
 from guard_core.handlers import _by_ip_state
@@ -81,12 +80,12 @@ def _resolve_redis_rate_limit_failure(
     redis_fail_open: bool,
     logger: logging.Logger,
     context: str,
-    config: SensitiveLogNames,
+    config: object,
 ) -> None:
     if redis_fail_open:
         _warn_redis_fail_open_in_memory_fallback(config)
         return
-    logger.error(f"{context}: {redacted_exception_text(error, config)}")
+    logger.error(f"{context}: {_error_text(error)}")
     raise GuardRedisError(503, "Redis rate limiting unavailable") from error
 
 
@@ -300,7 +299,7 @@ async def _shared_primitive_counts(
         _by_ip_logger.warning(
             "Shared rate-limit violation counter unavailable, counting this "
             "violation in this process only: %s",
-            redacted_exception_text(error, config),
+            _error_text(error),
         )
         return None
 
@@ -449,8 +448,7 @@ async def _send_by_ip_event(
         await agent_handler.send_event(event)
     except Exception as e:
         _by_ip_logger.error(
-            f"Failed to send rate limit event to agent: "
-            f"{redacted_exception_text(e, config)}"
+            f"Failed to send rate limit event to agent: {_error_text(e)}"
         )
 
 
@@ -628,9 +626,7 @@ class RateLimitManager:
         instance = super().__new__(cls)
         instance.config = config
         instance.request_timestamps = defaultdict(deque)
-        instance.logger = masking_tracebacks(
-            logging.getLogger("guard_core.handlers.ratelimit")
-        )
+        instance.logger = _by_ip_logger
         instance.redis_handler = None
         instance.agent_handler = None
         instance.rate_limit_script_sha = None
@@ -651,8 +647,7 @@ class RateLimitManager:
                     self.logger.info("Rate limiting Lua script loaded successfully")
             except Exception as e:
                 self.logger.error(
-                    f"Failed to load rate limiting Lua script: "
-                    f"{redacted_exception_text(e, self.config)}"
+                    f"Failed to load rate limiting Lua script: {_error_text(e)}"
                 )
 
     async def initialize_agent(self, agent_handler: _Agent) -> None:
@@ -679,10 +674,7 @@ class RateLimitManager:
             )
             await self.agent_handler.send_event(event)
         except Exception as e:
-            self.logger.error(
-                f"Failed to send script-reload event: "
-                f"{redacted_exception_text(e, self.config)}"
-            )
+            self.logger.error(f"Failed to send script-reload event: {_error_text(e)}")
 
     async def _handle_rate_limit_exceeded(
         self,
@@ -935,8 +927,7 @@ class RateLimitManager:
             await agent_handler.send_event(event)
         except Exception as e:
             self.logger.error(
-                f"Failed to send rate limit event to agent: "
-                f"{redacted_exception_text(e, config)}"
+                f"Failed to send rate limit event to agent: {_error_text(e)}"
             )
 
     def _guarded_apps_to_reset(self) -> list["RateLimitManager"]:
@@ -984,10 +975,7 @@ class RateLimitManager:
                     )
                 return True
         except Exception as e:
-            self.logger.error(
-                f"Failed to reset Redis rate limits: "
-                f"{redacted_exception_text(e, self.config)}"
-            )
+            self.logger.error(f"Failed to reset Redis rate limits: {_error_text(e)}")
         return False
 
     def _process_state_to_clear(self) -> list[str]:
