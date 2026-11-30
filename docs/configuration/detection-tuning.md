@@ -251,6 +251,27 @@ An `application/x-www-form-urlencoded` or multipart text-part field is matched b
 
 A body sent under a content type that is not JSON, form or multipart is scanned as one text, as before. When it starts with `{` or `[`, each of its string literals that holds a backslash is also decoded and scanned on its own, so an escaped payload (`\u003cscript\u003e`, also nested in further escaped JSON) is found; a body with no backslash is not walked. Path rows which need a whole value never apply to those literals.
 
+### Opaque signed or encoded fields
+
+A field that holds a signature, a token or another opaque encoded value (base64, base64url, hex, a JWT) is random text to the scanner. The built-in rows no longer flag a panel word or a pickle module name that such a value happens to spell: `myvpn`, `RDWeb` and the other panel words need no letter, digit or plus sign on their left (a hyphen, an underscore, a dot and every punctuation mark still count as a boundary) and no letter or digit on their right, and `cposix`, `csubprocess` and `c__builtin__` need a left neighbour that is not part of an opaque alphabet. What no rule can tell apart is a word between two of the characters a path is made of inside an opaque value (a slash or an equals sign in base64, a hyphen or an underscore in base64url, a dot in a JWT): `.../myvpn/...` in a signature reads as a path. An app that has such a field closes it for that field and no other, and each carrier of a value has its own exclusion:
+
+| Carrier | Global (`SecurityConfig`) | Per route (`detection_exclusion`) |
+|---|---|---|
+| JSON body field | `excluded_detection_body_fields` | `body_fields=` |
+| Query parameter | `excluded_detection_params` | `params=` |
+| Request header | `excluded_detection_headers` | `headers=` |
+
+An excluded value is not scanned at all, so exclude only values the app verifies itself, such as a checked signature or token, never free text. A sibling field that is not excluded is still scanned. Which fields a name reaches in a nested document is described with each exclusion option above.
+
+```python
+config = SecurityConfig(excluded_detection_body_fields={"sig"})
+
+
+@security.detection_exclusion(body_fields={"sig"}, params={"sig"})
+async def verify_signed_payload():
+    return {"status": "ok"}
+```
+
 ___
 
 Tuning Profiles

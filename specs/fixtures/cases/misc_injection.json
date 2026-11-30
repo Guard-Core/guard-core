@@ -2645,6 +2645,309 @@
         "processed_length": 25,
         "detection_method": "enhanced"
       }
+    },
+    {
+      "id": "deser_pickle_posix_global",
+      "input": {
+        "content": "cposix\nsystem\n(S'id'\ntR.",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "\\b(?:eval|system|exec|shell_exec|passthru|popen|proc_open|create_function)\\s*\\(",
+            "match": "system (",
+            "position": 7,
+            "category": "cmd_injection",
+            "weight": 1.0
+          },
+          {
+            "type": "regex",
+            "pattern": "(?:(?<![A-Za-z0-9+/_.-])cposix|cposix(?=\\s|\\\\n))",
+            "match": "cposix",
+            "position": 0,
+            "category": "deserialization",
+            "weight": 1.0
+          },
+          {
+            "type": "regex",
+            "pattern": "(c[A-Za-z_][A-Za-z0-9_]{0,100}(?:\\.[A-Za-z_][A-Za-z0-9_]{0,100}){0,20}\\n[A-Za-z_][A-Za-z0-9_]{0,100}\\n)[^ \\t]{0,100}?[Rb]",
+            "match": "cposix\nsystem\n(S'id'\ntR",
+            "position": 0,
+            "category": "deserialization",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 24,
+        "processed_length": 24,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "deser_pickle_subprocess_global",
+      "input": {
+        "content": "csubprocess\ncheck_output\n(S'id'\ntR.",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "(?:(?<![A-Za-z0-9+/_.-])csubprocess|csubprocess(?=\\s|\\\\n))",
+            "match": "csubprocess",
+            "position": 0,
+            "category": "deserialization",
+            "weight": 1.0
+          },
+          {
+            "type": "regex",
+            "pattern": "(c[A-Za-z_][A-Za-z0-9_]{0,100}(?:\\.[A-Za-z_][A-Za-z0-9_]{0,100}){0,20}\\n[A-Za-z_][A-Za-z0-9_]{0,100}\\n)[^ \\t]{0,100}?[Rb]",
+            "match": "csubprocess\ncheck_output\n(S'id'\ntR",
+            "position": 0,
+            "category": "deserialization",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 35,
+        "processed_length": 35,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "deser_pickle_builtin_global",
+      "input": {
+        "content": "c__builtin__\neval\n(S'1'\ntR.",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "\\b(?:eval|system|exec|shell_exec|passthru|popen|proc_open|create_function)\\s*\\(",
+            "match": "eval (",
+            "position": 13,
+            "category": "cmd_injection",
+            "weight": 1.0
+          },
+          {
+            "type": "regex",
+            "pattern": "(?:(?<![A-Za-z0-9+/_.-])c__builtin__|c__builtin__(?=\\s|\\\\n))",
+            "match": "c__builtin__",
+            "position": 0,
+            "category": "deserialization",
+            "weight": 1.0
+          },
+          {
+            "type": "regex",
+            "pattern": "(c[A-Za-z_][A-Za-z0-9_]{0,100}(?:\\.[A-Za-z_][A-Za-z0-9_]{0,100}){0,20}\\n[A-Za-z_][A-Za-z0-9_]{0,100}\\n)[^ \\t]{0,100}?[Rb]",
+            "match": "c__builtin__\neval\n(S'1'\ntR",
+            "position": 0,
+            "category": "deserialization",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 27,
+        "processed_length": 27,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "deser_pickle_global_after_an_opcode",
+      "input": {
+        "content": "Rcposix\nsystem\n(S'id'\ntR.",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "\\b(?:eval|system|exec|shell_exec|passthru|popen|proc_open|create_function)\\s*\\(",
+            "match": "system (",
+            "position": 8,
+            "category": "cmd_injection",
+            "weight": 1.0
+          },
+          {
+            "type": "regex",
+            "pattern": "(?:(?<![A-Za-z0-9+/_.-])cposix|cposix(?=\\s|\\\\n))",
+            "match": "cposix",
+            "position": 1,
+            "category": "deserialization",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 25,
+        "processed_length": 25,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "deser_pickle_posix_at_a_token_start",
+      "input": {
+        "content": "cposixZm9vZm9v",
+        "context": "query_param"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "(?:(?<![A-Za-z0-9+/_.-])cposix|cposix(?=\\s|\\\\n))",
+            "match": "cposix",
+            "position": 0,
+            "category": "deserialization",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 14,
+        "processed_length": 14,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "opaque_value_holds_cposix_in_request_body",
+      "input": {
+        "content": "oF6IStjolgCqc7Y7DlO6891zRa882+Ty2Qxbxcd4vZF6bobu0aJsW9TxXvHVUHSSklEkfGuuIeqOwjGjcposixCWXpoR25P1otAMas08166gmrE6cv9Cgq2FYQ1LfVMPvvkbG2ChB88IEMJNSnzrDfH8mkh+LQfF1AMna2",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": false,
+        "threat_score": 0.0,
+        "threats": [],
+        "original_length": 166,
+        "processed_length": 166,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "opaque_value_holds_cposix_in_query_param",
+      "input": {
+        "content": "oF6IStjolgCqc7Y7DlO6891zRa882+Ty2Qxbxcd4vZF6bobu0aJsW9TxXvHVUHSSklEkfGuuIeqOwjGjcposixCWXpoR25P1otAMas08166gmrE6cv9Cgq2FYQ1LfVMPvvkbG2ChB88IEMJNSnzrDfH8mkh+LQfF1AMna2",
+        "context": "query_param"
+      },
+      "expected": {
+        "is_threat": false,
+        "threat_score": 0.0,
+        "threats": [],
+        "original_length": 166,
+        "processed_length": 166,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "opaque_value_holds_cposix_in_header",
+      "input": {
+        "content": "oF6IStjolgCqc7Y7DlO6891zRa882+Ty2Qxbxcd4vZF6bobu0aJsW9TxXvHVUHSSklEkfGuuIeqOwjGjcposixCWXpoR25P1otAMas08166gmrE6cv9Cgq2FYQ1LfVMPvvkbG2ChB88IEMJNSnzrDfH8mkh+LQfF1AMna2",
+        "context": "header"
+      },
+      "expected": {
+        "is_threat": false,
+        "threat_score": 0.0,
+        "threats": [],
+        "original_length": 166,
+        "processed_length": 166,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "opaque_value_holds_csubprocess_in_request_body",
+      "input": {
+        "content": "xR3fak6wFcrxitd14XPzzelsVDaKm9vFwE8/TIeWrXBImIqYiQGDibJJSXa1r7DbAWVcy5jQ0ZYmReVtcsubprocessns/hqpLKwYPRDd1vZl+heNTPbLwruBszsx9t2xcpeVivs9X3bpTKXh3l2o/0IEk8jeeZj8Brs+ALqsAm",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": false,
+        "threat_score": 0.0,
+        "threats": [],
+        "original_length": 171,
+        "processed_length": 171,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "opaque_value_holds_csubprocess_in_query_param",
+      "input": {
+        "content": "xR3fak6wFcrxitd14XPzzelsVDaKm9vFwE8/TIeWrXBImIqYiQGDibJJSXa1r7DbAWVcy5jQ0ZYmReVtcsubprocessns/hqpLKwYPRDd1vZl+heNTPbLwruBszsx9t2xcpeVivs9X3bpTKXh3l2o/0IEk8jeeZj8Brs+ALqsAm",
+        "context": "query_param"
+      },
+      "expected": {
+        "is_threat": false,
+        "threat_score": 0.0,
+        "threats": [],
+        "original_length": 171,
+        "processed_length": 171,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "opaque_value_holds_csubprocess_in_header",
+      "input": {
+        "content": "xR3fak6wFcrxitd14XPzzelsVDaKm9vFwE8/TIeWrXBImIqYiQGDibJJSXa1r7DbAWVcy5jQ0ZYmReVtcsubprocessns/hqpLKwYPRDd1vZl+heNTPbLwruBszsx9t2xcpeVivs9X3bpTKXh3l2o/0IEk8jeeZj8Brs+ALqsAm",
+        "context": "header"
+      },
+      "expected": {
+        "is_threat": false,
+        "threat_score": 0.0,
+        "threats": [],
+        "original_length": 171,
+        "processed_length": 171,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "opaque_value_holds_c__builtin___in_request_body",
+      "input": {
+        "content": "HCT6jA3xaf1p88SknWsPt3pK9UkLFCzqwlbwvboN1KiRDgDhqM3VMGSGkh1I+0VPfXvfFAJcktRk/pktc__builtin__u7hxcYwWhZOTfwT2Gj76rXhInZJo9GSY4zat07k1R9iadn/S+lRuOfStHXfMliK6m+q4qI8Wnu4yTeRX",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": false,
+        "threat_score": 0.0,
+        "threats": [],
+        "original_length": 172,
+        "processed_length": 172,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "opaque_value_holds_c__builtin___in_query_param",
+      "input": {
+        "content": "HCT6jA3xaf1p88SknWsPt3pK9UkLFCzqwlbwvboN1KiRDgDhqM3VMGSGkh1I+0VPfXvfFAJcktRk/pktc__builtin__u7hxcYwWhZOTfwT2Gj76rXhInZJo9GSY4zat07k1R9iadn/S+lRuOfStHXfMliK6m+q4qI8Wnu4yTeRX",
+        "context": "query_param"
+      },
+      "expected": {
+        "is_threat": false,
+        "threat_score": 0.0,
+        "threats": [],
+        "original_length": 172,
+        "processed_length": 172,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "opaque_value_holds_c__builtin___in_header",
+      "input": {
+        "content": "HCT6jA3xaf1p88SknWsPt3pK9UkLFCzqwlbwvboN1KiRDgDhqM3VMGSGkh1I+0VPfXvfFAJcktRk/pktc__builtin__u7hxcYwWhZOTfwT2Gj76rXhInZJo9GSY4zat07k1R9iadn/S+lRuOfStHXfMliK6m+q4qI8Wnu4yTeRX",
+        "context": "header"
+      },
+      "expected": {
+        "is_threat": false,
+        "threat_score": 0.0,
+        "threats": [],
+        "original_length": 172,
+        "processed_length": 172,
+        "detection_method": "enhanced"
+      }
     }
   ]
 }
