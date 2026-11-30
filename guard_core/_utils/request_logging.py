@@ -6,9 +6,11 @@ from functools import lru_cache
 from typing import Literal
 from urllib.parse import quote, unquote, urlsplit, urlunsplit
 
+from guard_core._utils import log_privacy as _log_privacy
 from guard_core._utils.block_events import fire_block_hook
 from guard_core._utils.ip_extraction import UNKNOWN_CLIENT_IDENTITY, _canonicalize_ip
 from guard_core._utils.log_privacy import (
+    LogPrivacy,
     log_headers,
     log_ip,
     log_ip_text,
@@ -437,6 +439,7 @@ def _extract_request_context(
     sensitive_headers: frozenset[str] | None,
     sensitive_params: frozenset[str] | None,
     sensitive_body_fields: frozenset[str] | None = None,
+    privacy: LogPrivacy | None = None,
 ) -> dict[str, object]:
     cached_ip = getattr(request.state, "client_ip", None)
     if cached_ip:
@@ -447,7 +450,7 @@ def _extract_request_context(
         client_ip = UNKNOWN_CLIENT_IDENTITY
 
     return {
-        "client_ip": log_ip(client_ip),
+        "client_ip": log_ip(client_ip, privacy),
         "method": request.method,
         "url": log_request_url(
             _redact_sensitive_query_params(
@@ -455,10 +458,12 @@ def _extract_request_context(
                 sensitive_params,
                 sensitive_body_fields,
                 sensitive_headers,
-            )
+            ),
+            privacy,
         ),
         "headers": log_headers(
-            _redact_sensitive_headers(
+            request.headers,
+            lambda: _redact_sensitive_headers(
                 dict(request.headers),
                 _merge_sensitive_names(
                     _merge_sensitive_log_headers(sensitive_headers),
@@ -466,7 +471,8 @@ def _extract_request_context(
                 ),
                 sensitive_body_fields,
                 sensitive_params,
-            )
+            ),
+            privacy,
         ),
     }
 
@@ -584,12 +590,13 @@ async def log_activity(
     if not _logs_at_level(logger, level):
         return
 
+    privacy = _log_privacy.log_privacy_of()
     context = _extract_request_context(
-        request, sensitive_headers, sensitive_params, sensitive_body_fields
+        request, sensitive_headers, sensitive_params, sensitive_body_fields, privacy
     )
 
-    reason = log_ip_text(reason if log_reason is None else log_reason)
-    trigger_info = log_ip_text(trigger_info)
+    reason = log_ip_text(reason if log_reason is None else log_reason, privacy)
+    trigger_info = log_ip_text(trigger_info, privacy)
     if log_type == "request":
         details, reason_message = _build_log_message_for_request(context)
     elif log_type == "suspicious":

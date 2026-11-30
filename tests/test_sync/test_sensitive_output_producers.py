@@ -502,11 +502,16 @@ NON_REQUEST_PRODUCERS: dict[str, str] = {
         "line 211: SyncSecurityConfig field-validator warning about the config "
         "value itself, evaluated at config construction, before any request"
     ),
-    "_utils/access_control.py:_log_country_check_result": (
-        "lines 40,45,53,63,70: interpolates only the resolved client_ip and a "
-        "2-letter country code from the geolocation lookup, never header/"
-        "query/body content; client_ip is outside the secret matrix (see "
-        "module docstring policy)"
+    "_utils/access_control.py:_log_country_debug_result": (
+        "the three debug lines: interpolate only the resolved client_ip, shown as "
+        "log_client_ip says, never header/query/body content; client_ip is "
+        "outside the secret matrix (see module docstring policy)"
+    ),
+    "_utils/access_control.py:_log_country_verdict": (
+        "the blocked, whitelisted and not-affected lines: interpolate only the "
+        "resolved client_ip, shown as log_client_ip says, and a 2-letter country "
+        "code from the geolocation lookup, never header/query/body content; "
+        "client_ip is outside the secret matrix (see module docstring policy)"
     ),
     "core/events/composite_handler.py:CompositeAgentHandler._log_send_failure": (
         "lines 51 and 61: the event or metric label ('event' or 'metric') and the "

@@ -12,9 +12,9 @@ helpers: events sent to an agent are never changed by them.
 import hashlib
 import hmac
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Iterable, Mapping
 from ipaddress import IPv4Network, ip_address, ip_network
-from typing import NamedTuple
+from typing import NamedTuple, Protocol
 
 from guard_core._utils.app_scope import _current_app_scope
 from guard_core._utils.scan_config_scope import _scan_config_scope
@@ -27,6 +27,10 @@ _TRUNCATED_PREFIX = {4: 24, 6: 48}
 _HASH_HEX_LENGTH = 16
 UNPARSED_ADDRESS = "[unparsed address]"
 VALUE_OMITTED = "[value omitted]"
+
+
+class _HeaderNames(Protocol):
+    def keys(self) -> Iterable[str]: ...
 
 
 class LogPrivacy(NamedTuple):
@@ -48,22 +52,49 @@ def _ambient_config() -> object | None:
     return None if scan is None else scan.config
 
 
-def _policy_of(config: object) -> LogPrivacy:
+def _flag(config: object | None, name: str) -> bool:
+    """One of the three ``*_values`` switches; a value that is not ``True`` (a
+    stand-in config, a missing config) never switches a detail back on."""
+    if isinstance(config, LogPrivacy):
+        return getattr(config, name.removeprefix("log_")) is True
+    if config is None:
+        config = _ambient_config()
+        if config is None:
+            return False
+    return getattr(config, name, False) is True
+
+
+def _address_mode(config: object | None) -> str:
+    """``log_client_ip`` of the config in hand or in force; ``full`` when there is
+    none. The only read the common case (an address shown in full) pays for."""
+    if isinstance(config, LogPrivacy):
+        return config.client_ip
+    if config is None:
+        config = _ambient_config()
+        if config is None:
+            return "full"
     mode = getattr(config, "log_client_ip", "full")
+    return mode if mode in _IP_MODES else "full"
+
+
+def _policy_of(config: object) -> LogPrivacy:
+    mode = _address_mode(config)
     secret = getattr(config, "log_ip_hash_secret", None)
     key = secret.encode() if isinstance(secret, str) else b""
-    if mode == "hash" and not key:
-        mode = "truncate"
     return LogPrivacy(
-        mode if mode in _IP_MODES else "full",
+        "truncate" if mode == "hash" and not key else mode,
         key,
-        getattr(config, "log_query_values", False) is True,
-        getattr(config, "log_header_values", False) is True,
-        getattr(config, "log_matched_values", False) is True,
+        _flag(config, "log_query_values"),
+        _flag(config, "log_header_values"),
+        _flag(config, "log_matched_values"),
     )
 
 
 def log_privacy_of(config: object | None = None) -> LogPrivacy:
+    """The settings of ``config``, of the scope in force when there is none, or
+    ``config`` itself when it already is a ``LogPrivacy``."""
+    if isinstance(config, LogPrivacy):
+        return config
     if config is None:
         config = _ambient_config()
     return DEFAULT_LOG_PRIVACY if config is None else _policy_of(config)
@@ -98,9 +129,9 @@ def _hashed(text: str, key: bytes) -> str:
 
 
 def log_ip(ip: str, config: object | None = None) -> str:
-    privacy = log_privacy_of(config)
-    if privacy.client_ip == "full" or ip == _UNKNOWN_IDENTITY:
+    if _address_mode(config) == "full" or ip == _UNKNOWN_IDENTITY:
         return ip
+    privacy = log_privacy_of(config)
     text = str(ip)
     if privacy.client_ip == "hash":
         return _hashed(text, privacy.ip_hash_key)
@@ -124,7 +155,7 @@ def _shown_address_token(token: re.Match[str], config: object | None) -> str:
 def log_ip_text(text: str, config: object | None = None) -> str:
     """Free text (a reason, a trigger) with every address it names shown the way
     ``log_ip`` shows one. Unchanged text under ``log_client_ip='full'``."""
-    if log_privacy_of(config).client_ip == "full":
+    if _address_mode(config) == "full":
         return text
     return _ADDRESS_TOKEN.sub(lambda token: _shown_address_token(token, config), text)
 
@@ -132,7 +163,7 @@ def log_ip_text(text: str, config: object | None = None) -> str:
 def log_request_url(url: str, config: object | None = None) -> str:
     """The URL with its query parameter names and no values, unless
     ``log_query_values`` is on."""
-    if log_privacy_of(config).query_values:
+    if _flag(config, "log_query_values"):
         return url
     path, separator, query = url.partition("?")
     if not separator:
@@ -141,24 +172,29 @@ def log_request_url(url: str, config: object | None = None) -> str:
     return f"{path}?{'&'.join(names)}"
 
 
-def log_headers(headers: Mapping[str, object], config: object | None = None) -> object:
-    """The header dict, or its sorted names unless ``log_header_values`` is on. An
-    empty dict has nothing to hide and shows as it is."""
-    if not headers or log_privacy_of(config).header_values:
-        return headers
-    return sorted(headers)
+def log_headers(
+    headers: _HeaderNames,
+    redacted: Callable[[], Mapping[str, str]],
+    config: object | None = None,
+) -> object:
+    """The header dict as ``redacted`` shows it, or the sorted names unless
+    ``log_header_values`` is on (``redacted`` then does not run). An empty set of
+    headers has nothing to hide and shows as ``redacted`` shows it."""
+    if _flag(config, "log_header_values"):
+        return redacted()
+    return sorted(headers.keys()) or redacted()
 
 
 def log_header_value(value: str, config: object | None = None) -> str:
     """One header value, or a placeholder unless ``log_header_values`` is on."""
-    return value if log_privacy_of(config).header_values else VALUE_OMITTED
+    return value if _flag(config, "log_header_values") else VALUE_OMITTED
 
 
 def log_match(
-    shown: str, category: str | None = None, config: object | None = None
+    shown: Callable[[], str], category: str | None = None, config: object | None = None
 ) -> str:
-    """The matched value as shown, or a placeholder naming the category unless
-    ``log_matched_values`` is on."""
-    if log_privacy_of(config).matched_values:
-        return shown
+    """The matched value as ``shown`` renders it (only when ``log_matched_values``
+    is on), or a placeholder naming the category."""
+    if _flag(config, "log_matched_values"):
+        return shown()
     return f"[value omitted: {category}]" if category else VALUE_OMITTED

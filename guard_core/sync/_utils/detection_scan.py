@@ -721,6 +721,11 @@ def _check_value_enhanced(
 _LOG_VALUE_MASK_WINDOW = 4096
 
 
+def _shown_match(value: str) -> str:
+    shown = mask_name_shapes(value[:_LOG_VALUE_MASK_WINDOW])[:100]
+    return f"{shown}..." if len(value) > 100 else shown
+
+
 def _log_detected_component(
     value: str,
     component_name: str,
@@ -731,10 +736,7 @@ def _log_detected_component(
     if log_level is None:
         return
     message = "Potential attack detected from"
-    shown = mask_name_shapes(value[:_LOG_VALUE_MASK_WINDOW])[:100]
-    if len(value) > 100:
-        shown += "..."
-    details = f"{log_ip(client_ip)}: {log_match(shown, category)}"
+    details = f"{log_ip(client_ip)}: {log_match(lambda: _shown_match(value), category)}"
     reason_message = f"Suspicious pattern in {mask_name_shapes(component_name)}"
     _log_at_level(logger, log_level, f"{message} {details} - {reason_message}")
 

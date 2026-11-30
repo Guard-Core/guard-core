@@ -26,7 +26,6 @@ from guard_core.sync._utils import ip_extraction as _ip_extraction_module
 from guard_core.sync._utils import log_privacy as _log_privacy_module
 from guard_core.sync._utils import rule_attribution as _rule_attribution_module
 from guard_core.sync._utils.app_scope import WeakableConfig
-from guard_core.sync._utils.log_privacy import LogPrivacy
 from guard_core.sync.core.checks.implementations import (
     emergency_mode as _emergency_mode_module,
 )
@@ -994,9 +993,5 @@ def raw_log_values(monkeypatch: pytest.MonkeyPatch) -> None:
     """The lines of v4.4.0: query values, header values and matched values shown,
     whatever the config of the test says."""
     monkeypatch.setattr(
-        _log_privacy_module,
-        "log_privacy_of",
-        lambda config=None: LogPrivacy(
-            query_values=True, header_values=True, matched_values=True
-        ),
+        _log_privacy_module, "_flag", lambda config, name: name.endswith("_values")
     )

@@ -12,7 +12,7 @@ from guard_core.sync._utils.ip_extraction import (
     _canonicalize_ip,
 )
 from guard_core.sync._utils.log_privacy import log_ip
-from guard_core.sync._utils.logging_utils import _log_at_level
+from guard_core.sync._utils.logging_utils import _log_at_level, _logs_at_level
 from guard_core.sync._utils.nat64 import DEFAULT_NAT64_TABLE, Nat64Table, nat64_table_of
 from guard_core.sync._utils.sensitive_names import masking_tracebacks
 from guard_core.sync._utils.whitelist_match import is_listed
@@ -55,49 +55,57 @@ def _is_loopback(ip: str) -> bool:
         return False
 
 
-def _log_country_check_result(
-    ip: str, country: str | None, result_type: str, config: "SyncSecurityConfig"
+def _log_country_debug_result(
+    ip: str, result_type: str, config: "SyncSecurityConfig"
 ) -> None:
+    shown = log_ip(ip, config)
     if result_type == "no_rules":
         logger.debug(
-            f"No countries blocked or whitelisted {log_ip(ip, config)} - "
+            f"No countries blocked or whitelisted {shown} - "
             "No countries blocked or whitelisted"
         )
     elif result_type == "no_geolocation":
-        logger.debug(f"IP not geolocated {log_ip(ip, config)} - IP geolocation failed")
-    elif result_type == "loopback_exempt":
-        logger.debug(
-            f"Loopback IP exempt from country allowlist check {log_ip(ip, config)}"
+        logger.debug(f"IP not geolocated {shown} - IP geolocation failed")
+    else:
+        logger.debug(f"Loopback IP exempt from country allowlist check {shown}")
+
+
+def _log_country_verdict(
+    ip: str, country: str | None, result_type: str, config: "SyncSecurityConfig"
+) -> None:
+    level = (
+        config.log_suspicious_level
+        if result_type == "blocked"
+        else config.log_country_check_level
+    )
+    if level is None or not _logs_at_level(logger, level):
+        return
+    shown = log_ip(ip, config)
+    if result_type == "blocked":
+        message = (
+            f"IP from blocked country {shown} - {country} - IP from blocked country"
         )
-    elif result_type == "blocked":
-        level = config.log_suspicious_level
-        if level is None:
-            return
-        _log_at_level(
-            logger,
-            level,
-            f"IP from blocked country {log_ip(ip, config)} - {country} - "
-            "IP from blocked country",
+    elif result_type == "whitelisted":
+        message = (
+            f"IP from whitelisted country {shown} - {country} - "
+            "IP from whitelisted country"
         )
-    elif result_type in ("whitelisted", "not_affected"):
-        level = config.log_country_check_level
-        if level is None:
-            return
-        if result_type == "whitelisted":
-            _log_at_level(
-                logger,
-                level,
-                f"IP from whitelisted country {log_ip(ip, config)} - {country} - "
-                "IP from whitelisted country",
-            )
-        else:
-            _log_at_level(
-                logger,
-                level,
-                "IP not from blocked or whitelisted country "
-                f"{log_ip(ip, config)} - {country} - "
-                "IP not from blocked or whitelisted country",
-            )
+    else:
+        message = (
+            f"IP not from blocked or whitelisted country {shown} - {country} - "
+            "IP not from blocked or whitelisted country"
+        )
+    _log_at_level(logger, level, message)
+
+
+def _log_country_check_result(
+    ip: str, country: str | None, result_type: str, config: "SyncSecurityConfig"
+) -> None:
+    if result_type in ("no_rules", "no_geolocation", "loopback_exempt"):
+        if logger.isEnabledFor(logging.DEBUG):
+            _log_country_debug_result(ip, result_type, config)
+    elif result_type in ("blocked", "whitelisted", "not_affected"):
+        _log_country_verdict(ip, country, result_type, config)
 
 
 def _evaluate_country_access(

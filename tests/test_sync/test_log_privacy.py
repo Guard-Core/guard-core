@@ -340,11 +340,11 @@ def test_helpers_without_a_config_or_scope_use_the_defaults() -> None:
     assert _privacy().log_ip(_CLIENT) == _CLIENT
     assert _privacy().log_request_url("http://h/p?a=1&b=2") == "http://h/p?a&b"
     assert _privacy().log_request_url("http://h/p") == "http://h/p"
-    assert _privacy().log_headers({"b": "1", "a": "2"}) == ["a", "b"]
-    assert _privacy().log_headers({}) == {}
+    assert _privacy().log_headers({"b": "1", "a": "2"}, dict) == ["a", "b"]
+    assert _privacy().log_headers({}, dict) == {}
     assert _privacy().log_header_value("v") == "[value omitted]"
-    assert _privacy().log_match("<x>", "xss") == "[value omitted: xss]"
-    assert _privacy().log_match("<x>") == "[value omitted]"
+    assert _privacy().log_match(lambda: "<x>", "xss") == "[value omitted: xss]"
+    assert _privacy().log_match(lambda: "<x>") == "[value omitted]"
 
 
 def test_the_address_helper_handles_networks_mapped_and_unparsed_values() -> None:
@@ -383,3 +383,25 @@ def test_a_query_string_keeps_its_parameter_names_only() -> None:
         _redact_sensitive_query_params(url, None, None, None)
     )
     assert "abc" not in shown
+
+
+class _PairHeaders:
+    """Iterates (name, value) pairs, as Werkzeug's EnvironHeaders does."""
+
+    def __init__(self) -> None:
+        self._items = {"X-B": "2", "X-A": "1"}
+
+    def keys(self) -> list[str]:
+        return list(self._items)
+
+    def __iter__(self) -> Iterator[tuple[str, str]]:
+        return iter(self._items.items())
+
+
+def _redaction_must_not_run() -> dict[str, str]:
+    raise AssertionError("the values are redacted although they are not shown")
+
+
+def test_the_header_names_come_from_keys_and_the_values_are_never_redacted() -> None:
+    shown = _privacy().log_headers(_PairHeaders(), _redaction_must_not_run)
+    assert shown == ["X-A", "X-B"]
