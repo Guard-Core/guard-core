@@ -195,7 +195,8 @@ async def test_stop_shuts_down_only_when_configured_by_guard(
         handler = LogfireHandler(config)
         await handler.start()
         await handler.stop()
-        mock_lf.shutdown.assert_called_once()
+        mock_lf.force_flush.assert_called_once()
+        mock_lf.shutdown.assert_not_called()
         assert handler._configured_by_guard is False
         assert handler._started is False
 
@@ -223,7 +224,8 @@ async def test_stop_is_idempotent(config: MagicMock) -> None:
         await handler.start()
         await handler.stop()
         await handler.stop()
-        mock_lf.shutdown.assert_called_once()
+        mock_lf.force_flush.assert_called_once()
+        mock_lf.shutdown.assert_not_called()
 
 
 async def test_stop_before_start_is_safe(config: MagicMock) -> None:

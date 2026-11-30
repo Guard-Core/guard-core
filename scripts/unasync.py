@@ -56,6 +56,7 @@ SKIP_SRC = {
     "_ssrf_floor_sources.py",
     "_parked_records.py",
     "_agent_init.py",
+    "_shared_telemetry_users.py",
     "_cloud_store_assignment.py",
 }
 
@@ -64,6 +65,7 @@ SKIP_TESTS = {
     # (a blocking stop) does not have.
     "test_agent_stop_bound.py",
     "test_global_telemetry_release.py",
+    "test_shared_telemetry_module_is_hand_kept.py",
     "test_import_floor_rows.py",
     "multipart_measure_child.py",
     "multipart_site_measure.py",

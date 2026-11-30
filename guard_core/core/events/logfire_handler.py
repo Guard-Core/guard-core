@@ -1,8 +1,15 @@
 from __future__ import annotations
 
 import logging
-import threading
 from typing import TYPE_CHECKING
+
+from guard_core._shared_telemetry_users import (
+    LOGFIRE_CONFIG_USERS,
+    SHARED_TELEMETRY_LOCK,
+    adopt_logfire_config,
+    join_logfire_config,
+    release_logfire_config,
+)
 
 if TYPE_CHECKING:
     from guard_core.models import DynamicRules, SecurityConfig
@@ -20,11 +27,13 @@ except ImportError:
     _logfire_available = False
 
 
-_configure_lock = threading.Lock()
-# logfire is configured once per process: the handlers of several warm states share
-# the configuration the first of them applied, and the last of them to stop shuts it
-# down. The users are counted per configuration object, guarded by _configure_lock.
-_guard_config_users: dict[int, tuple[object, int]] = {}
+# logfire is configured once per process, and its configuration stays marked
+# initialized after `logfire.shutdown()`, so the handlers of several warm states, in
+# both trees, share the configuration the first of them applied. The users are counted
+# in a hand-written module that both trees import; the last one flushes and never shuts
+# it down. These names point at that module's lock and registry.
+_configure_lock = SHARED_TELEMETRY_LOCK
+_guard_config_users = LOGFIRE_CONFIG_USERS
 
 
 class LogfireHandler:
@@ -41,9 +50,11 @@ class LogfireHandler:
         with _configure_lock:
             if self._started:
                 return
-            if logfire.DEFAULT_LOGFIRE_INSTANCE.config._initialized:
+            config = logfire.DEFAULT_LOGFIRE_INSTANCE.config
+            if config._initialized:
                 self._started = True
-                self._join_guard_config()
+                if join_logfire_config(config):
+                    self._guard_config = config
                 logger.warning(
                     "logfire is already configured for this process (by a host "
                     "application or an earlier guard_core instance); guard_core "
@@ -54,37 +65,20 @@ class LogfireHandler:
             logfire.configure(service_name=self._config.logfire_service_name)
             self._configured_by_guard = True
             self._started = True
-            self._join_guard_config()
-
-    def _join_guard_config(self) -> None:
-        config = logfire.DEFAULT_LOGFIRE_INSTANCE.config
-        entry = _guard_config_users.get(id(config))
-        users = entry[1] if entry is not None and entry[0] is config else 0
-        if self._configured_by_guard or users > 0:
-            _guard_config_users[id(config)] = (config, users + 1)
+            adopt_logfire_config(config)
             self._guard_config = config
-
-    def _leave_guard_config(self) -> bool:
-        """True when the guard's configuration has no other handler using it."""
-        config = self._guard_config
-        self._guard_config = None
-        if config is None:
-            return self._configured_by_guard
-        users = _guard_config_users[id(config)][1] - 1
-        if users:
-            _guard_config_users[id(config)] = (config, users)
-            return False
-        del _guard_config_users[id(config)]
-        return True
 
     async def stop(self) -> None:
         if not _logfire_available:
             return
         with _configure_lock:
-            if self._leave_guard_config():
-                logfire.shutdown()
+            config = self._guard_config
+            self._guard_config = None
+            last = config is not None and release_logfire_config(config)
             self._configured_by_guard = False
             self._started = False
+        if last:
+            logfire.force_flush()
 
     async def send_event(self, event: object) -> None:
         if not _logfire_available:
