@@ -464,10 +464,13 @@ def _level_parts(text: str, boundary: str) -> list[str] | None:
     return parts
 
 
-def _leaf_text(chunk: str, maintype: str) -> str:
+def _leaf_text(chunk: str, maintype: str, keep_eol: bool = False) -> str:
     # email.feedparser takes the line break before a boundary off a leaf's payload and
-    # off nothing else: a part typed multipart that has no parts of its own keeps it.
-    return chunk if maintype == "multipart" else _EOL_AT_END.sub("", chunk, count=1)
+    # off nothing else: a part typed multipart that has no parts of its own keeps it,
+    # and so does a status block, which no boundary follows.
+    if maintype == "multipart" or keep_eol:
+        return chunk
+    return _EOL_AT_END.sub("", chunk, count=1)
 
 
 _HEADER_BLOCK = re.compile(
@@ -478,12 +481,11 @@ _BLANK_LINE = re.compile(r"(?:\A|(?<=\n)|(?<=\r)(?!\n))(?:\r\n|\r|\n)")
 
 def _status_blocks(text: str) -> list[str]:
     # message/delivery-status is a run of header blocks, each its own message, that a
-    # blank line ends; the line break after the last block does not start another.
+    # blank line ends; the line break after the last block does not start another and
+    # stays with that block, as in the standard parser.
     blocks = _BLANK_LINE.split(text)
     if len(blocks) > 1 and not blocks[-1]:
         blocks.pop()
-    # the last block ends at the delimiter, whose line break is not part of it
-    blocks[-1] = _EOL_AT_END.sub("", blocks[-1], count=1)
     return blocks
 
 
@@ -500,35 +502,44 @@ def _header_extent(chunk: str, in_digest: bool) -> tuple[int, int]:
 
 
 def _part_kind(
-    head: Message, chunk: str, body_start: int
+    head: Message, chunk: str, body_start: int, keep_eol: bool = False
 ) -> tuple[str, str | list[str]]:
     maintype = head.get_content_maintype()
     if head.get_content_type() == "message/delivery-status":
-        return "blocks", chunk[body_start:]
+        return "blocks", _status_blocks(chunk[body_start:])
     if maintype == "message":
         return "message", chunk[body_start:]
     boundary = head.get_boundary() if maintype == "multipart" else None
     parts = None if boundary is None else _level_parts(chunk[body_start:], boundary)
     if parts is None:
         return ("hollow" if maintype == "multipart" else "leaf"), _leaf_text(
-            chunk, maintype
+            chunk, maintype, keep_eol
         )
     return ("digest" if head.get_content_subtype() == "digest" else "container"), parts
 
 
-def _classify_part(chunk: str, in_digest: bool = False) -> tuple[str, str | list[str]]:
-    # Returns ("leaf" | "hollow" | "blocks", text), ("container" | "digest", child
+def _classify_part(
+    chunk: str,
+    in_digest: bool = False,
+    in_block: bool = False,
+    keep_eol: bool = False,
+) -> tuple[str, str | list[str]]:
+    # Returns ("leaf" | "hollow", text), ("container" | "digest" | "blocks", child
     # parts) or ("message", inner text); only a leaf ever reaches email.parser, and a
-    # message/* body is unwrapped in place.
-    headers_end, body_start = _header_extent(chunk, in_digest)
+    # message/* body is unwrapped in place. A status block is a message of its own, and
+    # so is every part under it (in_block): their headers end where email.feedparser
+    # ends them, not at a blank line, and their parts are walked like any part's, never
+    # through Message.walk(). Only the last block has the line break before the
+    # delimiter taken off (keep_eol is set for the others).
+    headers_end, body_start = _header_extent(chunk, in_digest or in_block)
     if not in_digest and not _MAYBE_CONTAINER.search(chunk, 0, headers_end):
-        return "leaf", _leaf_text(chunk, "text")
+        return "leaf", _leaf_text(chunk, "text", keep_eol)
     if not in_digest and _PLAIN_MESSAGE_HEADERS.match(chunk, 0, headers_end):
         return "message", chunk[body_start:]
     head = _PARSER.parsestr(chunk[:headers_end] + "\r\n\r\n", headersonly=True)
     if in_digest:
         head.set_default_type("message/rfc822")
-    return _part_kind(head, chunk, body_start)
+    return _part_kind(head, chunk, body_start, keep_eol)
 
 
 def _without_closing_defect(leaf: Message, strip: bool) -> Message:
@@ -542,13 +553,8 @@ def _without_closing_defect(leaf: Message, strip: bool) -> Message:
     return leaf
 
 
-def _leaf_messages(kind: str, text: str) -> list[Message]:
-    if kind == "blocks":
-        return [
-            _without_closing_defect(_PARSER.parsestr(block), True)
-            for block in _status_blocks(text)
-        ]
-    return [_without_closing_defect(_PARSER.parsestr(text), kind == "hollow")]
+def _leaf_message(kind: str, text: str) -> Message:
+    return _without_closing_defect(_PARSER.parsestr(text), kind == "hollow")
 
 
 # Up to this many nested declarations email.feedparser parses exactly as it always has.
@@ -569,24 +575,35 @@ def _split_leaf_parts(text: str, content_type: str) -> list[Message] | None:
     # Each level's parts are taken off the end of a reversed list, so a part's text
     # is let go once it is split: only the levels still open hold theirs.
     top.reverse()
-    stack = [(top, root.get_content_subtype() == "digest")]
+    # the third item: 0 for a part of the body, 1 for the blocks of a status part, 2 for
+    # a part under a block
+    stack = [(top, root.get_content_subtype() == "digest", 0)]
     del top
     while stack:
-        parts, in_digest = stack[-1]
+        parts, in_digest, in_block = stack[-1]
         if not parts:
             stack.pop()
             continue
         chunk = parts.pop()
+        if in_block == 1 and _MAYBE_CONTAINER.search(chunk) is None:
+            # a block that names no multipart or message type is one more leaf
+            kept = chunk if parts else _EOL_AT_END.sub("", chunk, count=1)
+            leaves.append(_leaf_message("leaf", kept))
+            continue
         while True:
-            kind, value = _classify_part(chunk, in_digest)
+            kind, value = _classify_part(
+                chunk, in_digest, in_block > 0, in_block == 1 and bool(parts)
+            )
             if isinstance(value, list):
                 value.reverse()
-                stack.append((value, kind == "digest"))
+                stack.append(
+                    (value, kind == "digest", 1 if kind == "blocks" else in_block and 2)
+                )
             elif kind == "message":
-                chunk, in_digest = value, False
+                chunk, in_digest, in_block = value, False, in_block and 2
                 continue
             else:
-                leaves.extend(_leaf_messages(kind, value))
+                leaves.append(_leaf_message(kind, value))
             break
     return leaves
 
