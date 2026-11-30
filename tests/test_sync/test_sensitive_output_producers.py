@@ -763,6 +763,10 @@ NON_REQUEST_PRODUCERS: dict[str, str] = {
         "line 83: logger.exception on a sub-handler stop() failure - "
         "exception text only, no request in scope"
     ),
+    "core/events/_handler_stop_bound.py:stop_within_its_bound": (
+        "logger.warning when a handler's stop outlasts its bound - the bound in "
+        "seconds only, a lifecycle call with no request in scope"
+    ),
     "core/events/enricher.py:EventEnricher.enrich_event": (
         "line 75: logger.exception when enrichment of an already-built "
         "event fails - exception text only; the event's own content is "

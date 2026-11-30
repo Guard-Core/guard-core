@@ -6,7 +6,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import cast
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -66,11 +66,11 @@ def _handlers(*agents: FakeAgent) -> list[AgentHandlerProtocol]:
 
 @pytest.fixture
 def recorded_bounds(monkeypatch: pytest.MonkeyPatch) -> list[float]:
-    """Record the bound each FakeAgent.stop is awaited under and shrink the real wait."""
+    """Record the bound each FakeAgent.stop is awaited under, shrinking the wait."""
     bounds: list[float] = []
     real_wait_for = asyncio.wait_for
 
-    async def spy(awaitable: Awaitable[Any], timeout: float | None) -> Any:
+    async def spy(awaitable: Awaitable[object], timeout: float | None) -> object:
         if "FakeAgent.stop" not in getattr(awaitable, "__qualname__", ""):
             return await real_wait_for(awaitable, timeout)
         assert timeout is not None

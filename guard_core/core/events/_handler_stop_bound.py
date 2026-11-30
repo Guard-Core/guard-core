@@ -15,13 +15,13 @@ HANDLER_STOP_MARGIN_SECONDS = 1.0
 
 def stop_bound_of(handler: "AgentHandlerProtocol") -> float:
     configured = getattr(getattr(handler, "config", None), "stop_timeout", None)
-    usable = (
+    if (
         isinstance(configured, (int, float))
         and not isinstance(configured, bool)
         and configured > 0
-    )
-    seconds = configured if usable else DEFAULT_HANDLER_STOP_SECONDS
-    return float(seconds) + HANDLER_STOP_MARGIN_SECONDS
+    ):
+        return configured + HANDLER_STOP_MARGIN_SECONDS
+    return DEFAULT_HANDLER_STOP_SECONDS + HANDLER_STOP_MARGIN_SECONDS
 
 
 async def stop_within_its_bound(
