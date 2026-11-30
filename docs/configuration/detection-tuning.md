@@ -240,11 +240,11 @@ A field that holds a signature, a token or another opaque encoded value (base64,
 
 | Carrier | Global (`SecurityConfig`) | Per route (`detection_exclusion`) |
 |---|---|---|
-| JSON body field, at any nesting depth | `excluded_detection_body_fields` | `body_fields=` |
+| JSON body field | `excluded_detection_body_fields` | `body_fields=` |
 | Query parameter | `excluded_detection_params` | `params=` |
 | Request header | `excluded_detection_headers` | `headers=` |
 
-An excluded value is not scanned at all, so exclude only values the app verifies itself, such as a checked signature or token, never free text. A name that is excluded is skipped wherever a field of that name sits in a JSON body, so `{"a": {"sig": "..."}}` is skipped as well as `{"sig": "..."}`; a sibling field that is not excluded is still scanned.
+An excluded value is not scanned at all, so exclude only values the app verifies itself, such as a checked signature or token, never free text. A sibling field that is not excluded is still scanned. Which fields a name reaches in a nested document is described with each exclusion option above.
 
 ```python
 config = SecurityConfig(excluded_detection_body_fields={"sig"})

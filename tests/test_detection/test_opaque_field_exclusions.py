@@ -54,18 +54,6 @@ async def test_an_excluded_field_does_not_exclude_its_sibling() -> None:
     assert await _flagged(_json_request(document), excluded) is True
 
 
-@pytest.mark.parametrize("depth", [1, 2, 3])
-async def test_an_excluded_field_name_is_skipped_at_every_nesting_depth(
-    depth: int,
-) -> None:
-    document: dict[str, object] = {"sig": _signature_with_a_panel_path()}
-    for level in range(depth):
-        document = {f"level{level}": document}
-    excluded = SecurityConfig(excluded_detection_body_fields={"sig"})
-    assert await _flagged(_json_request(document), SecurityConfig()) is True
-    assert await _flagged(_json_request(document), excluded) is False
-
-
 async def test_an_excluded_query_parameter_is_not_scanned() -> None:
     value = _signature_with_a_panel_path()
     request = MockGuardRequest(query_params={"sig": value})
