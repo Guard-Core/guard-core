@@ -60,6 +60,9 @@ SKIP_SRC = {
 }
 
 SKIP_TESTS = {
+    # Async only: the pins bound a stop with asyncio.wait_for, which the sync tree
+    # (a blocking stop) does not have.
+    "test_agent_stop_bound.py",
     "test_import_floor_rows.py",
     "multipart_measure_child.py",
     "multipart_site_measure.py",
@@ -194,6 +197,7 @@ TEMPLATE_FILES = {
     SYNC_DIR / "_cloud_ip_store_protocol.py",
     SYNC_DIR / "handlers" / "_ipinfo_download_cut.py",
     SYNC_DIR / "handlers" / "_cloud_total_deadline.py",
+    SYNC_DIR / "core" / "events" / "_handler_stop_bound.py",
     SYNC_DIR / "py.typed",
 }
 

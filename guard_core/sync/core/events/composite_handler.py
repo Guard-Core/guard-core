@@ -6,6 +6,7 @@ from collections import OrderedDict
 from typing import TYPE_CHECKING, Protocol
 
 from guard_core.sync._utils.sampling import observe_sampled_key
+from guard_core.sync.core.events._handler_stop_bound import stop_within_its_bound
 from guard_core.sync.core.events.event_types import EventFilter
 
 if TYPE_CHECKING:
@@ -126,7 +127,7 @@ class CompositeAgentHandler:
     def stop(self) -> None:
         for handler in self._handlers:
             try:
-                handler.stop()
+                stop_within_its_bound(handler, logger)
             except Exception:
                 logger.exception("handler.stop failed")
 

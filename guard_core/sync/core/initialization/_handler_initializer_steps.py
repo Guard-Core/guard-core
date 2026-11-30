@@ -427,10 +427,16 @@ class _HandlerInitializerStepsMixin(
             self.behavior_tracker.initialize_agent(self.composite_handler)
 
     def shutdown_agent_integrations(self) -> None:
-        if self.composite_handler is None:
+        composite = self.composite_handler
+        if composite is None:
             return
-        self.composite_handler.stop()
-        app_scope_of(self.config).agent_handler = None
+        # The once-guard goes first, so a stop that is cancelled or abandoned at its
+        # bound is not repeated. The scope slot stays until the stop returns, so an
+        # event raised during the final flush still reaches the agent.
         self.composite_handler = None
-        self.event_filter = None
-        self.enricher = None
+        try:
+            composite.stop()
+        finally:
+            app_scope_of(self.config).agent_handler = None
+            self.event_filter = None
+            self.enricher = None
