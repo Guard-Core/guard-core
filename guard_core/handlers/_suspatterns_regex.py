@@ -19,6 +19,7 @@ from guard_core._utils.compiler_finditer import (
 )
 from guard_core._utils.detection_scan import (
     _EVENT_LOOP_SLICE_SECONDS,
+    _MULTIPART_FILE_CONTENT_CONTEXT,
     _SCAN_TIME_BUDGET_EXHAUSTED_PATTERN,
     _charge_inline_cpu,
     _close_cpu_pass,
@@ -56,6 +57,7 @@ from guard_core.detection_engine.compiler import (
 from guard_core.exceptions import PatternScanError
 from guard_core.handlers._suspatterns_applicable import (
     HTTP_SPLIT_ANY_NAME,
+    HTTP_SPLIT_FILE_CONTENT,
     HTTP_SPLIT_LISTED_NAMES,
     HTTP_SPLIT_NO_ROWS,
     RawViewOnly,
@@ -441,6 +443,8 @@ def _http_split_rule(
         # units that carry a CR or LF are scanned on their own
         return HTTP_SPLIT_NO_ROWS
     if normalized not in _ANY_HEADER_NAME_CONTEXTS:
+        if context.startswith(_MULTIPART_FILE_CONTENT_CONTEXT):
+            return HTTP_SPLIT_FILE_CONTENT
         return HTTP_SPLIT_LISTED_NAMES
     # A GET form's multi-line text reaches the next request percent-encoded inside
     # a Referer or Origin URL, so their decoded view takes the listed names only

@@ -1,14 +1,16 @@
 import codecs
 import contextlib
+import functools
 import os
 import queue
 import quopri
 from email.message import Message
 from email.utils import collapse_rfc2231_value
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, NamedTuple, Protocol
 
 from guard_core._utils.detection_config import _DEFAULT_MAX_SCAN_VALUES
 from guard_core._utils.detection_scan import (
+    _MULTIPART_FILE_CONTENT_CONTEXT,
     _binary_island_min_run_length,
     _body_field_category_skips,
     _body_field_scan_categories,
@@ -188,6 +190,37 @@ def _further_filenames(part: _MultipartPart, filenames: list[str]) -> list[str]:
     return filenames
 
 
+class _FilePartContent(NamedTuple):
+    """The content of a part whose Content-Disposition carries a filename parameter.
+
+    The part's own Content-Type is the sender's word, so it never marks a file.
+    """
+
+    exclusion_key: str | None
+    label: str
+    value: str
+
+
+def _carries_filename_parameter(part: _MultipartPart) -> bool:
+    return any(
+        key.lower() == "filename"
+        for key, _value in part.get_params(header="content-disposition") or []
+    )
+
+
+def _part_content_entries(
+    part: _MultipartPart, exclusion_key: str | None, label: str, filename: str | None
+) -> list[tuple[str | None, str, str]]:
+    payload = getattr(part, "_payload", None)
+    content = _part_payload_entries(exclusion_key, label, filename, payload)
+    content.extend(
+        _quoted_printable_payload_entries(part, exclusion_key, label, payload)
+    )
+    if content and _carries_filename_parameter(part):
+        return [_FilePartContent(*entry) for entry in content]
+    return content
+
+
 def _multipart_part_entries(part: _MultipartPart) -> list[tuple[str | None, str, str]]:
     entries: list[tuple[str | None, str, str]] = []
     name = part.get_param("name", header="content-disposition")
@@ -207,11 +240,7 @@ def _multipart_part_entries(part: _MultipartPart) -> list[tuple[str | None, str,
         sanitized_filename = each_filename.replace('"', "").replace("'", "")
         entries.append((exclusion_key, label, f'filename="{sanitized_filename}"'))
     entries.extend(header_entries)
-    payload = getattr(part, "_payload", None)
-    entries.extend(_part_payload_entries(exclusion_key, label, filename, payload))
-    entries.extend(
-        _quoted_printable_payload_entries(part, exclusion_key, label, payload)
-    )
+    entries.extend(_part_content_entries(part, exclusion_key, label, filename))
     return entries
 
 
@@ -335,6 +364,7 @@ async def _scan_multipart_part(
     sensitive_body_fields: frozenset[str] = frozenset(),
     sensitive_params: frozenset[str] = frozenset(),
     *,
+    context: str = _MULTIPART_FIELD_CONTEXT,
     patterns: "SusPatternsManager | None" = None,
 ) -> tuple[bool, str, list[dict]] | None:
     from guard_core._utils.body_content_scan import _scan_body_field
@@ -365,7 +395,7 @@ async def _scan_multipart_part(
         correlation_id,
         log_level,
         sensitive_body_fields,
-        context=_MULTIPART_FIELD_CONTEXT,
+        context=context,
         sensitive_params=sensitive_params,
         patterns=patterns,
     )
@@ -401,10 +431,20 @@ async def _scan_multipart_body_in_budget(
             patterns=patterns,
         )
     remainder = _SurfaceRemainder()
+    file_remainder = _SurfaceRemainder()
     skips = _skip_counter()
-    for exclusion_key, label, value in parts:
+    for entry in parts:
+        exclusion_key, label, value = entry
+        is_file_content = isinstance(entry, _FilePartContent)
         skipped_before = skips.count
-        hit = await _scan_multipart_part(
+        scan_part = (
+            functools.partial(
+                _scan_multipart_part, context=_MULTIPART_FILE_CONTENT_CONTEXT
+            )
+            if is_file_content
+            else _scan_multipart_part
+        )
+        hit = await scan_part(
             exclusion_key,
             label,
             value,
@@ -422,20 +462,26 @@ async def _scan_multipart_body_in_budget(
         if skips.count != skipped_before:
             sensitive = name_is_sensitive(label, sensitive_body_fields)
             remainder.add(label, False)
-            remainder.add(value, sensitive)
-    if not remainder:
-        return False, "", []
-    return await _scan_surface_remainder(
-        remainder,
-        "\r\n",
-        "request_body",
-        "Remaining multipart parts",
-        client_ip,
-        correlation_id,
-        log_level,
-        _body_remainder_display(sensitive_params, sensitive_body_fields),
-        patterns=patterns,
-    )
+            (file_remainder if is_file_content else remainder).add(value, sensitive)
+    for skipped, context_kind in (
+        (remainder, "request_body"),
+        (file_remainder, _MULTIPART_FILE_CONTENT_CONTEXT),
+    ):
+        if skipped:
+            block_hit = await _scan_surface_remainder(
+                skipped,
+                "\r\n",
+                context_kind,
+                "Remaining multipart parts",
+                client_ip,
+                correlation_id,
+                log_level,
+                _body_remainder_display(sensitive_params, sensitive_body_fields),
+                patterns=patterns,
+            )
+            if block_hit[0]:
+                return block_hit
+    return False, "", []
 
 
 async def _scan_multipart_body(

@@ -11,6 +11,7 @@ from guard_core.sync.handlers._suspatterns_pattern_table import (
 )
 from guard_core.sync.handlers._suspatterns_shell_sources import (
     DETECTION_ANY_HEADER_NAME_PATTERN_SOURCES,
+    DETECTION_FILE_CONTENT_HTTP_SPLIT_PATTERN_SOURCES,
     DETECTION_LISTED_HTTP_SPLIT_PATTERN_SOURCES,
     DETECTION_RAW_VIEW_PATTERN_SOURCES,
     DETECTION_URL_DECODED_VIEW_PATTERN_SOURCES,
@@ -19,6 +20,7 @@ from guard_core.sync.handlers._suspatterns_shell_sources import (
 HTTP_SPLIT_ANY_NAME = "any header name"
 HTTP_SPLIT_LISTED_NAMES = "listed names"
 HTTP_SPLIT_NO_ROWS = "no http_split rows"
+HTTP_SPLIT_FILE_CONTENT = "file part content"
 
 _RAW_COMMENT_MARKER_RE = re.compile(r"--|#")
 
@@ -89,6 +91,18 @@ def _category_disabled(category: str, enabled_categories: set[str] | None) -> bo
     )
 
 
+def _http_split_row_skipped(source: str, rule: str) -> bool:
+    if source in DETECTION_FILE_CONTENT_HTTP_SPLIT_PATTERN_SOURCES:
+        return rule != HTTP_SPLIT_FILE_CONTENT
+    return rule != HTTP_SPLIT_ANY_NAME and (
+        source in DETECTION_ANY_HEADER_NAME_PATTERN_SOURCES
+        or (
+            rule != HTTP_SPLIT_LISTED_NAMES
+            and source in DETECTION_LISTED_HTTP_SPLIT_PATTERN_SOURCES
+        )
+    )
+
+
 def _pattern_should_be_skipped(
     pattern: PatternSource,
     contexts: frozenset[str],
@@ -106,13 +120,7 @@ def _pattern_should_be_skipped(
         pattern, raw_view_only, url_decoded_view_only, nul_tail_rows
     ):
         return True
-    if http_split_rule != HTTP_SPLIT_ANY_NAME and (
-        pattern.pattern in DETECTION_ANY_HEADER_NAME_PATTERN_SOURCES
-        or (
-            http_split_rule == HTTP_SPLIT_NO_ROWS
-            and pattern.pattern in DETECTION_LISTED_HTTP_SPLIT_PATTERN_SOURCES
-        )
-    ):
+    if _http_split_row_skipped(pattern.pattern, http_split_rule):
         return True
     if not skip_filter and normalized_context not in contexts:
         return True

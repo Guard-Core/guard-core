@@ -223,6 +223,8 @@ def _scan_time_remaining() -> float | None:
 
 
 _SCAN_TIME_BUDGET_EXHAUSTED_PATTERN = "scan_time_budget_exhausted"
+# The context of an uploaded file part's content, which the listed-header row skips.
+_MULTIPART_FILE_CONTENT_CONTEXT = "request_body:multipart_file"
 _EVENT_LOOP_SLICE_SECONDS = 0.002
 
 
