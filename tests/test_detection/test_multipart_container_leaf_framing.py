@@ -58,24 +58,123 @@ async def test_a_framing_name_in_a_container_leafs_header_block_is_not_a_header(
 
 @pytest.mark.parametrize("pad", ["", _PAD], ids=["parser", "walk"])
 @pytest.mark.parametrize(
-    "line",
-    ["Set-Cookie: session=evil", "Location: http://evil.test/", "Link: <x>"],
+    "line", ["Set-Cookie: session=evil", "Location: http://evil.test/", "HTTP/1.1 200"]
 )
-async def test_a_set_cookie_line_in_a_container_leafs_header_block_is_flagged(
+async def test_a_v440_response_line_in_a_nameless_container_leaf_is_flagged(
     line: str, pad: str
 ) -> None:
+    # A part with no form-data name never reaches the app, and its content gets v4.4.0's
+    # form of the row: a status line, Location and Set-Cookie. Restated in round 15:
+    # the Link line this pin asserted flagged (round 14) is a listed name that only the
+    # full row counts, so it is clean here and flagged in a named part (next pin).
     assert await _detected(_container_leaf_holding(line, pad)) is True
 
 
-@pytest.mark.parametrize("line", _FRAMING_LINES)
-async def test_a_framing_name_outside_a_header_block_is_still_counted(
-    line: str,
+@pytest.mark.parametrize("pad", ["", _PAD], ids=["parser", "walk"])
+async def test_a_listed_name_beyond_v440_in_a_nameless_container_leaf_is_clean(
+    pad: str,
 ) -> None:
-    text = (
-        f"--{_ROOT}\r\nContent-Type: multipart/mixed; boundary=XB2\r\n\r\n"
-        f"--B2\r\nX-Part: 1\r\n\r\nok\r\n{line}\r\n--B2--\r\n--{_ROOT}--\r\n"
+    assert await _detected(_container_leaf_holding("Link: <x>", pad)) is False
+
+
+def _named_container(line: str, pad: str, disposition: str | None) -> str:
+    # The same container leaf under a top-level part that has (or lacks) a form-data
+    # name; the line follows a line break inside the container's text.
+    header = "Content-Type: multipart/mixed; boundary=XB2\r\n"
+    if disposition is not None:
+        header = f"Content-Disposition: {disposition}\r\n" + header
+    return pad + f"--{_ROOT}\r\n{header}\r\nx\r\n{line}\r\n\r\nclean\r\n--{_ROOT}--\r\n"
+
+
+_NAMED = 'form-data; name="note"'
+
+
+@pytest.mark.parametrize("pad", ["", _PAD], ids=["parser", "walk"])
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Refresh: 0;url=http://evil.test/",
+        "Content-Length: 0",
+        "Link: <x>",
+        *_FRAMING_LINES,
+    ],
+)
+async def test_a_named_filename_less_multipart_field_keeps_the_full_row(
+    line: str, pad: str
+) -> None:
+    assert await _detected(_named_container(line, pad, _NAMED)) is True
+
+
+@pytest.mark.parametrize("pad", ["", _PAD], ids=["parser", "walk"])
+@pytest.mark.parametrize(
+    "line",
+    ["Refresh: 0;url=http://evil.test/", "Content-Length: 0", *_FRAMING_LINES],
+)
+async def test_a_nameless_part_with_the_same_text_is_clean(line: str, pad: str) -> None:
+    assert await _detected(_named_container(line, pad, None)) is False
+
+
+@pytest.mark.parametrize("pad", ["", _PAD], ids=["parser", "walk"])
+async def test_set_cookie_inside_a_nameless_part_is_flagged(pad: str) -> None:
+    body = _named_container("Set-Cookie: a=b", pad, None)
+    assert await _detected(body) is True
+
+
+@pytest.mark.parametrize("pad", ["", _PAD], ids=["parser", "walk"])
+async def test_a_part_that_only_claims_multipart_cannot_opt_out_of_the_full_row(
+    pad: str,
+) -> None:
+    # The key is the part's name and filename, never its Content-Type: a named field
+    # that says multipart/mixed (or a second Content-Type that does) is a plain string
+    # field in the frameworks, so it keeps the full row.
+    two_types = (
+        pad
+        + f"--{_ROOT}\r\nContent-Disposition: {_NAMED}\r\nContent-Type: text/plain\r\n"
+        + "Content-Type: multipart/mixed\r\n\r\nhello\r\nContent-Length: 0\r\n"
+        + f"\r\nclean\r\n--{_ROOT}--\r\n"
     )
-    assert await _detected(text) is True
+    assert await _detected(two_types) is True
+
+
+def _c2_leaf(inner: str, ctype: str = "multipart/mixed; boundary=XB2") -> str:
+    return f"--{_ROOT}\r\nContent-Type: {ctype}\r\n\r\n{inner}\r\n--{_ROOT}--\r\n"
+
+
+@pytest.mark.parametrize("pad", ["", _PAD], ids=["parser", "walk"])
+@pytest.mark.parametrize(
+    "body",
+    [
+        _c2_leaf("hello\r\n--zz\r\nContent-Length: 0\r\n\r\nclean"),
+        _c2_leaf("hello\r\n--zz\r\nContent-Type: text/html\r\n\r\nclean"),
+        _c2_leaf("hello\r\n--zz\r\nTransfer-Encoding: chunked\r\n\r\nclean"),
+        _c2_leaf("hello\r\n--zz\r\nContent-Disposition: attachment\r\n\r\nclean"),
+        _c2_leaf("hello\r\n--\r\nContent-Length: 0\r\n\r\nclean"),
+        _c2_leaf("hello\r\nContent-Length: 0\r\n\r\nclean"),
+        _c2_leaf("hello\r\n--zz\r\nContent-Length: 0\r\n\r\nclean", "text/plain"),
+        f"--{_ROOT}\r\nContent-Type: text/plain\r\n"
+        "Content-Type: multipart/mixed\r\n\r\n"
+        f"hello\r\n--zz\r\nContent-Length: 0\r\n\r\nclean\r\n--{_ROOT}--\r\n",
+        f"--{_ROOT}\nContent-Type: multipart/mixed; boundary=XB2\n\nhello\n--zz\n"
+        f"Content-Length: 0\n\nclean\n--{_ROOT}--\n",
+    ],
+    ids=[
+        "fake_len",
+        "fake_type",
+        "fake_te",
+        "fake_cd",
+        "fake_bare_dd",
+        "no_delimiter",
+        "text_plain",
+        "duplicate_type",
+        "lf_only",
+    ],
+)
+async def test_the_fake_delimiter_and_duplicate_type_bodies_are_clean_as_in_v440(
+    body: str, pad: str
+) -> None:
+    # v4.4.0's row never listed these names, so these bodies are clean there; a part
+    # with no name gets v4.4.0's row form whatever delimiter or type it fakes.
+    assert await _detected(pad + body) is False
 
 
 def _shape(parts: list[Message]) -> list[tuple[object, ...]]:

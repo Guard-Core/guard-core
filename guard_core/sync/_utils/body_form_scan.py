@@ -204,44 +204,11 @@ def _further_filenames(part: _MultipartPart, filenames: list[str]) -> list[str]:
     return filenames
 
 
-# A container leaf (typed multipart or message, no parts of its own) keeps the MIME
-# framing of what it holds as text: the header lines after a "--boundary" line, up to
-# the blank line, are the structure of the body, not response headers, so the listed
-# response-header row does not count these four names there (Set-Cookie, Location and
-# the other listed names are still counted, and so is each of these four anywhere else).
-_FRAMING_HEADER_BLOCK = re.compile(
-    r"(?:\A|(?<=[\r\n]))--[^\r\n]*(?:\r\n|\r|\n)((?:[^\r\n]+(?:\r\n|\r|\n))*)"
-)
-_FRAMING_NAME = re.compile(
-    r"^(content-type|content-disposition|content-length|transfer-encoding)(?=:)",
-    re.IGNORECASE | re.MULTILINE,
-)
-_SPACE_BEFORE_COLON = " "
-
-
-def _without_framing_names(payload: str) -> str:
-    # The name keeps its text and the line its place; a space before the colon, which
-    # RFC 9110 section 5.1 does not allow in a field line, is all the row needs to stop
-    # reading the line as a response header.
-    if "--" not in payload:
-        return payload
-    return _FRAMING_HEADER_BLOCK.sub(_block_without_framing_names, payload)
-
-
-def _block_without_framing_names(block: re.Match[str]) -> str:
-    start, end = block.span(1)
-    lines = _FRAMING_NAME.sub(r"\1" + _SPACE_BEFORE_COLON, block.group(1))
-    return (
-        block.group(0)[: start - block.start()]
-        + lines
-        + block.group(0)[end - block.start() :]
-    )
-
-
 class _FilePartContent(NamedTuple):
-    """The content of a part whose Content-Disposition carries a filename parameter.
+    """The content of a part that gets v4.4.0's form of the response-splitting row.
 
-    The part's own Content-Type is the sender's word, so it never marks a file.
+    Its top-level part carries a filename parameter or no form-data name; the part's
+    own Content-Type is the sender's word, so it never marks either.
     """
 
     exclusion_key: str | None
@@ -256,25 +223,39 @@ def _carries_filename_parameter(part: _MultipartPart) -> bool:
     )
 
 
+# Where a part's content gets only v4.4.0's form of the response-splitting row: the
+# enclosing top-level part carries a filename (WP-M1b) or no form-data name (a part
+# with no name never reaches the app). A named part keeps the full row whatever its
+# Content-Type says.
+_TOP_PART_ROW_ATTRIBUTE = "_top_part_gets_v440_row"
+
+
+def _gets_v440_row(top_part: _MultipartPart) -> bool:
+    return (
+        _carries_filename_parameter(top_part)
+        or top_part.get_param("name", header="content-disposition") is None
+    )
+
+
 def _part_content_entries(
     part: _MultipartPart,
     exclusion_key: str | None,
     label: str,
     filename: str | None,
     quoted_printable: bool | None = None,
-    keeps_mime_framing: bool = False,
 ) -> list[tuple[str | None, str, str]]:
     payload = getattr(part, "_payload", None)
-    payload_for_scan: object = payload
-    if isinstance(payload, str) and keeps_mime_framing:
-        payload_for_scan = _without_framing_names(payload)
-    content = _part_payload_entries(exclusion_key, label, filename, payload_for_scan)
+    content = _part_payload_entries(exclusion_key, label, filename, payload)
     content.extend(
         _quoted_printable_payload_entries(
             part, exclusion_key, label, payload, quoted_printable
         )
     )
-    if content and _carries_filename_parameter(part):
+    inherited = getattr(part, _TOP_PART_ROW_ATTRIBUTE, None)
+    if inherited is None:
+        # a part with no name is the top-level part itself, whose name is the key
+        inherited = exclusion_key is None or _carries_filename_parameter(part)
+    if content and inherited:
         return [_FilePartContent(*entry) for entry in content]
     return content
 
@@ -283,12 +264,6 @@ def _declares_quoted_printable(lowered_name: str, lowered_value: str) -> bool:
     return (
         lowered_name == "content-transfer-encoding"
         and lowered_value.strip() == "quoted-printable"
-    )
-
-
-def _declares_a_container_type(lowered_name: str, lowered_value: str) -> bool:
-    return lowered_name == "content-type" and lowered_value.lstrip().startswith(
-        ("multipart/", "message/")
     )
 
 
@@ -301,7 +276,6 @@ def _multipart_part_entries(part: _MultipartPart) -> list[tuple[str | None, str,
     filenames = [] if filename is None else [filename]
     header_entries = []
     quoted_printable = False
-    keeps_mime_framing = False
     for header_name, header_value in part.items():
         header_entries.append((exclusion_key, label, f"{header_name}: {header_value}"))
         lowered = header_value.lower()
@@ -311,7 +285,6 @@ def _multipart_part_entries(part: _MultipartPart) -> list[tuple[str | None, str,
         ):
             filenames = _further_filenames(part, filenames)
         quoted_printable |= _declares_quoted_printable(key, lowered)
-        keeps_mime_framing |= _declares_a_container_type(key, lowered)
     for each_filename in filenames:
         sanitized_filename = each_filename.replace('"', "").replace("'", "")
         entries.append((exclusion_key, label, f'filename="{sanitized_filename}"'))
@@ -323,7 +296,6 @@ def _multipart_part_entries(part: _MultipartPart) -> list[tuple[str | None, str,
             label,
             filename,
             quoted_printable,
-            keeps_mime_framing,
         )
     )
     return entries
@@ -553,14 +525,46 @@ def _without_closing_defect(leaf: Message, strip: bool) -> Message:
     return leaf
 
 
-def _leaf_message(kind: str, text: str) -> Message:
-    return _without_closing_defect(_PARSER.parsestr(text), kind == "hollow")
+def _leaf_message(kind: str, text: str, row: bool | None) -> Message:
+    leaf = _without_closing_defect(_PARSER.parsestr(text), kind == "hollow")
+    if row is not None:
+        setattr(leaf, _TOP_PART_ROW_ATTRIBUTE, row)
+    return leaf
 
 
 # Up to this many nested declarations email.feedparser parses exactly as it always has.
 # It recurses once per level and needs about 250 levels on a 256 KiB thread (3.10
 # crashes at 300), so 64 keeps a wide margin; deeper bodies go through the splitter.
 _SHALLOW_NESTING = 64
+
+
+_CONTENT_DISPOSITION = re.compile(
+    r"^content-disposition[ \t]*:([^\r\n]*(?:(?:\r\n|\r|\n)[ \t][^\r\n]*)*)",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+# form-data with one quoted name and nothing else: the common field, read without a
+# parse (no filename, and a name, so the full row).
+_PLAIN_NAMED_FIELD = re.compile(
+    r'[ \t]*form-data[ \t]*;[ \t]*name[ \t]*=[ \t]*"[^"\\\r\n]*"[ \t]*', re.IGNORECASE
+)
+
+
+def _top_part_row(chunk: str) -> bool:
+    # Only the top-level part's own header block is read, and only its disposition
+    # is parsed: no name and no filename means v4.4.0's row form for its content.
+    blank = _HEADER_BLANK_LINE.search(chunk)
+    disposition = _CONTENT_DISPOSITION.search(
+        chunk, 0, len(chunk) if blank is None else blank.start()
+    )
+    if disposition is None:
+        return True
+    if _PLAIN_NAMED_FIELD.fullmatch(disposition.group(1)):
+        return False
+    probe = Message()
+    probe["Content-Disposition"] = disposition.group(1).lstrip(" \t")
+    return _gets_v440_row(probe)
 
 
 def _split_leaf_parts(text: str, content_type: str) -> list[Message] | None:
@@ -579,21 +583,26 @@ def _split_leaf_parts(text: str, content_type: str) -> list[Message] | None:
     # a part under a block
     stack = [(top, root.get_content_subtype() == "digest", 0)]
     del top
+    row: bool | None = None
     while stack:
         parts, in_digest, in_block = stack[-1]
         if not parts:
             stack.pop()
             continue
         chunk = parts.pop()
+        if len(stack) == 1:
+            row = None
         if in_block == 1 and _MAYBE_CONTAINER.search(chunk) is None:
             # a block that names no multipart or message type is one more leaf
             kept = chunk if parts else _EOL_AT_END.sub("", chunk, count=1)
-            leaves.append(_leaf_message("leaf", kept))
+            leaves.append(_leaf_message("leaf", kept, row))
             continue
         while True:
             kind, value = _classify_part(
                 chunk, in_digest, in_block > 0, in_block == 1 and bool(parts)
             )
+            if row is None and len(stack) == 1 and kind not in ("leaf", "hollow"):
+                row = _top_part_row(chunk)
             if isinstance(value, list):
                 value.reverse()
                 stack.append(
@@ -603,7 +612,7 @@ def _split_leaf_parts(text: str, content_type: str) -> list[Message] | None:
                 chunk, in_digest, in_block = value, False, in_block and 2
                 continue
             else:
-                leaves.append(_leaf_message(kind, value))
+                leaves.append(_leaf_message(kind, value, row))
             break
     return leaves
 
@@ -662,6 +671,20 @@ def _feed_header_then_body(header: str, body: str | bytes) -> Message:
     return feeder.close()
 
 
+def _leaves_of_top_level_parts(message: Message) -> list[Message]:
+    leaves: list[Message] = []
+    for top in message.get_payload():
+        if top.is_multipart():
+            row = top.get("Content-Disposition") is None or _gets_v440_row(top)
+            for leaf in top.walk():
+                if not leaf.is_multipart():
+                    setattr(leaf, _TOP_PART_ROW_ATTRIBUTE, row)
+                    leaves.append(leaf)
+        else:
+            leaves.append(top)
+    return leaves
+
+
 def _multipart_leaf_parts(
     raw_body: str | bytes, content_type: str
 ) -> list[Message] | None:
@@ -673,7 +696,7 @@ def _multipart_leaf_parts(
         )
         if not message.is_multipart():
             return None
-        return [part for part in message.walk() if not part.is_multipart()]
+        return _leaves_of_top_level_parts(message)
     except RecursionError:
         return None
 
