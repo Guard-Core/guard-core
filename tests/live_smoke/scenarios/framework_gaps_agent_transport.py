@@ -2,6 +2,8 @@ import json
 import time
 from typing import Any
 
+import httpx
+
 from tests.live_smoke.driver import ScenarioContext, wait_until
 from tests.live_smoke.registry import scenario
 
@@ -291,5 +293,88 @@ def agent_stop_timeout_bounds_the_last_flush_of_a_stop(ctx: ScenarioContext) -> 
         wait_until(
             lambda: _held_stub_requests(ctx) == 0,
             timeout=STOP_HELD_INGEST_SECONDS + 10.0,
+        )
+        _set_agent_delay(ctx, 0.0)
+
+
+BLOCK_BUFFER_SIZE = 2
+BLOCK_TIMEOUT_SECONDS = 1.5
+BLOCK_REQUESTS = 5
+BLOCK_ANSWER_WINDOW_SECONDS = 15.0
+BLOCK_HELD_INGEST_SECONDS = 30.0
+
+BLOCK_TIMEOUT_CONFIG = {
+    "enable_agent": True,
+    "agent_api_key": AGENT_API_KEY,
+    "agent_endpoint": AGENT_ENDPOINT,
+    "agent_timeout": 60,
+    "agent_buffer_overflow_policy": "block",
+    "agent_buffer_block_timeout": BLOCK_TIMEOUT_SECONDS,
+    "agent_buffer_size": BLOCK_BUFFER_SIZE,
+    "agent_max_concurrent_flushes": 1,
+    "agent_retry_attempts": 0,
+    "agent_flush_interval": 120,
+    "auto_ban_threshold": 1000,
+    "rate_limit": 1000,
+    "excluded_detection_headers": EXCLUDED_HEADERS,
+    "smoke_workers": 1,
+}
+
+BLOCK_DROP_LINE = (
+    f"Event buffer full at maxlen={BLOCK_BUFFER_SIZE}; dropped the new event "
+    f"after buffer_block_timeout={BLOCK_TIMEOUT_SECONDS}s"
+)
+
+
+def _answer_status(ctx: ScenarioContext) -> int | None:
+    try:
+        return ctx.client.get(
+            "/basic/ip",
+            params={"q": "hello"},
+            headers=BADBOT_HEADERS,
+            timeout=BLOCK_ANSWER_WINDOW_SECONDS,
+        ).status_code
+    except httpx.TimeoutException:
+        return None
+
+
+@scenario(covers={"agent_buffer_block_timeout"}, config=BLOCK_TIMEOUT_CONFIG)
+def agent_buffer_block_timeout_drops_the_new_event_once_the_wait_ends(
+    ctx: ScenarioContext,
+) -> None:
+    # The stub holds the first flush, so its semaphore (one flush at a time) stays
+    # taken and the next two events fill the buffer for good: the one after that
+    # waits for space under the block policy until agent_buffer_block_timeout.
+    _reset_agent(ctx)
+    _set_agent_delay(ctx, BLOCK_HELD_INGEST_SECONDS)
+    mark = ctx.stack.logs.mark()
+    try:
+        statuses: list[int | None] = []
+        for _ in range(BLOCK_REQUESTS):
+            statuses.append(_answer_status(ctx))
+            if statuses[-1] is None:
+                break
+
+        dropped = wait_until(
+            lambda: [
+                line
+                for line in ctx.stack.logs.lines_since(mark)
+                if BLOCK_DROP_LINE in line
+            ],
+            timeout=BLOCK_TIMEOUT_SECONDS + 5.0,
+        )
+        assert dropped, (
+            f"agent_buffer_block_timeout={BLOCK_TIMEOUT_SECONDS} with a full "
+            f"buffer (size {BLOCK_BUFFER_SIZE}) under the block policy never "
+            f"logged {BLOCK_DROP_LINE!r}; answers {statuses}"
+        )
+        assert statuses == [403] * BLOCK_REQUESTS, (
+            "every request must still be answered while the agent buffer blocks; "
+            f"got {statuses}"
+        )
+    finally:
+        wait_until(
+            lambda: _held_stub_requests(ctx) == 0,
+            timeout=BLOCK_HELD_INGEST_SECONDS + 10.0,
         )
         _set_agent_delay(ctx, 0.0)
