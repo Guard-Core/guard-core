@@ -20,6 +20,9 @@ from guard_core.handlers._suspatterns_named_floor import (
     recon_path_is_a_probe,
     source_path_is_a_probe,
 )
+from guard_core.handlers._suspatterns_opaque_token import (
+    opaque_token_word_is_cleared,
+)
 from guard_core.handlers._suspatterns_path_code_execution import (
     absolute_path_value_is_probe,
     path_code_execution_is_injection,
@@ -183,7 +186,10 @@ def _candidate_passes_the_route_gates(
     for is_valid_threat in _VALIDATORS_BY_SOURCE.get(pattern.pattern, ()):
         if not is_valid_threat(match, context):
             return False
-    return not path_row_match_is_cleared(pattern, match, context)
+    return not (
+        path_row_match_is_cleared(pattern, match, context)
+        or opaque_token_word_is_cleared(pattern, match)
+    )
 
 
 _NAMED_FLOOR = "guard_core.handlers._suspatterns_named_floor"
