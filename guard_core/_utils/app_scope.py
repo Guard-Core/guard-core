@@ -34,6 +34,7 @@ class AppScope:
     __slots__ = (
         "config_ref",
         "agent_handler",
+        "running_agents",
         "redis_handler",
         "rule_exempt_networks",
         "cloud_store_applied",
@@ -42,6 +43,7 @@ class AppScope:
     def __init__(self, config: "SecurityConfig") -> None:
         self.config_ref = weakref.ref(config)
         self.agent_handler: AgentHandlerProtocol | None = None
+        self.running_agents: list[AgentHandlerProtocol] = []
         self.redis_handler: RedisHandlerProtocol | None = None
         self.rule_exempt_networks: tuple[_Network, ...] = ()
         self.cloud_store_applied = False
@@ -50,6 +52,24 @@ class AppScope:
     def config(self) -> "SecurityConfig | None":
         """The app's config, ``None`` once the app that owned it is gone."""
         return self.config_ref()
+
+    def adopt_agent(self, telemetry: "AgentHandlerProtocol") -> None:
+        """Serve this agent, the newest of the apps on the config, and remember it
+        so the slot can fall back to it when a later one stops."""
+        self.agent_handler = telemetry
+        if not any(running is telemetry for running in self.running_agents):
+            self.running_agents.append(telemetry)
+
+    def release_agent(self, telemetry: "AgentHandlerProtocol") -> None:
+        """Forget a stopped agent. The slot changes only when it still held that
+        one, and then falls back to another running agent of the config, if any."""
+        self.running_agents = [
+            running for running in self.running_agents if running is not telemetry
+        ]
+        if self.agent_handler is telemetry:
+            self.agent_handler = (
+                self.running_agents[-1] if self.running_agents else None
+            )
 
     def __copy__(self) -> "AppScope":
         return self

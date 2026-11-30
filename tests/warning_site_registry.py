@@ -224,6 +224,9 @@ SITES: dict[tuple[str, str], tuple[str, ...]] = {
         "check_failure_decision",
         "check_failure_decision",
     ),
+    ("core/events/_handler_stop_bound.py", "stop_within_its_bound"): (
+        "telemetry_failure",
+    ),
     ("core/events/composite_handler.py", "CompositeAgentHandler.flush_buffer"): (
         "telemetry_failure",
     ),

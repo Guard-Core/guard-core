@@ -10,6 +10,10 @@ from guard_core.sync._utils.sensitive_names import (
     masking_tracebacks,
     redacted_exception_text,
 )
+from guard_core.sync.core.events._handler_stop_bound import (
+    StopOverrun,
+    stop_within_its_bound,
+)
 from guard_core.sync.core.events.event_types import EventFilter
 
 if TYPE_CHECKING:
@@ -42,6 +46,7 @@ class CompositeAgentHandler:
         self._event_filter = event_filter or EventFilter()
         self._enricher = enricher
         self._started = False
+        self.overruns_of_last_stop: list[StopOverrun] = []
         self._failed_handlers: list[str] = []
         self._buffer_full_warned_at: OrderedDict[str, float] = OrderedDict()
         self._buffer_full_lock = threading.Lock()
@@ -131,12 +136,21 @@ class CompositeAgentHandler:
                 )
         self._started = True
 
-    def stop(self) -> None:
+    def stop(
+        self, *, report_overruns: bool = True, fallback_seconds: float | None = None
+    ) -> None:
+        overruns: list[StopOverrun] = []
         for handler in self._handlers:
             try:
-                handler.stop()
+                overran = stop_within_its_bound(
+                    handler, logger, fallback_seconds, report_overruns
+                )
             except Exception:
                 logger.exception("handler.stop failed")
+            else:
+                if overran is not None:
+                    overruns.append(overran)
+        self.overruns_of_last_stop = overruns
 
     def flush_buffer(self) -> None:
         for handler in self._handlers:
