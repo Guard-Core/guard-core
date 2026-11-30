@@ -1521,7 +1521,7 @@ SUBS: list[tuple[str, str]] = [
     (r"(?<=: )SecurityConfig(?![\w\[(.])", "SyncSecurityConfig"),
     (r"(?<=-> )SecurityConfig(?![\w\[(.])", "SyncSecurityConfig"),
     (r"(?<=\| )SecurityConfig(?![\w\[(.])", "SyncSecurityConfig"),
-    (r"(?<=\[)SecurityConfig(?=[\],])", "SyncSecurityConfig"),
+    (r"(?<=\[)SecurityConfig(?=[\],]| \| None\])", "SyncSecurityConfig"),
     (r"^(?!.*\bimport\b)(.*?, )SecurityConfig(?=[\],])", r"\1SyncSecurityConfig"),
     (r"^(?!.*\bimport\b)(.*?, )SecurityConfig(?=[\],])", r"\1SyncSecurityConfig"),
     (r"(?<=cast\()SecurityConfig(?=,)", "SyncSecurityConfig"),

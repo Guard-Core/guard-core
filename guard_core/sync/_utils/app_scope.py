@@ -64,6 +64,7 @@ _current_app_scope: ContextVar[AppScope | None] = ContextVar(
 
 
 _V = TypeVar("_V")
+_ConfigT = TypeVar("_ConfigT", bound="SyncSecurityConfig | None")
 
 
 class ScopedToApp(Generic[_V]):
@@ -171,7 +172,7 @@ class ScopedConfig(ScopedToApp["SyncSecurityConfig | None"]):
         super().__set__(instance, value)
 
 
-class WeakableConfig:
+class WeakableConfig(Generic[_ConfigT]):
     """A config attribute a module singleton can serve without owning the app.
 
     ``manager.attribute = value`` keeps the value strongly, as a plain attribute
@@ -187,16 +188,14 @@ class WeakableConfig:
     @overload
     def __get__(
         self, instance: None, owner: type | None = None
-    ) -> "WeakableConfig": ...
+    ) -> "WeakableConfig[_ConfigT]": ...
 
     @overload
-    def __get__(
-        self, instance: object, owner: type | None = None
-    ) -> "SyncSecurityConfig | None": ...
+    def __get__(self, instance: object, owner: type | None = None) -> _ConfigT: ...
 
     def __get__(
         self, instance: object | None, owner: type | None = None
-    ) -> "WeakableConfig | SyncSecurityConfig | None":
+    ) -> "WeakableConfig[_ConfigT] | SyncSecurityConfig | None":
         if instance is None:
             return self
         stored = instance.__dict__
@@ -209,7 +208,7 @@ class WeakableConfig:
         held: weakref.ref[SyncSecurityConfig] | None = stored.get(self._weak_key)
         return None if held is None else held()
 
-    def __set__(self, instance: object, value: "SyncSecurityConfig | None") -> None:
+    def __set__(self, instance: object, value: _ConfigT) -> None:
         instance.__dict__.pop(_weak_key(self._name), None)
         instance.__dict__[self._name] = value
 
@@ -247,7 +246,7 @@ def _reclaim_displaced_slot(manager: object, attribute: str) -> None:
     owner = type(manager)
     if hasattr(inspect.getattr_static(owner, attribute, None), "__set__"):
         return
-    slot = WeakableConfig()
+    slot: WeakableConfig[SyncSecurityConfig | None] = WeakableConfig()
     slot.__set_name__(owner, attribute)
     setattr(owner, attribute, slot)
 
@@ -348,7 +347,7 @@ def app_scope_of(config: "SyncSecurityConfig") -> AppScope:
     return scope
 
 
-def existing_app_scope_of(config: "SyncSecurityConfig") -> AppScope | None:
+def existing_app_scope_of(config: object) -> AppScope | None:
     found: AppScope | None = config.__dict__.get(_RECORD_ATTRIBUTE)
     return found if found is not None and found.config_ref() is config else None
 

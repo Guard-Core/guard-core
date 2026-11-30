@@ -9,7 +9,7 @@ import weakref
 from collections.abc import Awaitable, Callable, Hashable, Sequence
 from datetime import datetime, timezone
 from types import TracebackType
-from typing import TYPE_CHECKING, NoReturn, TypeGuard, cast
+from typing import TYPE_CHECKING, NoReturn, TypeGuard
 
 from typing_extensions import AsyncContextManager
 
@@ -222,7 +222,7 @@ class RedisManager(RedisOutageMixin, RedisBanStrikeMixin):
     _connect_generation = 0
     # Strong when built by hand, as in v4.4.0; the engine hands the app its
     # config once the app adopts this manager (hold_config_weakly).
-    config: SecurityConfig = cast("SecurityConfig", WeakableConfig())
+    config: WeakableConfig[SecurityConfig] = WeakableConfig()
     logger: logging.Logger
     agent_handler: redis_types.EventSink | None = None
 

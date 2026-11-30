@@ -6,7 +6,7 @@ from guard_core.models import SecurityConfig
 
 
 class _Manager:
-    config = WeakableConfig()
+    config: "WeakableConfig[SecurityConfig | None]" = WeakableConfig()
 
 
 class _NotWeaklyReferenceable:

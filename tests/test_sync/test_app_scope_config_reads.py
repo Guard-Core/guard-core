@@ -6,7 +6,7 @@ from guard_core.sync.handlers.suspatterns_handler import SusPatternsManager
 
 
 class _Manager:
-    config = WeakableConfig()
+    config: "WeakableConfig[SyncSecurityConfig | None]" = WeakableConfig()
 
 
 class _NotWeaklyReferenceable:

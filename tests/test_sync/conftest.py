@@ -24,6 +24,7 @@ from guard_core.sync._utils import body_reader
 from guard_core.sync._utils import detection_scan as _detection_scan_module
 from guard_core.sync._utils import ip_extraction as _ip_extraction_module
 from guard_core.sync._utils import rule_attribution as _rule_attribution_module
+from guard_core.sync._utils.app_scope import WeakableConfig
 from guard_core.sync.core.checks.implementations import (
     emergency_mode as _emergency_mode_module,
 )
@@ -85,7 +86,10 @@ _DetectionSingletonSnapshot = tuple[Any, Any, Any, Any, Any, Any, Any]
 _detection_singleton_snapshots: dict[int, _DetectionSingletonSnapshot] = {}
 
 _SusPatternsSnapshot = tuple[
-    SusPatternsManager | None, SyncSecurityConfig | None, list[str] | None, set[str]
+    SusPatternsManager | None,
+    WeakableConfig[SyncSecurityConfig | None] | None,
+    list[str] | None,
+    set[str],
 ]
 _sus_patterns_snapshots: dict[int, _SusPatternsSnapshot] = {}
 
