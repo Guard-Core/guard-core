@@ -2,7 +2,10 @@ from guard_core.handlers._suspatterns_file_upload import (
     _FILE_UPLOAD_BENIGN_TERMINAL_ALTERNATION,
     _FILE_UPLOAD_DOUBLE_EXT_ALTERNATION,
 )
-from guard_core.handlers._suspatterns_sources import _HTTP_SPLIT_CRLF_RE
+from guard_core.handlers._suspatterns_sources import (
+    _HTTP_SPLIT_CRLF_RE,
+    _HTTP_SPLIT_V440_HEADER_NAMES,
+)
 
 _INTERNAL_IPV4_PREFIX_RE = (
     r"(?:127(?:\.\d{1,3}){3}|10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}"
@@ -115,6 +118,12 @@ _FILE_INCLUSION_REMOTE_NULL_TERMINATED_RE = (
 )
 
 _HTTP_SPLIT_CRLF_DECODED_RE = _HTTP_SPLIT_CRLF_RE + r"(?#url-decoded view)"
+# The v4.4.0 form of the row, which the content of an uploaded file part keeps while it
+# skips the listed headers with their own value grammar.
+_HTTP_SPLIT_V440_CRLF_RE = (
+    r"[\r\n][^\S\r\n]*(?:HTTP\/[0-9.]+|(?:" + _HTTP_SPLIT_V440_HEADER_NAMES + r"):)"
+    r"(?#file part content)"
+)
 _HTTP_SPLIT_HEADER_NAME_CHARS = r"[!#$%&'*+.^_`|~0-9A-Za-z-]+"
 _HTTP_SPLIT_ANY_HEADER_NAME_RE = (
     r"[\r\n][^\S\r\n]*(?:HTTP\/[0-9.]+|" + _HTTP_SPLIT_HEADER_NAME_CHARS + r":)"

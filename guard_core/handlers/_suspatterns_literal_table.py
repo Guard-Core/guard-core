@@ -658,6 +658,7 @@ BUILTIN_REQUIRED_LITERALS: dict[str, tuple[str, ...]] = {
     "c0a1eec6aa99601d": (),
     "c232ecb7b3f6716e": ("hangelog",),
     "c2a8c9c56e358dc8": ("`",),
+    "c4140e9766589db1": ("http/", "location", "set-cookie"),
     "c45b552c944faa32": ("select",),
     "c4b4a5e5be8e8c19": ("waitfor",),
     "c5fda2f29068de85": (

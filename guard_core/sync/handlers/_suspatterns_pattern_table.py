@@ -49,6 +49,7 @@ from guard_core.sync.handlers._suspatterns_recall_rows import (
     _HTTP_SPLIT_ANY_HEADER_NAME_DECODED_RE,
     _HTTP_SPLIT_ANY_HEADER_NAME_RE,
     _HTTP_SPLIT_CRLF_DECODED_RE,
+    _HTTP_SPLIT_V440_CRLF_RE,
     _PROTO_POLLUTION_CONSTRUCTOR_PROTOTYPE_RE,
     _RECON_CHANGELOG_BARE_RE,
     _RECON_SYSTEM_PROBE_FILES_RE,
@@ -712,6 +713,7 @@ _PATTERN_DEFINITIONS: list[tuple[str, frozenset[str], str]] = [
     (_TEMPLATE_OGNL_RE, _CTX_TEMPLATE, "template"),
     (_HTTP_SPLIT_CRLF_RE, _CTX_HTTP_SPLIT, "http_split"),
     (_HTTP_SPLIT_CRLF_DECODED_RE, _CTX_HTTP_SPLIT, "http_split"),
+    (_HTTP_SPLIT_V440_CRLF_RE, _CTX_HTTP_SPLIT, "http_split"),
     (_HTTP_SPLIT_ANY_HEADER_NAME_RE, _CTX_HTTP_SPLIT_ANY_HEADER_NAME, "http_split"),
     (
         _HTTP_SPLIT_ANY_HEADER_NAME_DECODED_RE,
