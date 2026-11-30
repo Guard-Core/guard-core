@@ -427,3 +427,37 @@ def test_guards_metric_reader_is_removed_at_the_last_release_and_added_on_rejoin
         """,
     )
     _passes(result)
+
+
+def test_repeated_stop_and_start_cycles_across_both_trees_keep_one_of_each_worker() -> (
+    None
+):
+    result = _run_snippet(
+        _OTEL_PREAMBLE,
+        """
+        def workers():
+            names = [t.name for t in threading.enumerate()]
+            return (
+                sum("BatchSpanRecordProcessor" in n for n in names),
+                sum("PeriodicExportingMetricReader" in n for n in names),
+            )
+
+        async def main():
+            for cycle in range(6):
+                if cycle % 2:
+                    handler = SyncOtelHandler(Config())
+                    handler.start()
+                else:
+                    handler = OtelHandler(Config())
+                    await handler.start()
+                assert workers() == (1, 1), (cycle, "running", workers())
+                if cycle % 2:
+                    handler.stop()
+                else:
+                    await handler.stop()
+                assert workers() == (1, 0), (cycle, "stopped", workers())
+
+        asyncio.run(main())
+        """,
+    )
+    _passes(result)
