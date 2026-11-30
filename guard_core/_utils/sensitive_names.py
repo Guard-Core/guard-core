@@ -70,6 +70,7 @@ _PATTERNS = LazyPatterns(
         "_CREDENTIAL_RUN": (_CREDENTIAL_RUN_SOURCE, 0),
         "_EMAIL_DOMAIN": (r"[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){1,8}", 0),
         "_EMAIL_LOCAL_REVERSED": (r"[A-Za-z0-9._%+-]+", 0),
+        "_URL_USERINFO": (r"://([^/\s:@\"']{0,64}):[^/\s@\"']{1,128}@", 0),
         "_TOKEN_CLASS_BOUNDARY": (
             r"(?<=[a-z])(?=[A-Z])|(?<=[0-9])(?=[A-Za-z])|(?<=[A-Za-z])(?=[0-9])",
             0,
@@ -134,6 +135,13 @@ def mask_email_runs(text: str) -> str:
     return "".join(out)
 
 
+def mask_url_userinfo(text: str) -> str:
+    """``scheme://user:PASSWORD@host`` becomes ``scheme://user:[REDACTED]@host``."""
+    if "://" not in text or "@" not in text:
+        return text
+    return _PATTERNS["_URL_USERINFO"].sub(r"://\1:[REDACTED]@", text)
+
+
 def _masked_through_decoding(text: str, mask: Callable[[str], str]) -> str:
     if "%" not in text:
         return mask(text)
@@ -153,11 +161,11 @@ def mask_credential_runs(text: str) -> str:
 
 
 def _text_shapes(text: str) -> str:
-    return mask_email_runs(_credential_runs(text))
+    return mask_email_runs(mask_url_userinfo(_credential_runs(text)))
 
 
 def mask_text_shapes(text: str) -> str:
-    """Credential runs and email addresses,
+    """Credential runs, the password of a URL's userinfo and email addresses,
     also percent-encoded: what every shown text passes through."""
     return _masked_through_decoding(text, _text_shapes)
 
