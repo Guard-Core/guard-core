@@ -1631,6 +1631,52 @@ class _SecurityConfigFields(BaseModel, Generic[RequestT]):
         ),
     )
 
+    log_client_ip: Literal["full", "truncate", "hash"] = Field(
+        default="full",
+        description=(
+            "How guard log lines show the client address: 'full' (the address as it "
+            "is), 'truncate' (the /24 network of an IPv4 address, the /48 network of "
+            "an IPv6 address) or 'hash' (a keyed hash, stable across the lines of one "
+            "deployment, which needs log_ip_hash_secret). Events sent to an agent are "
+            "not changed by it."
+        ),
+    )
+
+    log_ip_hash_secret: str | None = Field(
+        default=None,
+        repr=False,
+        description=(
+            "The key of the hash that log_client_ip='hash' shows in place of the "
+            "client address. Keep it the same on every instance of one deployment, "
+            "and secret: anyone holding it can test a guessed address against a log "
+            "line."
+        ),
+    )
+
+    log_query_values: bool = Field(
+        default=False,
+        description=(
+            "Show query parameter values in the request URL of guard log lines. Off "
+            "by default since 5.0.0: the lines show the parameter names only."
+        ),
+    )
+
+    log_header_values: bool = Field(
+        default=False,
+        description=(
+            "Show header values in guard log lines. Off by default since 5.0.0: the "
+            "lines show the header names only."
+        ),
+    )
+
+    log_matched_values: bool = Field(
+        default=False,
+        description=(
+            "Show the matched attack value in the detection engine's log line. Off "
+            "by default since 5.0.0: the line shows the category and the field name."
+        ),
+    )
+
     enable_otel: bool = Field(
         default=False,
         description="Enable OpenTelemetry span/metric export (requires [otel] extra)",

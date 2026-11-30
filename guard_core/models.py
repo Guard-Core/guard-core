@@ -56,6 +56,7 @@ from guard_core._security_config_validators import (
     _is_prefix_zero_network_entry,
     _redact_blocked_user_agents_in_input,
     _reject_redos_unsafe_blocked_user_agents_at_field,
+    _require_log_ip_hash_secret,
     _require_optional_extras,
     _require_recidive_cap_covers_auto_ban,
     _resolve_geo_ip_handler,
@@ -474,6 +475,12 @@ class SecurityConfig(_SecurityConfigFields[RequestT]):
     def validate_recidive_cap(self) -> Self:
         if self.__dict__["enable_recidive"]:
             _require_recidive_cap_covers_auto_ban(self)
+        return self
+
+    @model_validator(mode="after")
+    def validate_log_ip_hash_secret(self) -> Self:
+        if self.__dict__["log_client_ip"] == "hash":
+            _require_log_ip_hash_secret(self)
         return self
 
     @model_validator(mode="after")

@@ -31,6 +31,7 @@ _AGENT_RULE_FIELDS = frozenset(
 _RECIDIVE_CAP_FIELDS = frozenset(
     {"enable_recidive", "recidive_max_duration", "auto_ban_duration"}
 )
+_LOG_IP_HASH_FIELDS = frozenset({"log_client_ip", "log_ip_hash_secret"})
 
 
 @cache
@@ -82,6 +83,10 @@ def require_cross_field_rules(
         )
 
         _require_recidive_cap_covers_auto_ban(config)
+    if changed & _LOG_IP_HASH_FIELDS:
+        from guard_core._security_config_validators import _require_log_ip_hash_secret
+
+        _require_log_ip_hash_secret(config)
     report_misconfigurations(
         config,
         [
