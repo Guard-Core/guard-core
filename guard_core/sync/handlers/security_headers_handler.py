@@ -1,6 +1,6 @@
 import logging
 import threading
-from typing import TYPE_CHECKING, cast, overload
+from typing import TYPE_CHECKING, overload
 
 from cachetools import TTLCache
 
@@ -42,15 +42,13 @@ class _SharedManagerRedisHandler(ScopedRedisHandler):
         self, instance: object, owner: type | None = None
     ) -> "_AppRedis | None": ...
 
-    def __get__(
-        self, instance: object | None, owner: type | None = None
-    ) -> "_SharedManagerRedisHandler | _AppRedis | None":
+    def __get__(self, instance: object | None, owner: type | None = None) -> object:
         if instance is None:
             return self
         if getattr(type(instance), "_instance", None) is not instance:
             held: _AppRedis | None = instance.__dict__.get(self._name)
             return held
-        return cast("_AppRedis | None", super().__get__(instance, owner))
+        return super().__get__(instance, owner)
 
 
 class ResolvedHeaders(dict[str, str]):

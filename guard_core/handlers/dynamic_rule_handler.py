@@ -6,7 +6,6 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import datetime, timezone
 from ipaddress import ip_address
-from typing import cast
 
 from guard_core._utils.app_managers import AppManagers as AppManagers
 from guard_core._utils.app_scope import (
@@ -101,7 +100,7 @@ class DynamicRuleManager(
 ):
     _instance = None
     # A WeakableConfig descriptor; instances read a SecurityConfig through it.
-    config: SecurityConfig = cast("SecurityConfig", WeakableConfig())
+    config: "WeakableConfig[SecurityConfig]" = WeakableConfig()
     agent_handler: AgentHandlerProtocol | None = None
     redis_handler: RedisHandlerProtocol | None = None
     bound_ban_manager: IPBanManager | None = None

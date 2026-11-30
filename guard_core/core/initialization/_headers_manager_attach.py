@@ -1,5 +1,3 @@
-from typing import cast
-
 from guard_core._utils.app_scope import existing_app_scope_of
 from guard_core._utils.config_registry import REDIS_HANDLERS
 from guard_core.handlers.redis_handler import (
@@ -32,7 +30,7 @@ async def attach_security_headers_manager_to_redis(
 
 def _redis_handler_of_the_app(config: object) -> object | None:
     try:
-        scope = existing_app_scope_of(cast("SecurityConfig", config))
+        scope = existing_app_scope_of(config)
     except AttributeError:
         return None
     return None if scope is None else scope.redis_handler

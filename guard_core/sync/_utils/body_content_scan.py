@@ -1,9 +1,9 @@
 import re
-from collections import Counter
-from collections.abc import Collection, Iterator, Mapping
+from collections import Counter, deque
+from collections.abc import Collection, Iterator, Mapping, MutableSequence
 from contextlib import contextmanager
 from operator import itemgetter
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 from urllib.parse import parse_qsl
 
 from guard_core.protocols.request_protocol import GuardRequestHeaders
@@ -470,14 +470,15 @@ class _CookieTail(str):
     __slots__ = ()
 
 
-# The default record of the later Cookie pairs is an empty tuple: `+=` extends the
-# caller's list in place and only rebinds the tuple, so a call that passes no list
-# keeps nothing and no per-request None test is paid.
-_NO_RECORD = cast("list[str]", ())
+# The default record of the later Cookie pairs is a deque that holds nothing
+# (maxlen 0): `+=` extends the caller's list in place and this one discards what it
+# is given, so a call that passes no list keeps nothing and no per-request None test
+# is paid.
+_NO_RECORD: deque[str] = deque((), 0)
 
 
 def _header_items_to_scan(
-    headers: GuardRequestHeaders, later_cookie_pairs: list[str] = _NO_RECORD
+    headers: GuardRequestHeaders, later_cookie_pairs: MutableSequence[str] = _NO_RECORD
 ) -> Iterator[tuple[str, str]]:
     first_cookie_pair_seen = False
     for key, value in headers.items():
