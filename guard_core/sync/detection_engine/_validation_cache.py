@@ -27,9 +27,15 @@ from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _version
 from pathlib import Path
 
+from guard_core.sync._utils.sensitive_names import (
+    masking_tracebacks,
+    redacted_exception_text,
+)
 from guard_core.sync.detection_engine.cache_stats import CacheStats, build_cache_stats
 
-logger = logging.getLogger("guard_core.sync.detection_engine._validation_cache")
+logger = masking_tracebacks(
+    logging.getLogger("guard_core.sync.detection_engine._validation_cache")
+)
 
 
 def _engine_version() -> str:
@@ -140,7 +146,10 @@ class PatternValidationCache:
         except FileNotFoundError:
             return
         except OSError as e:
-            logger.warning("Pattern validation cache unreadable, ignoring: %s", e)
+            logger.warning(
+                "Pattern validation cache unreadable, ignoring: %s",
+                redacted_exception_text(e),
+            )
             return
         try:
             data = json.loads(raw)
@@ -151,7 +160,10 @@ class PatternValidationCache:
                 if _is_current_entry(entry, self._validator_tag, self._engine_version):
                     entries[str(key)] = entry
         except (ValueError, TypeError) as e:
-            logger.warning("Pattern validation cache corrupt, starting empty: %s", e)
+            logger.warning(
+                "Pattern validation cache corrupt, starting empty: %s",
+                redacted_exception_text(e),
+            )
             return
         self._entries = entries
 
@@ -205,7 +217,9 @@ class PatternValidationCache:
                     pass
                 raise
         except OSError as e:
-            logger.warning("Pattern validation cache write failed: %s", e)
+            logger.warning(
+                "Pattern validation cache write failed: %s", redacted_exception_text(e)
+            )
 
     def __len__(self) -> int:
         with self._lock:

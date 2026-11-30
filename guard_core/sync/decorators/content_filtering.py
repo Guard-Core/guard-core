@@ -4,6 +4,7 @@ from collections.abc import Callable
 from guard_core._misconfiguration_kinds import K_MAX_REQUEST_SIZE_ZERO, kinds_log_extra
 from guard_core.models import SyncSecurityConfig
 from guard_core.protocols.response_protocol import GuardResponse
+from guard_core.sync._utils.sensitive_names import masking_tracebacks
 from guard_core.sync.decorators.base import (
     BaseSecurityMixin,
     GuardedParams,
@@ -72,7 +73,9 @@ class ContentFilteringMixin(BaseSecurityMixin):
             func: Callable[GuardedParams, GuardedReturn],
         ) -> Callable[GuardedParams, GuardedReturn]:
             if size_bytes == 0:
-                logging.getLogger("guard_core.sync.decorators").warning(
+                masking_tracebacks(
+                    logging.getLogger("guard_core.sync.decorators")
+                ).warning(
                     "max_request_size(0) on %s: 0 now refuses any request body; "
                     "use None for no limit",
                     getattr(func, "__qualname__", repr(func)),

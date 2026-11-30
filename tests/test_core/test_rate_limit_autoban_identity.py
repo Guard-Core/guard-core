@@ -6,7 +6,7 @@ from guard_core.core.checks.factory import build_default_pipeline
 from guard_core.core.checks.implementations import rate_limit as rate_limit_module
 from guard_core.core.checks.pipeline import SecurityCheckPipeline
 from guard_core.decorators import SecurityDecorator
-from guard_core.handlers.ipban_handler import ip_ban_manager
+from guard_core.handlers.ipban_handler import IPBanManager, ip_ban_manager
 from guard_core.models import SecurityConfig
 from tests.conftest import MockGuardRequest
 from tests.test_core.conftest import build_middleware
@@ -54,11 +54,13 @@ async def test_a_peerless_client_is_rate_limited_and_never_turned_into_a_500(
 ) -> None:
     banned: list[str] = []
 
-    async def record_ban(ip: str, *args: object, **kwargs: object) -> bool:
+    async def record_ban(
+        _self: object, ip: str, *args: object, **kwargs: object
+    ) -> bool:
         banned.append(ip)
         return True
 
-    monkeypatch.setattr(ip_ban_manager, "_ban_ip_escalating", record_ban)
+    monkeypatch.setattr(IPBanManager, "_ban_ip_escalating", record_ban)
     pipeline = _global_pipeline(SecurityConfig(**GLOBAL_LIMIT_1))
 
     statuses = await _statuses(pipeline, None, 5)
@@ -88,7 +90,7 @@ async def test_an_exception_from_ban_ip_keeps_the_429(
     async def explode(*args: object, **kwargs: object) -> bool:
         raise RuntimeError("ban store down")
 
-    monkeypatch.setattr(ip_ban_manager, "_ban_ip_escalating", explode)
+    monkeypatch.setattr(IPBanManager, "_ban_ip_escalating", explode)
     pipeline = _global_pipeline(SecurityConfig(**GLOBAL_LIMIT_1))
 
     with caplog.at_level(logging.ERROR):
@@ -107,3 +109,7 @@ async def test_every_peerless_client_shares_one_rate_limit_bucket() -> None:
 
     assert first_connection == [None]
     assert second_connection == [429]
+
+
+async def test_the_shared_manager_keeps_no_patched_ban() -> None:
+    assert "_ban_ip_escalating" not in vars(ip_ban_manager)

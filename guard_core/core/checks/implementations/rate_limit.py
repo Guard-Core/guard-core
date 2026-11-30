@@ -12,6 +12,7 @@ from guard_core._utils.ip_extraction import (
 from guard_core._utils.nat64 import nat64_table_of
 from guard_core._utils.rule_attribution import rate_limit_attribution
 from guard_core._utils.rule_attribution_shared import Stamp
+from guard_core._utils.sensitive_names import redacted_exception_text
 from guard_core.core.checks._ban_flow import BanFlow
 from guard_core.core.checks._pending_ban import PendingBan, resolve_pending_ban
 from guard_core.core.checks._rate_limit_ban_first import (
@@ -253,7 +254,7 @@ class RateLimitCheck(SecurityCheck):
             self.logger.warning(
                 "Shared rate-limit violation counter unavailable, counting this "
                 "violation in this process only: %s",
-                error,
+                redacted_exception_text(error, self.config),
             )
             return None
 

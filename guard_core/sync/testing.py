@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from ipaddress import ip_network
 from typing import TYPE_CHECKING, NamedTuple, TypedDict
 
+from guard_core.sync._utils.sensitive_names import redacted_exception_text
 from guard_core.sync.decorators.base import (
     _LIVE_DECORATORS,
     _ROUTE_ID_LOCK,
@@ -173,7 +174,8 @@ class OfflineCloudIpStore:
                 ip_network(entry)
             except ValueError as error:
                 raise ValueError(
-                    f"OfflineCloudIpStore entry {entry!r} is not a network: {error}"
+                    f"OfflineCloudIpStore entry {entry!r} is not a network: "
+                    f"{redacted_exception_text(error)}"
                 ) from None
         self._ranges = frozenset(ranges)
 

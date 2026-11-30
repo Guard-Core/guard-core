@@ -11,6 +11,7 @@ from guard_core.sync._utils.app_scope import (
     in_app_scope,
 )
 from guard_core.sync._utils.nat64 import nat64_table_of
+from guard_core.sync._utils.sensitive_names import redacted_exception_text
 from guard_core.sync.handlers._dynamic_rule_persistence import BAN_FLOORS_NAMESPACE
 from guard_core.sync.handlers._ipban_cache import _Network
 from guard_core.sync.handlers._ipban_coverage import NetworkCoverage
@@ -138,7 +139,11 @@ class IpBanQueryMixin(
         except Exception as e:
             if strict:
                 raise
-            self.logger.warning("Redis strikes of %s could not be cleared: %s", ip, e)
+            self.logger.warning(
+                "Redis strikes of %s could not be cleared: %s",
+                ip,
+                redacted_exception_text(e, self.config),
+            )
 
     def forget_strikes_of_ip(self, ip: str, strict: bool = False) -> None:
         self._forget_strikes(_canonicalize_ip(ip, nat64_table_of(self.config)), strict)
@@ -166,7 +171,8 @@ class IpBanQueryMixin(
             if strict:
                 raise
             self.logger.warning(
-                "Redis strikes inside a range could not be cleared: %s", e
+                "Redis strikes inside a range could not be cleared: %s",
+                redacted_exception_text(e, self.config),
             )
 
     def _forget_recidive_inside(self, coverage: NetworkCoverage) -> None:
@@ -199,7 +205,10 @@ class IpBanQueryMixin(
         try:
             self._unlink_prefixed(self.redis_handler, _STRIKE_PATTERNS)
         except Exception as e:
-            self.logger.warning("Redis strikes could not be cleared: %s", e)
+            self.logger.warning(
+                "Redis strikes could not be cleared: %s",
+                redacted_exception_text(e, self.config),
+            )
 
     def _unlink_prefixed(
         self, redis_handler: SyncRedisHandlerProtocol, patterns: Iterable[str]
@@ -265,7 +274,10 @@ class IpBanQueryMixin(
                     if batch:
                         self._unlink_with_version_bump(redis_handler, conn, batch)
         except Exception as e:
-            self.logger.warning("Redis unban of whitelisted ranges failed: %s", e)
+            self.logger.warning(
+                "Redis unban of whitelisted ranges failed: %s",
+                redacted_exception_text(e, self.config),
+            )
         return removed
 
     def unban_ip(

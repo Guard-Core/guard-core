@@ -224,8 +224,8 @@ def test_a_dynamic_rule_ban_from_the_second_app_uses_its_own_handlers(
         seen["config"] = ban_manager.config
         return True
 
-    monkeypatch.setattr(ban_manager, "is_ip_banned", not_banned)
-    monkeypatch.setattr(ban_manager, "ban_ip", record_ban)
+    monkeypatch.setattr(IPBanManager, "is_ip_banned", not_banned)
+    monkeypatch.setattr(IPBanManager, "ban_ip", record_ban)
     second_rules.force_update()
 
     assert seen["redis"] is second.redis
@@ -438,10 +438,11 @@ def test_an_unscoped_ban_on_a_shared_manager_is_refused_when_any_app_refuses(
     caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(_ipban_sharing, "_warned_about_unscoped_calls", False)
-    _, _, ban = _two_apps("wp136-m3r:")
+    first, second, ban = _two_apps("wp136-m3r:")
     with caplog.at_level(logging.WARNING):
         assert ban.ban_ip(PROXY, 60) is False
         assert ban.ban_ip(PROXY, 60) is False
+    assert first.config is not second.config
     warnings = [
         r.getMessage() for r in caplog.records if "no app in scope" in r.getMessage()
     ]
@@ -653,3 +654,8 @@ def test_the_rate_limit_feed_uses_the_callers_config_for_a_stored_ban() -> None:
         ban.unban_ip(PROXY, config=second.config)
         first.redis.close()
         second.redis.close()
+
+
+def test_the_shared_manager_keeps_no_patched_ban_methods() -> None:
+    shared = ip_ban_manager_for(SyncSecurityConfig())
+    assert sorted({"is_ip_banned", "ban_ip"} & set(vars(shared))) == []

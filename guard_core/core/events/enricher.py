@@ -6,6 +6,7 @@ import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from guard_core._utils.sensitive_names import masking_tracebacks
 from guard_core.core.events.event_types import (
     ENRICHMENT_KEY_BEHAVIOR_KEY,
     ENRICHMENT_KEY_DEPLOYMENT_ENV,
@@ -66,7 +67,7 @@ if TYPE_CHECKING:
     from guard_core.models import SecurityConfig
     from guard_core.protocols.agent_protocol import AgentHandlerProtocol
 
-logger = logging.getLogger("guard_core.enricher")
+logger = masking_tracebacks(logging.getLogger("guard_core.enricher"))
 
 
 _THREAT_SCORE_MAP: dict[str, int] = {

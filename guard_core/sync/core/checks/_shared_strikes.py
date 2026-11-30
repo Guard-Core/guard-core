@@ -4,6 +4,10 @@ from collections.abc import Callable, Collection
 from typing import TYPE_CHECKING, NamedTuple
 
 from guard_core._redis_enablement import redis_is_configured
+from guard_core.sync._utils.sensitive_names import (
+    masking_tracebacks,
+    redacted_exception_text,
+)
 from guard_core.sync.core.checks._ban_flow import BanFlow
 from guard_core.sync.protocols.redis_protocol import SyncRedisHandlerProtocol
 from guard_core.sync.protocols.request_protocol import SyncGuardRequest
@@ -13,7 +17,9 @@ if TYPE_CHECKING:
         SyncGuardMiddlewareProtocol,
     )
 
-_logger = logging.getLogger("guard_core.sync.core.checks.shared_strikes")
+_logger = masking_tracebacks(
+    logging.getLogger("guard_core.sync.core.checks.shared_strikes")
+)
 
 
 def strike_categories(categories: str | Collection[str]) -> Collection[str]:
@@ -125,7 +131,7 @@ def record_shared_detection_strikes(
         _logger.warning(
             "Shared detection strike counter unavailable, counting this "
             "detection strike in this process only: %s",
-            error,
+            redacted_exception_text(error),
         )
         return None
     return SharedStrikes(counts, total, violations)
@@ -144,7 +150,7 @@ def forget_shared_detection_strikes(
             "Shared detection strike counters of %s could not be cleared after "
             "the ban, they expire on their own: %s",
             client_ip,
-            error,
+            redacted_exception_text(error),
         )
 
 
@@ -159,7 +165,7 @@ def read_shared_detection_categories(
         _logger.warning(
             "Shared detection categories unavailable, using the categories this "
             "process saw: %s",
-            error,
+            redacted_exception_text(error),
         )
         return None
     return categories

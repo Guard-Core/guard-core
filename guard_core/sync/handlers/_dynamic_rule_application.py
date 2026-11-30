@@ -8,6 +8,7 @@ from guard_core.sync._utils.nat64 import nat64_table_of
 from guard_core.sync._utils.pattern_source_redaction import (
     _redact_pattern_source_of_app,
 )
+from guard_core.sync._utils.sensitive_names import redacted_exception_text
 from guard_core.sync.handlers._dynamic_rule_events import DynamicRuleEventSenderMixin
 from guard_core.sync.handlers._dynamic_rule_intake import RunStopped
 from guard_core.sync.handlers._dynamic_rule_plan import DynamicRulePlan
@@ -131,7 +132,10 @@ class DynamicRuleApplicationMixin(DynamicRuleEventSenderMixin):
             try:
                 outcome = ip_ban_manager.revoke_rule_ban(ip)
             except Exception as e:
-                self.logger.error(f"Failed to revoke IP ban {ip}: {e}")
+                self.logger.error(
+                    f"Failed to revoke IP ban {ip}: "
+                    f"{redacted_exception_text(e, self.config)}"
+                )
                 continue
             revoked.append((ip, outcome))
             if outcome in _LIFTED:
@@ -155,7 +159,10 @@ class DynamicRuleApplicationMixin(DynamicRuleEventSenderMixin):
                     f"{_redact_pattern_source_of_app(pattern, targets.config)}"
                 )
             except Exception as e:
-                self.logger.error(f"Failed to revoke suspicious pattern: {e}")
+                self.logger.error(
+                    f"Failed to revoke suspicious pattern: "
+                    f"{redacted_exception_text(e, self.config)}"
+                )
 
     def _apply_ip_bans(
         self,
@@ -173,7 +180,9 @@ class DynamicRuleApplicationMixin(DynamicRuleEventSenderMixin):
             try:
                 self._ban_rule_ip(ip, duration, created, skipped, targets)
             except Exception as e:
-                self.logger.error(f"Failed to ban IP {ip}: {e}")
+                self.logger.error(
+                    f"Failed to ban IP {ip}: {redacted_exception_text(e, self.config)}"
+                )
 
     def _ban_rule_ip(
         self,
@@ -210,14 +219,20 @@ class DynamicRuleApplicationMixin(DynamicRuleEventSenderMixin):
                 ip_ban_manager.unban_inside(ranges)
                 ip_ban_manager.forget_strikes_inside(ranges)
             except Exception as e:
-                self.logger.error(f"Failed to whitelist ranges {ranges}: {e}")
+                self.logger.error(
+                    f"Failed to whitelist ranges {ranges}: "
+                    f"{redacted_exception_text(e, self.config)}"
+                )
         for ip in ip_list:
             try:
                 if "/" not in ip:
                     ip_ban_manager.unban_ip(ip, reason="dynamic_rule_whitelist")
                 self.logger.info(f"Dynamic rule: Whitelisted IP {ip}")
             except Exception as e:
-                self.logger.error(f"Failed to whitelist IP {ip}: {e}")
+                self.logger.error(
+                    f"Failed to whitelist IP {ip}: "
+                    f"{redacted_exception_text(e, self.config)}"
+                )
 
     def _apply_pattern_rules(
         self,
@@ -294,7 +309,10 @@ class DynamicRuleApplicationMixin(DynamicRuleEventSenderMixin):
         try:
             owned.extend(ip_ban_manager.owned_rule_ban_targets())
         except Exception as e:
-            self.logger.error(f"Failed to list the bans a dynamic rule owns: {e}")
+            self.logger.error(
+                f"Failed to list the bans a dynamic rule owns: "
+                f"{redacted_exception_text(e, self.config)}"
+            )
         return [ip for ip in dict.fromkeys(owned) if ip not in listed]
 
     def _revoke_all_owned(self) -> None:

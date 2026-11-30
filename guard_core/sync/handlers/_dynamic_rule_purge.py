@@ -12,6 +12,7 @@ from guard_core._misconfiguration_kinds import (
     kinds_log_extra,
 )
 from guard_core.models import SyncSecurityConfig
+from guard_core.sync._utils.sensitive_names import redacted_exception_text
 from guard_core.sync.handlers._dynamic_rule_persistence import (
     DYNAMIC_RULES_REDIS_NAMESPACE,
     PURGED_MARKER_KEY,
@@ -141,7 +142,10 @@ class DynamicRulePurgeMixin:
         try:
             rules, (_bans, patterns) = self._reconcile_snapshot(payload, full_payload)
         except Exception as error:
-            self.logger.error(f"Unusable last-known snapshot while purging: {error}")
+            self.logger.error(
+                f"Unusable last-known snapshot while purging: "
+                f"{redacted_exception_text(error, self.config)}"
+            )
             return None
         if (rules.rule_id, rules.version) != (rule_id, version):
             return None
@@ -158,7 +162,10 @@ class DynamicRulePurgeMixin:
             try:
                 removed += int(patterns_manager.remove_pattern(pattern))
             except Exception as error:
-                self.logger.error(f"Failed to remove a purged pattern: {error}")
+                self.logger.error(
+                    f"Failed to remove a purged pattern: "
+                    f"{redacted_exception_text(error, self.config)}"
+                )
         self._owned_patterns = [p for p in self._owned_patterns if p not in patterns]
         self._refresh_attribution()
         return removed
@@ -188,7 +195,8 @@ class DynamicRulePurgeMixin:
             )
         except Exception as error:
             self.logger.error(
-                f"Failed to write the dynamic rules purge marker: {error}"
+                f"Failed to write the dynamic rules purge marker: "
+                f"{redacted_exception_text(error, self.config)}"
             )
         return marker
 
@@ -211,7 +219,10 @@ class DynamicRulePurgeMixin:
                 datetime.fromisoformat(data["purged_at"]),
             )
         except Exception as error:
-            self.logger.error(f"Unusable dynamic rules purge marker, ignored: {error}")
+            self.logger.error(
+                f"Unusable dynamic rules purge marker, ignored: "
+                f"{redacted_exception_text(error, self.config)}"
+            )
             return None
 
     def _clear_purge_marker(self) -> None:
@@ -226,7 +237,8 @@ class DynamicRulePurgeMixin:
             )
         except Exception as error:
             self.logger.error(
-                f"Failed to clear the dynamic rules purge marker: {error}"
+                f"Failed to clear the dynamic rules purge marker: "
+                f"{redacted_exception_text(error, self.config)}"
             )
 
     def _holds_purged_rules(self, marker: PurgeMarker) -> bool:
@@ -259,7 +271,10 @@ class DynamicRulePurgeMixin:
             try:
                 patterns_manager.remove_pattern(pattern)
             except Exception as error:
-                self.logger.error(f"Failed to remove a purged pattern: {error}")
+                self.logger.error(
+                    f"Failed to remove a purged pattern: "
+                    f"{redacted_exception_text(error, self.config)}"
+                )
         self.logger.info(
             f"Dynamic rule {marker.rule_id} v{marker.version} was purged; "
             "this worker restored its base config"
@@ -285,7 +300,10 @@ class DynamicRulePurgeMixin:
         try:
             status = get_status()
         except Exception as error:
-            self.logger.error(f"Failed to read the agent status: {error}")
+            self.logger.error(
+                f"Failed to read the agent status: "
+                f"{redacted_exception_text(error, self.config)}"
+            )
             return None
         return status if hasattr(status, "rules_last_checked") else None
 

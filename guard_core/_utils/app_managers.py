@@ -21,6 +21,7 @@ from guard_core._utils.app_scope import (
     remember_state_before_the_first_app,
 )
 from guard_core._utils.config_registry import ConfigHandlerRegistry
+from guard_core._utils.sensitive_names import masking_tracebacks
 
 if TYPE_CHECKING:
     from guard_core._security_config_fields import RequestT
@@ -169,7 +170,7 @@ def _warn_split_connection(
     from guard_core.handlers.redis_handler import _redact_redis_url
 
     differences = _connection_differences(first_key, second_key)
-    logging.getLogger("guard_core.handlers.app_managers").warning(
+    masking_tracebacks(logging.getLogger("guard_core.handlers.app_managers")).warning(
         "Two apps use the Redis prefix %r on different Redis connections (%s and "
         "%s): each keeps its own in-process managers and they share state only "
         "through Redis.",

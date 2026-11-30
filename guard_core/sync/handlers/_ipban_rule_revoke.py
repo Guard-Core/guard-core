@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from guard_core.sync._utils.nat64 import nat64_table_of
 from guard_core.sync._utils.sampling import PerApp, SampledKeys, observe_sampled_key
+from guard_core.sync._utils.sensitive_names import redacted_exception_text
 from guard_core.sync.handlers._ipban_cache import _BanStore, _Network
 from guard_core.sync.handlers._ipban_events import IpBanEventMixin
 from guard_core.sync.handlers._ipban_rule_exempt import rule_ban_target
@@ -120,7 +121,10 @@ class IpBanRuleRevokeMixin(IpBanVersionMixin, IpBanEventMixin):
         except Exception as error:
             verdict = False
             if _sample_attribution_failure(self.config):
-                self.logger.warning("Ban attribution skipped, Redis failed: %s", error)
+                self.logger.warning(
+                    "Ban attribution skipped, Redis failed: %s",
+                    redacted_exception_text(error, self.config),
+                )
         if len(self._rule_owner_answers) >= _MAX_OWNER_ANSWERS:
             self._rule_owner_answers.clear()
         self._rule_owner_answers[member] = (verdict, self._ban_version_seen, now)

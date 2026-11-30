@@ -7,6 +7,7 @@ from cachetools import TTLCache
 from guard_core._redis_enablement import redis_is_configured
 from guard_core._security_headers_override import OverrideRecord
 from guard_core._utils.app_scope import ScopedRedisHandler
+from guard_core._utils.sensitive_names import masking_tracebacks
 from guard_core.handlers._security_headers_cache import (
     HotHeadersCache,
     SecurityHeadersCacheMixin,
@@ -123,7 +124,9 @@ class SecurityHeadersManager(
         self.headers_cache = HotHeadersCache(maxsize=1000, ttl=300)
         self.redis_handler = None
         self.agent_handler = None
-        self.logger = logging.getLogger("guard_core.handlers.security_headers")
+        self.logger = masking_tracebacks(
+            logging.getLogger("guard_core.handlers.security_headers")
+        )
         self.enabled = True
         self.custom_headers = {}
         self.csp_config = None

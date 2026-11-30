@@ -21,13 +21,14 @@ from guard_core._misconfiguration_kinds import (
 from guard_core._security_config_fields import DEFAULT_EXCLUDE_PATHS
 from guard_core._security_headers_defaults import unknown_security_headers_keys
 from guard_core._utils.sampling import PerApp, WarnedKeys
+from guard_core._utils.sensitive_names import masking_tracebacks
 from guard_core.exceptions import MisconfigurationError
 
 if TYPE_CHECKING:
     from guard_core._security_config_fields import RequestT
     from guard_core.models import SecurityConfig
 
-config_logger = logging.getLogger("guard_core.models")
+config_logger = masking_tracebacks(logging.getLogger("guard_core.models"))
 
 FLAG_NAME = "fail_on_misconfiguration"
 

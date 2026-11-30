@@ -6,6 +6,10 @@ from collections import OrderedDict
 from typing import TYPE_CHECKING, Protocol
 
 from guard_core.sync._utils.sampling import observe_sampled_key
+from guard_core.sync._utils.sensitive_names import (
+    masking_tracebacks,
+    redacted_exception_text,
+)
 from guard_core.sync.core.events._handler_stop_bound import (
     StopOverrun,
     stop_within_its_bound,
@@ -20,7 +24,7 @@ if TYPE_CHECKING:
     )
     from guard_core.sync.protocols.redis_protocol import SyncRedisHandlerProtocol
 
-logger = logging.getLogger("guard_core")
+logger = masking_tracebacks(logging.getLogger("guard_core"))
 
 _BUFFER_FULL_WARNING_WINDOW_SECONDS = 300.0
 
@@ -71,7 +75,7 @@ class CompositeAgentHandler:
             kind,
             kind,
             int(_BUFFER_FULL_WARNING_WINDOW_SECONDS),
-            error,
+            redacted_exception_text(error),
         )
 
     @property
@@ -125,7 +129,11 @@ class CompositeAgentHandler:
                 handler.start()
             except Exception as e:
                 self._failed_handlers.append(handler_name)
-                logger.error("Handler %s failed to start: %s", handler_name, e)
+                logger.error(
+                    "Handler %s failed to start: %s",
+                    handler_name,
+                    redacted_exception_text(e),
+                )
         self._started = True
 
     def stop(

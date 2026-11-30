@@ -8,6 +8,7 @@ import weakref
 from typing import TYPE_CHECKING
 
 from guard_core._redis_client_loop import EventLoop
+from guard_core._utils.sensitive_names import masking_tracebacks
 
 if TYPE_CHECKING:
     from redis import Redis as SyncRedis
@@ -51,7 +52,7 @@ def _drop_connection_sockets(client: Redis) -> None:
 _pending_lock = threading.Lock()
 _pending: dict[int, tuple[Redis, weakref.ref[EventLoop]]] = {}
 _pending_ids = itertools.count()
-_logger = logging.getLogger(__name__)
+_logger = masking_tracebacks(logging.getLogger(__name__))
 
 
 def _drop_once_and_survive_failure(client: Redis) -> None:

@@ -1,6 +1,10 @@
 import ipaddress
 import logging
 
+from guard_core.sync._utils.sensitive_names import (
+    masking_tracebacks,
+    redacted_exception_text,
+)
 from guard_core.sync.handlers._cloud_prefix_parse import (
     log_rejected_prefixes,
     parse_prefix_or_note,
@@ -14,7 +18,7 @@ from guard_core.sync.handlers._cloud_range_urls import (
 )
 from guard_core.sync.handlers._cloud_total_deadline import get_within_total
 
-logger = logging.getLogger("guard_core.sync.handlers.cloud")
+logger = masking_tracebacks(logging.getLogger("guard_core.sync.handlers.cloud"))
 
 
 def fetch_aws_ip_ranges() -> tuple[
@@ -45,7 +49,7 @@ def fetch_aws_ip_ranges() -> tuple[
         log_rejected_prefixes("AWS", rejected)
         return networks, regions
     except Exception as e:
-        logger.error(f"Failed to fetch AWS IP ranges: {str(e)}")
+        logger.error(f"Failed to fetch AWS IP ranges: {redacted_exception_text(e)}")
         return set(), {}
 
 
@@ -76,7 +80,7 @@ def fetch_gcp_ip_ranges() -> tuple[
         log_rejected_prefixes("GCP", rejected)
         return networks, regions
     except Exception as e:
-        logger.error(f"Failed to fetch GCP IP ranges: {str(e)}")
+        logger.error(f"Failed to fetch GCP IP ranges: {redacted_exception_text(e)}")
         return set(), {}
 
 
@@ -111,7 +115,9 @@ def fetch_digitalocean_ip_ranges() -> set[
     try:
         return _fetch_csv_prefix_networks(DIGITALOCEAN_RANGES_URL)
     except Exception as e:
-        logger.error(f"Failed to fetch DigitalOcean IP ranges: {str(e)}")
+        logger.error(
+            f"Failed to fetch DigitalOcean IP ranges: {redacted_exception_text(e)}"
+        )
         return set()
 
 
@@ -119,7 +125,7 @@ def fetch_linode_ip_ranges() -> set[ipaddress.IPv4Network | ipaddress.IPv6Networ
     try:
         return _fetch_csv_prefix_networks(LINODE_RANGES_URL)
     except Exception as e:
-        logger.error(f"Failed to fetch Linode IP ranges: {str(e)}")
+        logger.error(f"Failed to fetch Linode IP ranges: {redacted_exception_text(e)}")
         return set()
 
 
@@ -143,5 +149,5 @@ def fetch_vultr_ip_ranges() -> set[ipaddress.IPv4Network | ipaddress.IPv6Network
                 continue
         return networks
     except Exception as e:
-        logger.error(f"Failed to fetch Vultr IP ranges: {str(e)}")
+        logger.error(f"Failed to fetch Vultr IP ranges: {redacted_exception_text(e)}")
         return set()

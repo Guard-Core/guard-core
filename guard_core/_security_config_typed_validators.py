@@ -2,6 +2,8 @@ from typing import TypeVar
 
 from pydantic import TypeAdapter, ValidationError
 
+from guard_core._utils.sensitive_names import redacted_exception_text
+
 _Validated = TypeVar("_Validated")
 
 
@@ -11,7 +13,9 @@ def _validate_typed_collection_field_value(
     try:
         return adapter.validate_python(v)
     except ValidationError as exc:
-        raise ValueError(f"{field_name} is invalid: {exc}") from exc
+        raise ValueError(
+            f"{field_name} is invalid: {redacted_exception_text(exc)}"
+        ) from exc
 
 
 _STR_LIST_ADAPTER: TypeAdapter[list[str]] = TypeAdapter(list[str])

@@ -19,6 +19,7 @@ from guard_core.models import BehaviorRuleConfig, SyncSecurityConfig
 from guard_core.protocols.response_protocol import GuardResponse
 from guard_core.sync._utils.identity_hash import _hash_identity_segment
 from guard_core.sync._utils.lru_store import _lru_pop_or_create
+from guard_core.sync._utils.sensitive_names import masking_tracebacks
 from guard_core.sync.handlers._behavior_action_dispatch import (
     BehaviorActionDispatchMixin,
 )
@@ -120,7 +121,9 @@ class BehaviorTracker(
 ):
     def __init__(self, config: SyncSecurityConfig):
         self.config = config
-        self.logger = logging.getLogger("guard_core.sync.handlers.behavior")
+        self.logger = masking_tracebacks(
+            logging.getLogger("guard_core.sync.handlers.behavior")
+        )
         self.usage_counts: dict[str, dict[str, list[float]]] = defaultdict(
             lambda: defaultdict(list)
         )

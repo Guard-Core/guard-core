@@ -15,6 +15,7 @@ from guard_core._misconfiguration import (
     report_misconfigurations,
 )
 from guard_core._misconfiguration_kinds import Problem
+from guard_core._utils.sensitive_names import masking_tracebacks
 from guard_core.decorators.route_config import (
     _REVISION_EXEMPT_ATTRS,
     _TRACKED_DICT_FIELDS,
@@ -169,7 +170,7 @@ class BaseSecurityDecorator:
         report_misconfiguration(
             self.config,
             problem,
-            logger=logging.getLogger("guard_core.decorators"),
+            logger=masking_tracebacks(logging.getLogger("guard_core.decorators")),
             stacklevel=4,
         )
 
@@ -177,7 +178,7 @@ class BaseSecurityDecorator:
         report_misconfigurations(
             self.config,
             problems,
-            logger=logging.getLogger("guard_core.decorators"),
+            logger=masking_tracebacks(logging.getLogger("guard_core.decorators")),
             stacklevel=4,
         )
 

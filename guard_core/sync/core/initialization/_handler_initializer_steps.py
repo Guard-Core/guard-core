@@ -21,6 +21,7 @@ from guard_core.sync._utils.app_scope import (
 )
 from guard_core.sync._utils.geo_member_call import settle_geo_member_call
 from guard_core.sync._utils.sampling import PerApp, SampledKeys, observe_sampled_key
+from guard_core.sync._utils.sensitive_names import redacted_exception_text
 from guard_core.sync.core.initialization._cloud_initialization import (
     CloudInitializationMixin,
 )
@@ -110,7 +111,9 @@ def run_lazy_start(start: LazyStart) -> None:
                 lazy_start_checkpoint()
                 with reporting_a_failed_log_write():
                     start.logger.warning(
-                        "Lazy cloud-IP initialization failed: %s", e, exc_info=True
+                        "Lazy cloud-IP initialization failed: %s",
+                        redacted_exception_text(e),
+                        exc_info=True,
                     )
 
         lazy_start_checkpoint()
@@ -123,7 +126,9 @@ def run_lazy_start(start: LazyStart) -> None:
                 lazy_start_checkpoint()
                 with reporting_a_failed_log_write():
                     start.logger.warning(
-                        "Lazy geo-IP initialization failed: %s", e, exc_info=True
+                        "Lazy geo-IP initialization failed: %s",
+                        redacted_exception_text(e),
+                        exc_info=True,
                     )
 
 
@@ -245,7 +250,9 @@ class _HandlerInitializerStepsMixin(
         except GuardRedisError as e:
             if _sample_init_failure_line(self.config):
                 self.logger.error(
-                    "Redis unavailable during initialization: %s", e, exc_info=True
+                    "Redis unavailable during initialization: %s",
+                    redacted_exception_text(e, self.config),
+                    exc_info=True,
                 )
             if not self.config.redis_fail_open:
                 raise

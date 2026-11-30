@@ -10,13 +10,14 @@ from guard_core._shared_telemetry_users import (
     join_logfire_config,
     release_logfire_config,
 )
+from guard_core.sync._utils.sensitive_names import masking_tracebacks
 
 if TYPE_CHECKING:
     from guard_core.models import DynamicRules, SyncSecurityConfig
     from guard_core.protocols.agent_protocol import JsonValue
     from guard_core.sync.protocols.redis_protocol import SyncRedisHandlerProtocol
 
-logger = logging.getLogger("guard_core")
+logger = masking_tracebacks(logging.getLogger("guard_core"))
 
 try:
     import logfire

@@ -5,9 +5,13 @@ import re as re
 
 from guard_core._lazy_patterns import LazyPatterns, module_attribute_lookup
 from guard_core.sync._utils.pair_value_scan import _bounded_percent_decode
-from guard_core.sync._utils.sensitive_names import name_is_sensitive
+from guard_core.sync._utils.sensitive_names import (
+    masking_tracebacks,
+    name_is_sensitive,
+    redacted_exception_text,
+)
 
-logger = logging.getLogger("guard_core")
+logger = masking_tracebacks(logging.getLogger("guard_core"))
 
 _JSON_LEAF_START_CHARS = frozenset("{[")
 
@@ -255,7 +259,7 @@ def _retire_own_handler(logger: logging.Logger, handler: logging.Handler) -> Non
 def setup_custom_logging(
     log_file: str | None = None, log_format: str = "text"
 ) -> logging.Logger:
-    logger = logging.getLogger("guard_core")
+    logger = masking_tracebacks(logging.getLogger("guard_core"))
     for handler in logger.handlers[:]:
         if not getattr(handler, _OWN_HANDLER_ATTR, False):
             continue
@@ -282,7 +286,9 @@ def setup_custom_logging(
             setattr(file_handler, _OWN_HANDLER_ATTR, True)
             logger.addHandler(file_handler)
         except Exception as e:
-            logger.warning(f"Failed to create log file {log_file}: {e}")
+            logger.warning(
+                f"Failed to create log file {log_file}: {redacted_exception_text(e)}"
+            )
 
     logger.setLevel(logging.INFO)
 

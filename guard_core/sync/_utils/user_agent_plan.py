@@ -14,6 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 
+from guard_core.sync._utils.sensitive_names import masking_tracebacks
 from guard_core.sync._utils.user_agent_chain import needs_scan as chain_needs_scan
 from guard_core.sync._utils.user_agent_chain import (
     parse_pattern,
@@ -32,7 +33,7 @@ from guard_core.sync._utils.user_agent_syntax import (
     intervals_of,
 )
 
-logger = logging.getLogger("guard_core")
+logger = masking_tracebacks(logging.getLogger("guard_core"))
 
 _MULTIBYTE = (
     r"[\xc0-\xdf][\x80-\xbf]|[\xe0-\xef][\x80-\xbf]{2}|[\xf0-\xf7][\x80-\xbf]{3}"

@@ -1,7 +1,9 @@
 import ipaddress
 import logging
 
-logger = logging.getLogger("guard_core.sync.handlers.cloud")
+from guard_core.sync._utils.sensitive_names import masking_tracebacks
+
+logger = masking_tracebacks(logging.getLogger("guard_core.sync.handlers.cloud"))
 
 
 def parse_prefix_or_note(

@@ -7,6 +7,7 @@ from guard_core._misconfiguration_kinds import (
     log_problem,
 )
 from guard_core._utils.request_path import resolve_dot_and_empty_segments
+from guard_core._utils.sensitive_names import redacted_exception_text
 from guard_core.protocols.route_identity import RouteIdentity
 
 RouteResolver = Callable[[str], tuple[RouteIdentity, ...]]
@@ -26,7 +27,9 @@ def _identities_of(
         return resolve_route(key)
     except Exception as error:
         problem = Problem(
-            f"resolve_route() raised {error!r} for endpoint_rate_limits "
+            f"resolve_route() raised "
+            f"{type(error).__name__}({redacted_exception_text(error)!r}) "
+            "for endpoint_rate_limits "
             f"key {key!r}; the key matches by its normalized path only.",
             kind=K_RESOLVE_ROUTE_RAISED,
             subject=key,

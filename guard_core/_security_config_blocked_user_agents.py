@@ -5,8 +5,9 @@ from pydantic import ValidationError
 
 from guard_core._config_field_revalidators import _validate_str_list_field_value
 from guard_core._utils.pattern_source_redaction import _SensitiveNameSets
+from guard_core._utils.sensitive_names import masking_tracebacks
 
-_drop_logger = logging.getLogger("guard_core.models")
+_drop_logger = masking_tracebacks(logging.getLogger("guard_core.models"))
 
 
 def _validate_blocked_user_agents_structure(v: object) -> list[str]:

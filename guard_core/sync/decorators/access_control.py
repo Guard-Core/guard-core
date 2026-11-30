@@ -16,6 +16,7 @@ from guard_core._security_config_field_validators import (
     canonicalize_cloud_provider_selector,
 )
 from guard_core.models import VALID_BYPASS_CHECKS, VALID_CLOUD_PROVIDERS
+from guard_core.sync._utils.sensitive_names import masking_tracebacks
 from guard_core.sync.decorators.base import (
     BaseSecurityMixin,
     GuardedParams,
@@ -181,7 +182,9 @@ class AccessControlMixin(BaseSecurityMixin):
             route_config.bypassed_checks.update(valid)
             invalid = set(checks) - valid
             if invalid:
-                logging.getLogger("guard_core.sync.decorators").warning(
+                masking_tracebacks(
+                    logging.getLogger("guard_core.sync.decorators")
+                ).warning(
                     "@bypass: ignored unknown checks %s",
                     sorted(invalid, key=str),
                     extra=kinds_log_extra(

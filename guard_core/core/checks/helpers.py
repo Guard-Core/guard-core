@@ -11,7 +11,10 @@ from guard_core._tracking_caps import (
 )
 from guard_core._utils.access_control import load_geo_database_for_route_rules
 from guard_core._utils.nat64 import DEFAULT_NAT64_TABLE, Nat64Table
-from guard_core._utils.request_logging import redact_blob_for_display
+from guard_core._utils.sensitive_names import (
+    masking_tracebacks,
+    redacted_exception_text,
+)
 from guard_core.core.checks._shared_strikes import (
     SharedStrikes,
     StrikeReport,
@@ -81,7 +84,7 @@ if TYPE_CHECKING:
     from guard_core.handlers.ipban_handler import IPBanManager
     from guard_core.protocols.middleware_protocol import GuardMiddlewareProtocol
 
-_geo_logger = logging.getLogger(__name__)
+_geo_logger = masking_tracebacks(logging.getLogger(__name__))
 SUSPICIOUS_COUNT_WINDOW_SECONDS = 3600
 _DETECTION_RESULT_STATE_ATTR = "_guard_detection_result_cache"
 _MAX_RETAINED_EVENTS_PER_CATEGORY = 10_000
@@ -668,13 +671,7 @@ async def _emit_ban_escalation_failed(
     client_ip: str,
     error: Exception,
 ) -> None:
-    config = middleware.config
-    error_text = redact_blob_for_display(
-        str(error),
-        config.log_sensitive_params,
-        config.log_sensitive_body_fields,
-        config.log_sensitive_headers,
-    )
+    error_text = redacted_exception_text(error, middleware.config)
     await middleware.event_bus.send_middleware_event(
         event_type=EVENT_IP_BAN_FAILED,
         request=request,
@@ -688,7 +685,7 @@ def _log_exception_safely(logger: logging.Logger, message: str, *args: object) -
     try:
         logger.exception(message, *args)
     except Exception:
-        logging.getLogger(__name__).exception(message, *args)
+        _geo_logger.exception(message, *args)
 
 
 async def count_hostile_signal_and_maybe_ban(

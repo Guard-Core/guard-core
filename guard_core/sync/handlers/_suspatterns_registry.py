@@ -17,6 +17,10 @@ from typing import (
 
 from guard_core.sync._utils.app_scope import forget_config
 from guard_core.sync._utils.detection_scan import _redact_pattern_source
+from guard_core.sync._utils.sensitive_names import (
+    masking_tracebacks,
+    redacted_exception_text,
+)
 from guard_core.sync.detection_engine import PatternCompiler, PerformanceMonitor
 from guard_core.sync.handlers._suspatterns_lazy_rows import _SusPatternsLazyRowsMixin
 from guard_core.sync.handlers._suspatterns_sources import (
@@ -30,7 +34,7 @@ if TYPE_CHECKING:
     from guard_core.sync.protocols.agent_protocol import SyncAgentHandlerProtocol
     from guard_core.sync.protocols.redis_protocol import SyncRedisHandlerProtocol
 
-logger = logging.getLogger("guard_core.sync.handlers.suspatterns")
+logger = masking_tracebacks(logging.getLogger("guard_core.sync.handlers.suspatterns"))
 
 _P = ParamSpec("_P")
 _R = TypeVar("_R")
@@ -196,7 +200,9 @@ class _SusPatternsRegistryMixin(_SusPatternsLazyRowsMixin):
             )
             agent_handler.send_event(event)
         except Exception as e:
-            logger.error(f"Failed to send pattern event to agent: {e}")
+            logger.error(
+                f"Failed to send pattern event to agent: {redacted_exception_text(e)}"
+            )
 
     def initialize_redis(
         self, redis_handler: "SyncRedisHandlerProtocol | None"
@@ -217,7 +223,9 @@ class _SusPatternsRegistryMixin(_SusPatternsLazyRowsMixin):
                             f"{_redact_pattern_source(pattern, self)[:50]}..."
                         )
         except Exception as e:
-            logger.warning("Custom pattern restore skipped: %s", e)
+            logger.warning(
+                "Custom pattern restore skipped: %s", redacted_exception_text(e)
+            )
 
     @_OnManagerOrDefault
     def add_pattern(self, pattern: str, custom: bool = False) -> bool:

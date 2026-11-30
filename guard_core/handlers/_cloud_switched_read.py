@@ -9,6 +9,7 @@ from collections.abc import Callable, Collection
 from functools import partial
 from typing import TYPE_CHECKING
 
+from guard_core._utils.sensitive_names import redacted_exception_text
 from guard_core.exceptions import DownloaderNotInstalledError
 from guard_core.handlers._background_log_write import (
     reporting_a_failed_log_write,
@@ -289,7 +290,8 @@ class SwitchedReads:
 
     def _note_switched_read_failure(self, error: Exception | None, outage: str) -> None:
         self.logger.error(
-            f"Failed to read the switched cloud IP store: {error} ({outage})"
+            f"Failed to read the switched cloud IP store: "
+            f"{redacted_exception_text(error)} ({outage})"
         )
 
     def _note_switched_read_recovered(self, failed_attempts: int, outage: str) -> None:

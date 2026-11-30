@@ -8,6 +8,10 @@ from guard_core._utils.request_logging import (
     redact_header_value_for_display,
 )
 from guard_core._utils.route_gate import route_template_event_fields
+from guard_core._utils.sensitive_names import (
+    masking_tracebacks,
+    redacted_exception_text,
+)
 from guard_core.core.events.event_types import (
     EVENT_DECORATOR_VIOLATION,
     EVENT_HTTPS_ENFORCED,
@@ -55,7 +59,7 @@ class SecurityEventBus:
         self.config = config
         self.geo_ip_handler = geo_ip_handler
         self.event_filter = event_filter or EventFilter()
-        self.logger = logging.getLogger(__name__)
+        self.logger = masking_tracebacks(logging.getLogger(__name__))
 
     def _lookup_country(self, client_ip: str) -> str | None:
         if not self.geo_ip_handler:
@@ -64,7 +68,10 @@ class SecurityEventBus:
             country: str | None = self.geo_ip_handler.get_country(client_ip)
             return country
         except Exception as e:
-            self.logger.warning(f"GeoIP lookup failed for {client_ip}: {e}")
+            self.logger.warning(
+                f"GeoIP lookup failed for {client_ip}: "
+                f"{redacted_exception_text(e, self.config)}"
+            )
             invoke_error_hook(
                 getattr(self.config, "on_error", None),
                 "geoip",
@@ -166,7 +173,10 @@ class SecurityEventBus:
             )
             await self.agent_handler.send_event(event)
         except Exception as e:
-            self.logger.error(f"Failed to send security event to agent: {e}")
+            self.logger.error(
+                f"Failed to send security event to agent: "
+                f"{redacted_exception_text(e, self.config)}"
+            )
 
     async def send_https_violation_event(
         self, request: GuardRequest, route_config: RouteConfig | None

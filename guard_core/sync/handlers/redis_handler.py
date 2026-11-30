@@ -39,6 +39,10 @@ from guard_core.scripts.sliding_window_lua import (
 )
 from guard_core.sync._utils.app_scope import WeakableConfig
 from guard_core.sync._utils.request_logging import redact_blob_for_display
+from guard_core.sync._utils.sensitive_names import (
+    masking_tracebacks,
+    redacted_exception_text,
+)
 from guard_core.sync.core.events.event_types import (
     EVENT_REDIS_CONNECTION,
     EVENT_REDIS_ERROR,
@@ -234,7 +238,9 @@ class RedisManager(RedisOutageMixin, RedisBanStrikeMixin):
         manager = _redis_shared_clients.existing_manager(config, cls)
         if manager is None:
             manager = super().__new__(cls)
-            manager.logger = logging.getLogger("guard_core.sync.handlers.redis")
+            manager.logger = masking_tracebacks(
+                logging.getLogger("guard_core.sync.handlers.redis")
+            )
             manager.agent_handler = None
             manager.config = config
             manager._registered = True
@@ -278,7 +284,10 @@ class RedisManager(RedisOutageMixin, RedisBanStrikeMixin):
             )
             self.agent_handler.send_event(event)
         except Exception as e:
-            self.logger.error(f"Failed to send Redis event to agent: {e}")
+            self.logger.error(
+                f"Failed to send Redis event to agent: "
+                f"{redacted_exception_text(e, self.config)}"
+            )
 
     def _connection_kwargs(
         self, config: SyncSecurityConfig | None = None
@@ -298,7 +307,10 @@ class RedisManager(RedisOutageMixin, RedisBanStrikeMixin):
         try:
             close_redis_client(client)
         except Exception as e:
-            self.logger.warning(f"Failed to close a Redis client: {e}")
+            self.logger.warning(
+                f"Failed to close a Redis client: "
+                f"{redacted_exception_text(e, self.config)}"
+            )
 
     def _discard_main_client(self) -> None:
         old_redis, key, old_loop = self._swap_client(None, None, None)
@@ -981,7 +993,7 @@ class RedisHandlerBase(RedisManager):
     change it.
     """
 
-    logger = logging.getLogger("guard_core.sync.handlers.redis")
+    logger = masking_tracebacks(logging.getLogger("guard_core.sync.handlers.redis"))
 
     def __new__(cls, *args: object, **kwargs: object) -> RedisHandlerBase:
         return object.__new__(cls)

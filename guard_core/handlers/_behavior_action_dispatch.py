@@ -3,6 +3,7 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
+from guard_core._utils.sensitive_names import redacted_exception_text
 from guard_core.handlers._behavior_throttle import behavior_client_identity
 from guard_core.models import SecurityConfig
 from guard_core.utils import _log_at_level
@@ -107,7 +108,7 @@ class BehaviorActionDispatchMixin:
         except Exception as exc:
             self.logger.error(
                 "Behavioral custom_action raised %s for %s on %s",
-                exc,
+                redacted_exception_text(exc, self.config),
                 client_ip,
                 endpoint_id,
                 exc_info=True,
@@ -204,4 +205,7 @@ class BehaviorActionDispatchMixin:
             )
             await self.agent_handler.send_event(event)
         except Exception as e:
-            self.logger.error(f"Failed to send behavior event to agent: {e}")
+            self.logger.error(
+                f"Failed to send behavior event to agent: "
+                f"{redacted_exception_text(e, self.config)}"
+            )

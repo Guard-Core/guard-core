@@ -1,6 +1,7 @@
 import logging
 from datetime import datetime, timezone
 
+from guard_core._utils.sensitive_names import redacted_exception_text
 from guard_core.protocols.agent_protocol import (
     AgentHandlerProtocol,
     DynamicRulesProtocol,
@@ -44,7 +45,9 @@ class DynamicRuleEventSenderMixin:
             )
             await self.agent_handler.send_event(event)
         except Exception as e:
-            self.logger.error(f"Failed to send rule updated event: {e}")
+            self.logger.error(
+                f"Failed to send rule updated event: {redacted_exception_text(e)}"
+            )
 
     async def _send_rule_applied_event(
         self, rules: DynamicRulesProtocol, skipped: list[str] | None = None
@@ -77,7 +80,9 @@ class DynamicRuleEventSenderMixin:
             )
             await self.agent_handler.send_event(event)
         except Exception as e:
-            self.logger.error(f"Failed to send rule applied event: {e}")
+            self.logger.error(
+                f"Failed to send rule applied event: {redacted_exception_text(e)}"
+            )
 
     async def _send_rule_rejected_event(
         self, rules: DynamicRulesProtocol, problems: list[str]
@@ -108,7 +113,9 @@ class DynamicRuleEventSenderMixin:
             )
             await self.agent_handler.send_event(event)
         except Exception as e:
-            self.logger.error(f"Failed to send rule rejected event: {e}")
+            self.logger.error(
+                f"Failed to send rule rejected event: {redacted_exception_text(e)}"
+            )
 
     async def _send_emergency_event(self, whitelist: list[str]) -> None:
         from guard_core.core.events.event_types import EVENT_EMERGENCY_MODE
@@ -135,4 +142,6 @@ class DynamicRuleEventSenderMixin:
             )
             await self.agent_handler.send_event(event)
         except Exception as e:
-            self.logger.error(f"Failed to send emergency event: {e}")
+            self.logger.error(
+                f"Failed to send emergency event: {redacted_exception_text(e)}"
+            )

@@ -13,6 +13,7 @@ from guard_core._dynamic_rules import (
     load_last_known_rules_snapshot,
     snapshot_agrees_with_legacy,
 )
+from guard_core._utils.sensitive_names import redacted_exception_text
 from guard_core.handlers._dynamic_rule_persistence import (
     DYNAMIC_RULES_REDIS_NAMESPACE,
     LAST_KNOWN_RULES_FULL_FILE_SUFFIX,
@@ -68,7 +69,10 @@ class DynamicRuleSnapshotMixin(DynamicRulePurgeMixin):
                 f"v{rules.version} before the update loop started"
             )
         except Exception as e:
-            self.logger.error(f"Failed to hydrate last-known dynamic rules: {e}")
+            self.logger.error(
+                f"Failed to hydrate last-known dynamic rules: "
+                f"{redacted_exception_text(e, self.config)}"
+            )
 
     async def _load_last_known_rules(self) -> DynamicRulesProtocol | None:
         stores = (
@@ -114,7 +118,8 @@ class DynamicRuleSnapshotMixin(DynamicRulePurgeMixin):
             )
         except Exception as e:
             self.logger.error(
-                f"Failed to read last-known dynamic rules from Redis: {e}"
+                f"Failed to read last-known dynamic rules from Redis: "
+                f"{redacted_exception_text(e, self.config)}"
             )
             return None
         if raw is None or raw == b"" or raw == "":
@@ -136,7 +141,10 @@ class DynamicRuleSnapshotMixin(DynamicRulePurgeMixin):
         try:
             return path.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as e:
-            self.logger.error(f"Failed to read dynamic rules cache file {path}: {e}")
+            self.logger.error(
+                f"Failed to read dynamic rules cache file {path}: "
+                f"{redacted_exception_text(e, self.config)}"
+            )
             return None
 
     def _parse_last_known_rules(
@@ -146,7 +154,8 @@ class DynamicRuleSnapshotMixin(DynamicRulePurgeMixin):
             snapshot = self._reconcile_snapshot(payload, full_payload)
         except Exception as e:
             self.logger.error(
-                f"Discarding unusable last-known dynamic rules payload: {e}"
+                f"Discarding unusable last-known dynamic rules payload: "
+                f"{redacted_exception_text(e, self.config)}"
             )
             return None
         self._restored_ownership = snapshot[1]
@@ -167,7 +176,7 @@ class DynamicRuleSnapshotMixin(DynamicRulePurgeMixin):
                     )
                 reason = "differs from the legacy snapshot"
             except Exception as e:
-                reason = f"is unusable ({e})"
+                reason = f"is unusable ({redacted_exception_text(e, self.config)})"
             self.logger.warning(
                 f"Ignoring the full last-known dynamic rules snapshot: it {reason}; "
                 "using the legacy snapshot"
@@ -183,7 +192,8 @@ class DynamicRuleSnapshotMixin(DynamicRulePurgeMixin):
                     )
                 except Exception as e:
                     self.logger.error(
-                        f"Failed to clear last-known dynamic rules in Redis: {e}"
+                        f"Failed to clear last-known dynamic rules in Redis: "
+                        f"{redacted_exception_text(e, self.config)}"
                     )
 
         cache_path = self.config.dynamic_rules_cache_path
@@ -194,7 +204,8 @@ class DynamicRuleSnapshotMixin(DynamicRulePurgeMixin):
                 path.unlink(missing_ok=True)
             except OSError as e:
                 self.logger.error(
-                    f"Failed to clear dynamic rules cache file {path}: {e}"
+                    f"Failed to clear dynamic rules cache file {path}: "
+                    f"{redacted_exception_text(e, self.config)}"
                 )
 
     async def _persist_last_known_rules(self, rules: DynamicRulesProtocol) -> None:
@@ -204,7 +215,10 @@ class DynamicRuleSnapshotMixin(DynamicRulePurgeMixin):
                 rules, self._owned_bans, self._owned_patterns
             )
         except Exception as e:
-            self.logger.error(f"Failed to build last-known dynamic rules snapshot: {e}")
+            self.logger.error(
+                f"Failed to build last-known dynamic rules snapshot: "
+                f"{redacted_exception_text(e, self.config)}"
+            )
             return
 
         redis_handler = self.redis_handler
@@ -220,7 +234,8 @@ class DynamicRuleSnapshotMixin(DynamicRulePurgeMixin):
             self._write_last_known_rules_file(_full_file_path(cache_path), full)
         except OSError as e:
             self.logger.error(
-                f"Failed to persist dynamic rules to cache file {cache_path}: {e}"
+                f"Failed to persist dynamic rules to cache file {cache_path}: "
+                f"{redacted_exception_text(e, self.config)}"
             )
 
     async def _persist_snapshot_to_redis(
@@ -238,7 +253,10 @@ class DynamicRuleSnapshotMixin(DynamicRulePurgeMixin):
                     redis_handler.set_key(DYNAMIC_RULES_REDIS_NAMESPACE, key, payload)
                 )
             except Exception as e:
-                self.logger.error(f"Failed to persist dynamic rules to Redis: {e}")
+                self.logger.error(
+                    f"Failed to persist dynamic rules to Redis: "
+                    f"{redacted_exception_text(e, self.config)}"
+                )
                 return
 
     def _write_last_known_rules_file(self, cache_path: Path, payload: str) -> None:

@@ -6,11 +6,15 @@ import weakref
 from typing import TYPE_CHECKING, Protocol
 
 from guard_core.sync._utils.sampling import PerApp
+from guard_core.sync._utils.sensitive_names import (
+    masking_tracebacks,
+    redacted_exception_text,
+)
 
 if TYPE_CHECKING:
     from guard_core.models import SyncSecurityConfig
 
-_logger = logging.getLogger("guard_core.sync.handlers.cloud")
+_logger = masking_tracebacks(logging.getLogger("guard_core.sync.handlers.cloud"))
 
 
 class CloudFollower(Protocol):
@@ -63,7 +67,8 @@ def tell_the_followers_of_the_move(config: "SyncSecurityConfig") -> None:
             if first is None:
                 first = e
             else:
-                _logger.error(f"A cloud follower failed to follow its app: {e!r}")
+                shown = f"{type(e).__name__}({redacted_exception_text(e)!r})"
+                _logger.error(f"A cloud follower failed to follow its app: {shown}")
     if first is not None:
         raise first
 

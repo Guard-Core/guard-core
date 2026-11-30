@@ -3,6 +3,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from guard_core.sync._utils.nat64 import nat64_table_of
+from guard_core.sync._utils.sensitive_names import redacted_exception_text
 from guard_core.sync.handlers._ipban_prefix_contract import (
     enforce_prefix_length_contract,
 )
@@ -64,7 +65,10 @@ class IpBanMigrationMixin:
                 for key in scan_result:
                     self._migrate_one_ban_key(conn, key, prefix)
         except Exception as e:
-            self.logger.warning("Legacy ban-key migration skipped: %s", e)
+            self.logger.warning(
+                "Legacy ban-key migration skipped: %s",
+                redacted_exception_text(e, self.config),
+            )
 
     def _migrate_one_ban_key(self, conn: "Redis", key: str, prefix: str) -> None:
         raw_ip = key[len(prefix) :]

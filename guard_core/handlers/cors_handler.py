@@ -6,11 +6,12 @@ from guard_core._misconfiguration import (
     wildcard_cors_credentials_problems,
 )
 from guard_core._security_headers_override import CorsParams, cors_params_of
+from guard_core._utils.sensitive_names import masking_tracebacks
 from guard_core.handlers.security_headers_handler import SecurityHeadersManager
 from guard_core.models import SecurityConfig
 from guard_core.protocols.request_protocol import GuardRequestHeaders
 
-cors_logger = logging.getLogger("guard_core.handlers.cors_handler")
+cors_logger = masking_tracebacks(logging.getLogger("guard_core.handlers.cors_handler"))
 
 ALLOWED_PREFLIGHT_REQUEST_HEADER = "access-control-request-method"
 

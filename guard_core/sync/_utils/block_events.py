@@ -6,9 +6,13 @@ from guard_core.sync._utils.ip_extraction import (
     UNKNOWN_CLIENT_IDENTITY,
     _canonicalize_ip,
 )
+from guard_core.sync._utils.sensitive_names import (
+    masking_tracebacks,
+    redacted_exception_text,
+)
 from guard_core.sync.protocols.request_protocol import SyncGuardRequest
 
-logger = logging.getLogger("guard_core")
+logger = masking_tracebacks(logging.getLogger("guard_core"))
 
 ON_BLOCK_EXCLUDED_CHECK_NAMES = frozenset(
     {"custom_request", "custom_validators", "https_enforcement"}
@@ -25,7 +29,7 @@ def invoke_block_hook(
     try:
         result = hook(request, payload)
     except Exception as hook_error:
-        logger.error(f"on_block hook raised: {hook_error}")
+        logger.error(f"on_block hook raised: {redacted_exception_text(hook_error)}")
         return
     if inspect.isawaitable(result):
         raise TypeError(

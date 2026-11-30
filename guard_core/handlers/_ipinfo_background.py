@@ -5,6 +5,7 @@ import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
+from guard_core._utils.sensitive_names import redacted_exception_text
 from guard_core.exceptions import GeoDatabaseLoadError
 from guard_core.handlers._retry_cadence import retry_delay_seconds
 
@@ -111,7 +112,9 @@ class IpInfoBackgroundMixin:
             await work()
         except Exception as failure:
             self.logger.exception("Background GeoIP database load failed")
-            self._last_load_error = f"{type(failure).__name__}: {failure}"
+            self._last_load_error = (
+                f"{type(failure).__name__}: {redacted_exception_text(failure)}"
+            )
         else:
             self._last_load_error = None
         finally:

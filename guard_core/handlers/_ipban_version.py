@@ -4,6 +4,7 @@ import time
 from collections.abc import MutableMapping, Sequence
 from typing import TYPE_CHECKING
 
+from guard_core._utils.sensitive_names import redacted_exception_text
 from guard_core.handlers._ipban_cache import _BanStore, _Network, _OperatorNetworks
 from guard_core.protocols.redis_protocol import RedisHandlerProtocol
 
@@ -46,7 +47,7 @@ class IpBanVersionMixin:
             self.logger.warning(
                 "The ban version could not be advanced, other workers may keep "
                 "a lifted or new ban until their next reload: %s",
-                error,
+                redacted_exception_text(error),
             )
 
     def _local_expiry(self, expiry: float) -> float:
@@ -149,7 +150,8 @@ class IpBanVersionMixin:
         except Exception as error:
             self._ban_version_checked_at = now
             self.logger.warning(
-                "The ban version could not be read, keeping the cached ban: %s", error
+                "The ban version could not be read, keeping the cached ban: %s",
+                redacted_exception_text(error),
             )
             return True
         return not await self._adopt_version(redis_handler, raw, now)

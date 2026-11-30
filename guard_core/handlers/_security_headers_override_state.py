@@ -33,8 +33,8 @@ from guard_core._utils.config_registry import REDIS_HANDLERS
 from guard_core._utils.logging_utils import _sanitize_for_log
 from guard_core._utils.request_logging import (
     _redact_sensitive_headers,
-    redact_endpoint_for_display,
 )
+from guard_core._utils.sensitive_names import redacted_exception_text
 from guard_core.handlers._security_headers_persistence_calls import (
     SecurityHeadersPersistenceCalls,
 )
@@ -325,7 +325,8 @@ class SecurityHeadersOverrideMixin(SecurityHeadersPersistenceCalls):
         except Exception as e:
             self._override_save_retry_at = now + OVERRIDE_PULL_INTERVAL_SECONDS
             self.logger.warning(
-                "Failed to save the security headers override: %s", _safe(e)
+                "Failed to save the security headers override: %s",
+                _safe(redacted_exception_text(e)),
             )
             return
         self._override_saved_at = record.set_at
@@ -377,7 +378,8 @@ class SecurityHeadersOverrideMixin(SecurityHeadersPersistenceCalls):
             shared._apply_own_state(*own)
         except Exception as e:
             self.logger.warning(
-                "Ignoring unreadable cached header config in Redis: %s", _safe(e)
+                "Ignoring unreadable cached header config in Redis: %s",
+                _safe(redacted_exception_text(e)),
             )
 
     async def _pull_override(self) -> None:
@@ -392,7 +394,7 @@ class SecurityHeadersOverrideMixin(SecurityHeadersPersistenceCalls):
             self.logger.warning(
                 "Failed to pull the security headers override, keeping the last "
                 "applied one: %s",
-                _safe(e),
+                _safe(redacted_exception_text(e)),
             )
             return
         if raw is None:
@@ -403,7 +405,7 @@ class SecurityHeadersOverrideMixin(SecurityHeadersPersistenceCalls):
         except (ValueError, KeyError, TypeError) as e:
             self.logger.warning(
                 "Ignoring an unreadable security headers override in Redis: %s",
-                _safe(e),
+                _safe(redacted_exception_text(e)),
             )
             return
         self._override_in_redis = True
@@ -457,5 +459,5 @@ class SecurityHeadersOverrideMixin(SecurityHeadersPersistenceCalls):
         except Exception as e:
             self.logger.debug(
                 "Failed to send the override event to agent: %s",
-                redact_endpoint_for_display(str(e), None),
+                redacted_exception_text(e),
             )

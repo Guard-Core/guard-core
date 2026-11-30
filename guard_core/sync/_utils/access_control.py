@@ -13,6 +13,7 @@ from guard_core.sync._utils.ip_extraction import (
 )
 from guard_core.sync._utils.logging_utils import _log_at_level
 from guard_core.sync._utils.nat64 import DEFAULT_NAT64_TABLE, Nat64Table, nat64_table_of
+from guard_core.sync._utils.sensitive_names import masking_tracebacks
 from guard_core.sync._utils.whitelist_match import is_listed
 from guard_core.sync.protocols.request_protocol import SyncGuardRequest
 
@@ -20,7 +21,7 @@ if TYPE_CHECKING:
     from guard_core.models import SyncSecurityConfig
     from guard_core.sync.protocols.geo_ip_protocol import SyncGeoIPHandler
 
-logger = logging.getLogger("guard_core")
+logger = masking_tracebacks(logging.getLogger("guard_core"))
 
 
 def is_user_agent_allowed(user_agent: str, config: "SyncSecurityConfig") -> bool:

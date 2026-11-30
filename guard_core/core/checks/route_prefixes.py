@@ -12,6 +12,7 @@ from guard_core._misconfiguration_kinds import (
     log_problem,
 )
 from guard_core._security_config_fields import DEFAULT_EXCLUDE_PATHS
+from guard_core._utils.sensitive_names import redacted_exception_text
 from guard_core.core.validation.path_matching import (
     _has_routing_anomaly_in_any_decoding,
 )
@@ -118,7 +119,9 @@ def warn_unmatched_exclude_paths(middleware: object, config: "SecurityConfig") -
         _warn_unmatched_exclude_paths(middleware, config)
     except Exception as error:
         problem = Problem(
-            f"static_route_prefixes() raised {error!r}; the exclude_paths route "
+            f"static_route_prefixes() raised "
+            f"{type(error).__name__}({redacted_exception_text(error)!r}); "
+            "the exclude_paths route "
             "check was skipped and the request continues.",
             kind=K_STATIC_ROUTE_PREFIXES_RAISED,
         )

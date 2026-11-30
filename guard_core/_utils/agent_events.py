@@ -5,10 +5,14 @@ from datetime import datetime, timezone
 from typing import Protocol
 
 from guard_core._utils.route_gate import route_template_event_fields
+from guard_core._utils.sensitive_names import (
+    masking_tracebacks,
+    redacted_exception_text,
+)
 from guard_core.protocols.agent_protocol import AgentHandlerProtocol
 from guard_core.protocols.request_protocol import GuardRequest
 
-logger = logging.getLogger("guard_core")
+logger = masking_tracebacks(logging.getLogger("guard_core"))
 
 _IP_EXTRACTION_HANDLER_NAME = "ip_extraction"
 
@@ -24,7 +28,10 @@ def invoke_error_hook(
     try:
         hook(stage, exc, context)
     except Exception as hook_error:
-        logger.error(f"on_error hook raised while handling '{stage}': {hook_error}")
+        logger.error(
+            f"on_error hook raised while handling '{stage}': "
+            f"{redacted_exception_text(hook_error)}"
+        )
 
 
 def get_pipeline_response_time(request: GuardRequest | None) -> float | None:
@@ -119,4 +126,6 @@ async def send_agent_event(
 
         await agent_handler.send_event(event)
     except Exception as e:
-        logging.getLogger("guard_core.utils").error(f"Failed to send agent event: {e}")
+        masking_tracebacks(logging.getLogger("guard_core.utils")).error(
+            f"Failed to send agent event: {redacted_exception_text(e)}"
+        )

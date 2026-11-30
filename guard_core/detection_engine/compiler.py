@@ -17,12 +17,16 @@ from guard_core._utils._scan_outcomes import (
 from guard_core._utils.detection_config import _DEFAULT_MAX_SCAN_SECONDS
 from guard_core._utils.detection_scan import _scan_time_cap
 from guard_core._utils.pattern_source_redaction import _SensitiveNameSets
+from guard_core._utils.sensitive_names import (
+    masking_tracebacks,
+    redacted_exception_text,
+)
 from guard_core.detection_engine import _validation_cache
 from guard_core.detection_engine.cache_stats import CacheStats, build_cache_stats
 from guard_core.exceptions import BodyReadFailedError as BodyReadFailedError
 from guard_core.exceptions import PatternScanError, RegexQueueWaitError
 
-logger = logging.getLogger("guard_core.detection_engine.compiler")
+logger = masking_tracebacks(logging.getLogger("guard_core.detection_engine.compiler"))
 
 
 def _reach_probe_cost_verdict(
@@ -339,7 +343,7 @@ class PatternCompiler:
         try:
             self.compile_pattern_sync(pattern, flags)
         except Exception as e:
-            return False, f"Pattern validation failed: {str(e)}"
+            return False, f"Pattern validation failed: {redacted_exception_text(e)}"
 
         if test_strings is not None:
             structural_violation = _first_structural_safety_violation(pattern)

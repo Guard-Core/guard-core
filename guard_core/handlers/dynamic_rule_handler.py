@@ -20,6 +20,10 @@ from guard_core._utils.app_scope import (
 from guard_core._utils.nat64 import nat64_table_of
 from guard_core._utils.pending_rule_base import record_pending_rule_base
 from guard_core._utils.rule_attribution_shared import _APP_RULE_MANAGERS
+from guard_core._utils.sensitive_names import (
+    masking_tracebacks,
+    redacted_exception_text,
+)
 from guard_core._utils.whitelist_match import is_listed
 from guard_core.handlers._background_stop import (
     background_task_is_live,
@@ -238,7 +242,10 @@ class DynamicRuleManager(
         try:
             self._revert_to_base_config()
         except Exception as e:
-            self.logger.error(f"Withdrawing the applied dynamic rules failed: {e}")
+            self.logger.error(
+                f"Withdrawing the applied dynamic rules failed: "
+                f"{redacted_exception_text(e, self.config)}"
+            )
 
     def _keep_pending_base_on_the_config(self) -> None:
         base = self._base_snapshot_of(self.config)
@@ -253,7 +260,9 @@ class DynamicRuleManager(
         instance.config = config
         instance.agent_handler = None
         instance.redis_handler = None
-        instance.logger = logging.getLogger("guard_core.handlers.dynamic_rule")
+        instance.logger = masking_tracebacks(
+            logging.getLogger("guard_core.handlers.dynamic_rule")
+        )
         instance.last_update = 0
         instance.current_rules = None
         instance.update_task = None
@@ -398,7 +407,10 @@ class DynamicRuleManager(
                 except RunStopped:
                     break
                 except Exception as e:
-                    self.logger.error(f"Error in dynamic rule update loop: {e}")
+                    self.logger.error(
+                        f"Error in dynamic rule update loop: "
+                        f"{redacted_exception_text(e, self.config)}"
+                    )
                     if run_stop.is_set():
                         break
                     await self._interruptible_sleep(
@@ -518,7 +530,10 @@ class DynamicRuleManager(
             except BaseException as e:
                 await self._roll_back(effects, targets, previous_exempt)
                 if isinstance(e, Exception):
-                    self.logger.error(f"Failed to apply dynamic rules: {e}")
+                    self.logger.error(
+                        f"Failed to apply dynamic rules: "
+                        f"{redacted_exception_text(e, self.config)}"
+                    )
                 raise
             try:
                 await self._finish_after_the_swap(rules, plan, effects, targets, base)

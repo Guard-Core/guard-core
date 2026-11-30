@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from guard_core.exceptions import GuardRedisError
 from guard_core.protocols.response_protocol import GuardResponse
 from guard_core.sync._utils.app_scope import app_scope_of, in_app_scope
+from guard_core.sync._utils.sensitive_names import redacted_exception_text
 from guard_core.sync.core.checks.base import SecurityCheck
 from guard_core.sync.core.checks.pipeline import REDIS_OUTAGE_RETRY_AFTER
 from guard_core.sync.handlers._background_stop import stop_before_redis_closes
@@ -112,7 +113,9 @@ class RedisColdStartRecoveryMixin:
             return
         except Exception as e:
             self.logger.warning(
-                "Redis recovery after a cold start failed: %s", e, exc_info=True
+                "Redis recovery after a cold start failed: %s",
+                redacted_exception_text(e, self.config),
+                exc_info=True,
             )
         finally:
             claim.release()
@@ -172,7 +175,7 @@ class RedisColdStartRecoveryMixin:
                 except Exception as e:
                     self.logger.warning(
                         "Redis recovery after a cold start failed: %s",
-                        e,
+                        redacted_exception_text(e, self.config),
                         exc_info=True,
                     )
         finally:

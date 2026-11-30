@@ -10,6 +10,10 @@ from dataclasses import dataclass
 from typing import TypeVar
 
 from guard_core._utils.pattern_source_redaction import _SensitiveNameSets
+from guard_core._utils.sensitive_names import (
+    masking_tracebacks,
+    redacted_exception_text,
+)
 from guard_core.detection_engine._redos_cpu_budget import ReachProbeCpuBudget
 from guard_core.detection_engine._redos_engine_normalizer import (
     ENGINE_NORMALIZER_SOURCE,
@@ -46,7 +50,7 @@ from guard_core.detection_engine._redos_work_counter import (
     WORK_UNIT_SECONDS,
 )
 
-logger = logging.getLogger("guard_core.detection_engine.compiler")
+logger = masking_tracebacks(logging.getLogger("guard_core.detection_engine.compiler"))
 
 _T = TypeVar("_T")
 
@@ -116,7 +120,10 @@ def _run_pattern_safety_probe_subprocess(
             _PATTERN_SAFETY_PROBE_TIMEOUT_SECONDS,
         )
     except Exception as e:
-        return False, f"Pattern validation probe failed to run: {str(e)}"
+        return (
+            False,
+            f"Pattern validation probe failed to run: {redacted_exception_text(e)}",
+        )
     if completed is None or killed_by_cpu_limit(completed):
         return (
             False,
@@ -134,7 +141,11 @@ def _run_pattern_safety_probe_subprocess(
         result = json.loads(completed.stdout.strip())
         return bool(result["safe"]), str(result["reason"])
     except (json.JSONDecodeError, KeyError, TypeError) as e:
-        return False, f"Pattern validation probe returned malformed output: {str(e)}"
+        return (
+            False,
+            f"Pattern validation probe returned malformed output: "
+            f"{redacted_exception_text(e)}",
+        )
 
 
 _REACH_PROBE_SIZES = (4000, 8000, 16000, 32000)

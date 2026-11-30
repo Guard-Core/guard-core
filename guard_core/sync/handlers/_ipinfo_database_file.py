@@ -6,6 +6,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from guard_core.sync._utils.sensitive_names import redacted_exception_text
+
 if TYPE_CHECKING:
     from maxminddb import Reader
 
@@ -23,7 +25,8 @@ class IpInfoDatabaseFileMixin:
             return maxminddb.open_database(str(self.db_path))
         except Exception as e:
             self.logger.error(
-                f"IPInfo database at {self.db_path} is corrupted, removing: {e}"
+                f"IPInfo database at {self.db_path} is corrupted, removing: "
+                f"{redacted_exception_text(e)}"
             )
             if self.db_path.exists():
                 self.db_path.unlink()
@@ -41,7 +44,9 @@ class IpInfoDatabaseFileMixin:
         except OSError:
             raise
         except Exception as e:
-            raise ValueError(f"not a usable GeoIP database: {e}") from e
+            raise ValueError(
+                f"not a usable GeoIP database: {redacted_exception_text(e)}"
+            ) from e
 
     def _install_database_file(self, tmp_path: Path) -> None:
         try:

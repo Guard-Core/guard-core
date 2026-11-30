@@ -1,8 +1,13 @@
+import logging
 import re
 import unicodedata
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
+from guard_core.sync._utils.sensitive_names import (
+    masking_tracebacks,
+    redacted_exception_text,
+)
 from guard_core.sync.detection_engine import (
     base64_decode,
     encoding_decoders,
@@ -147,10 +152,11 @@ class ContentPreprocessor:
             )()
             self.agent_handler.send_event(event)
         except Exception as e:
-            import logging
-
-            logging.getLogger("guard_core.sync.detection_engine").error(
-                f"Failed to send preprocessor event to agent: {e}"
+            masking_tracebacks(
+                logging.getLogger("guard_core.sync.detection_engine")
+            ).error(
+                f"Failed to send preprocessor event to agent: "
+                f"{redacted_exception_text(e)}"
             )
 
     def normalize_unicode(self, content: str) -> str:
@@ -319,7 +325,7 @@ class ContentPreprocessor:
             event_type=EVENT_DECODING_ERROR,
             action_taken="decode_failed",
             reason=reason,
-            error=str(error),
+            error=redacted_exception_text(error),
             error_type=error_type,
         )
 
