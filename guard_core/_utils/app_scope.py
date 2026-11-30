@@ -64,7 +64,6 @@ _current_app_scope: ContextVar[AppScope | None] = ContextVar(
 
 
 _V = TypeVar("_V")
-_ConfigT = TypeVar("_ConfigT", bound="SecurityConfig | None")
 
 
 class ScopedToApp(Generic[_V]):
@@ -172,7 +171,7 @@ class ScopedConfig(ScopedToApp["SecurityConfig | None"]):
         super().__set__(instance, value)
 
 
-class WeakableConfig(Generic[_ConfigT]):
+class WeakableConfig(Generic[_V]):
     """A config attribute a module singleton can serve without owning the app.
 
     ``manager.attribute = value`` keeps the value strongly, as a plain attribute
@@ -188,14 +187,12 @@ class WeakableConfig(Generic[_ConfigT]):
     @overload
     def __get__(
         self, instance: None, owner: type | None = None
-    ) -> "WeakableConfig[_ConfigT]": ...
+    ) -> "WeakableConfig[_V]": ...
 
     @overload
-    def __get__(self, instance: object, owner: type | None = None) -> _ConfigT: ...
+    def __get__(self, instance: object, owner: type | None = None) -> _V: ...
 
-    def __get__(
-        self, instance: object | None, owner: type | None = None
-    ) -> "WeakableConfig[_ConfigT] | SecurityConfig | None":
+    def __get__(self, instance: object | None, owner: type | None = None) -> object:
         if instance is None:
             return self
         stored = instance.__dict__
@@ -208,7 +205,7 @@ class WeakableConfig(Generic[_ConfigT]):
         held: weakref.ref[SecurityConfig] | None = stored.get(self._weak_key)
         return None if held is None else held()
 
-    def __set__(self, instance: object, value: _ConfigT) -> None:
+    def __set__(self, instance: object, value: _V) -> None:
         instance.__dict__.pop(_weak_key(self._name), None)
         instance.__dict__[self._name] = value
 
