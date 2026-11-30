@@ -15,6 +15,8 @@ from guard_core.sync.core.checks.implementations.suspicious_activity import (
 from guard_core.sync.core.checks.pipeline import SecurityCheckPipeline
 from tests.test_sync.conftest import SyncMockGuardRequest
 
+pytestmark = pytest.mark.usefixtures("raw_log_values")
+
 
 def _make_middleware(config: SyncSecurityConfig) -> MagicMock:
     middleware = MagicMock()

@@ -16,6 +16,7 @@ from guard_core._utils.detection_config import (
     _DEFAULT_MAX_SCAN_VALUES,
     _categories_without,
 )
+from guard_core._utils.log_privacy import log_ip, log_match
 from guard_core._utils.logging_utils import _log_at_level, _sanitize_for_reporting
 from guard_core._utils.pattern_source_redaction import (
     _redact_pattern_source,
@@ -326,7 +327,7 @@ def _warn_scan_time_cap_reached_once(client_ip: str) -> None:
         "detection_max_scan_seconds (%s) reached for client %s; remaining "
         "patterns and request values are not scanned",
         _scan_time_cap.get(),
-        client_ip,
+        log_ip(client_ip),
     )
 
 
@@ -367,7 +368,7 @@ def _scan_value_budget_exhausted(client_ip: str) -> bool:
             "detection_max_scan_values (%d) reached for client %s; remaining "
             "request values are scanned once more as one block",
             cap,
-            client_ip,
+            log_ip(client_ip),
         )
     return True
 
@@ -382,7 +383,7 @@ def _scan_char_budget_exhausted(client_ip: str, value_length: int) -> bool:
                 "detection_max_scan_chars (%d) reached for client %s; remaining "
                 "request values are scanned once more as one block",
                 cap,
-                client_ip,
+                log_ip(client_ip),
             )
         return True
     _scanned_char_count.set(consumed_before + value_length)
@@ -482,7 +483,7 @@ def _warn_json_depth_cap_reached_once(client_ip: str) -> None:
         "detection_max_json_depth (%d) reached for client %s; nested content "
         "below that depth is scanned as text",
         _json_depth_cap.get(),
-        client_ip,
+        log_ip(client_ip),
     )
 
 
@@ -722,18 +723,29 @@ async def _check_value_enhanced(
 _LOG_VALUE_MASK_WINDOW = 4096
 
 
+def _shown_match(value: str) -> str:
+    shown = mask_name_shapes(value[:_LOG_VALUE_MASK_WINDOW])[:100]
+    return f"{shown}..." if len(value) > 100 else shown
+
+
 def _log_detected_component(
-    value: str, component_name: str, client_ip: str, log_level: str | None
+    value: str,
+    component_name: str,
+    client_ip: str,
+    log_level: str | None,
+    category: str | None = None,
 ) -> None:
     if log_level is None:
         return
     message = "Potential attack detected from"
-    shown = mask_name_shapes(value[:_LOG_VALUE_MASK_WINDOW])[:100]
-    details = (
-        f"{client_ip}: {shown}..." if len(value) > 100 else f"{client_ip}: {shown}"
-    )
+    details = f"{log_ip(client_ip)}: {log_match(lambda: _shown_match(value), category)}"
     reason_message = f"Suspicious pattern in {mask_name_shapes(component_name)}"
     _log_at_level(logger, log_level, f"{message} {details} - {reason_message}")
+
+
+def _categories_of(threats: list[dict]) -> str | None:
+    named = {str(threat["category"]) for threat in threats if threat.get("category")}
+    return ",".join(sorted(named)) or None
 
 
 async def _check_request_component(
@@ -775,6 +787,7 @@ async def _check_request_component(
             component_name,
             client_ip,
             log_level,
+            category=_categories_of(threats),
         )
     return detected, trigger, threats
 

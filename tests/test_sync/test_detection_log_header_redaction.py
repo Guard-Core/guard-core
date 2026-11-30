@@ -13,6 +13,8 @@ from guard_core.sync.utils import (
 )
 from tests.test_sync.conftest import SyncMockGuardRequest
 
+pytestmark = pytest.mark.usefixtures("raw_log_values")
+
 
 @pytest.fixture(autouse=True)
 def _force_enhanced_detection_singleton() -> None:

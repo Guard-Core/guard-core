@@ -6,8 +6,16 @@ from functools import lru_cache
 from typing import Literal
 from urllib.parse import quote, unquote, urlsplit, urlunsplit
 
+from guard_core._utils import log_privacy as _log_privacy
 from guard_core._utils.block_events import fire_block_hook
 from guard_core._utils.ip_extraction import UNKNOWN_CLIENT_IDENTITY, _canonicalize_ip
+from guard_core._utils.log_privacy import (
+    LogPrivacy,
+    log_headers,
+    log_ip,
+    log_ip_text,
+    log_request_url,
+)
 from guard_core._utils.logging_utils import (
     _json_depth_cap_hit,
     _log_at_level,
@@ -431,6 +439,7 @@ def _extract_request_context(
     sensitive_headers: frozenset[str] | None,
     sensitive_params: frozenset[str] | None,
     sensitive_body_fields: frozenset[str] | None = None,
+    privacy: LogPrivacy | None = None,
 ) -> dict[str, object]:
     cached_ip = getattr(request.state, "client_ip", None)
     if cached_ip:
@@ -441,19 +450,29 @@ def _extract_request_context(
         client_ip = UNKNOWN_CLIENT_IDENTITY
 
     return {
-        "client_ip": client_ip,
+        "client_ip": log_ip(client_ip, privacy),
         "method": request.method,
-        "url": _redact_sensitive_query_params(
-            request.url_full, sensitive_params, sensitive_body_fields, sensitive_headers
-        ),
-        "headers": _redact_sensitive_headers(
-            dict(request.headers),
-            _merge_sensitive_names(
-                _merge_sensitive_log_headers(sensitive_headers),
-                _route_secret_header_names(request),
+        "url": log_request_url(
+            _redact_sensitive_query_params(
+                request.url_full,
+                sensitive_params,
+                sensitive_body_fields,
+                sensitive_headers,
             ),
-            sensitive_body_fields,
-            sensitive_params,
+            privacy,
+        ),
+        "headers": log_headers(
+            request.headers,
+            lambda: _redact_sensitive_headers(
+                dict(request.headers),
+                _merge_sensitive_names(
+                    _merge_sensitive_log_headers(sensitive_headers),
+                    _route_secret_header_names(request),
+                ),
+                sensitive_body_fields,
+                sensitive_params,
+            ),
+            privacy,
         ),
     }
 
@@ -546,6 +565,7 @@ async def log_activity(
     sensitive_headers: frozenset[str] | None = None,
     sensitive_params: frozenset[str] | None = None,
     sensitive_body_fields: frozenset[str] | None = None,
+    log_reason: str | None = None,
 ) -> None:
     await _dispatch_block_hook(
         request,
@@ -570,10 +590,13 @@ async def log_activity(
     if not _logs_at_level(logger, level):
         return
 
+    privacy = _log_privacy.log_privacy_of()
     context = _extract_request_context(
-        request, sensitive_headers, sensitive_params, sensitive_body_fields
+        request, sensitive_headers, sensitive_params, sensitive_body_fields, privacy
     )
 
+    reason = log_ip_text(reason if log_reason is None else log_reason, privacy)
+    trigger_info = log_ip_text(trigger_info, privacy)
     if log_type == "request":
         details, reason_message = _build_log_message_for_request(context)
     elif log_type == "suspicious":

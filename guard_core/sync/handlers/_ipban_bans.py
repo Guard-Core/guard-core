@@ -11,6 +11,7 @@ from guard_core.sync._utils.app_scope import (
     in_app_scope,
 )
 from guard_core.sync._utils.ip_extraction import MALFORMED_FORWARDED_FOR_PREFIX
+from guard_core.sync._utils.log_privacy import log_ip
 from guard_core.sync._utils.nat64 import nat64_table_of
 from guard_core.sync._utils.sensitive_names import redacted_exception_text
 from guard_core.sync._utils.whitelist_match import parsed_networks
@@ -63,7 +64,7 @@ class IpBanOperationsMixin(
         self.logger.warning(
             "Redis unavailable (%s): the ban of %s is kept in this process only",
             cause,
-            ip,
+            log_ip(ip, self.config),
         )
 
     def _ban_cidr(self, ip: str, duration: int, reason: str) -> None:
@@ -185,7 +186,7 @@ class IpBanOperationsMixin(
         if recidive_count is not None:
             self.logger.info(
                 "Banned %s for %d seconds (ban %d within the recidive window)",
-                key,
+                log_ip(key, self.config),
                 duration,
                 recidive_count,
             )
@@ -237,7 +238,7 @@ class IpBanOperationsMixin(
                 counts["failed"] += 1
                 self.logger.error(
                     "Purging the rule ban %s failed: %s",
-                    member,
+                    log_ip(member, self.config),
                     redacted_exception_text(error, self.config),
                 )
                 continue
@@ -292,7 +293,7 @@ class IpBanOperationsMixin(
             "Refused to ban %s: overlaps %s space and would self-DoS this "
             "deployment. If unexpected, trusted_proxies is likely unset "
             "behind a reverse proxy; see docs/configuration/security-config.md",
-            ip,
+            log_ip(ip, self.config),
             space,
         )
 
@@ -327,7 +328,7 @@ class IpBanOperationsMixin(
             return False
         self.logger.info(
             "Refused to ban %s: covered by an active dynamic rule ip_whitelist entry",
-            ip,
+            log_ip(ip, self.config),
         )
         return True
 
@@ -342,7 +343,7 @@ class IpBanOperationsMixin(
             "a reverse proxy, this IP may be the proxy and the ban will block ALL "
             "users. Verify config.trusted_proxies lists the proxy IP(s); see "
             "docs/configuration/security-config.md",
-            ip,
+            log_ip(ip, self.config),
         )
 
     def ban_ip(

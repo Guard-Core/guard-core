@@ -3,6 +3,7 @@ import time
 from collections.abc import MutableMapping
 from typing import TYPE_CHECKING
 
+from guard_core.sync._utils.log_privacy import log_ip
 from guard_core.sync._utils.sensitive_names import redacted_exception_text
 from guard_core.sync.protocols.redis_protocol import SyncRedisHandlerProtocol
 
@@ -59,7 +60,7 @@ class IpBanRecidiveMixin:
             except Exception as error:
                 self.logger.warning(
                     "Redis recidive count of %s unreadable, using this process's: %s",
-                    identity,
+                    log_ip(identity, self.config),
                     redacted_exception_text(error, self.config),
                 )
         return self._recidive_memory_count(identity, now)
@@ -99,7 +100,7 @@ class IpBanRecidiveMixin:
             except Exception as error:
                 self.logger.warning(
                     "Redis ban claim of %s failed, using this process's view: %s",
-                    key,
+                    log_ip(key, self.config),
                     redacted_exception_text(error, self.config),
                 )
         return self.banned_ips.get(key, 0.0) <= now
@@ -121,7 +122,7 @@ class IpBanRecidiveMixin:
             except Exception as error:
                 self.logger.warning(
                     "Redis recidive count of %s not stored, kept in this process: %s",
-                    identity,
+                    log_ip(identity, self.config),
                     redacted_exception_text(error, self.config),
                 )
         return count

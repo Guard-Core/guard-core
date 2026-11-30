@@ -9,6 +9,7 @@ from guard_core._utils.ip_extraction import (
     MALFORMED_FORWARDED_FOR_PREFIX,
     _client_identity,
 )
+from guard_core._utils.log_privacy import log_ip
 from guard_core._utils.nat64 import nat64_table_of
 from guard_core._utils.rule_attribution import rate_limit_attribution
 from guard_core._utils.rule_attribution_shared import Stamp
@@ -218,7 +219,9 @@ class RateLimitCheck(SecurityCheck):
                 await forget_shared_violations(redis_handler, identity)
         except Exception:
             _log_exception_safely(
-                self.logger, "rate-limit auto-ban failed for %s", client_ip
+                self.logger,
+                "rate-limit auto-ban failed for %s",
+                log_ip(client_ip, self.config),
             )
 
     def _strike_identity(self, request: GuardRequest, client_ip: str) -> str:

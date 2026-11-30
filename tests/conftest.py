@@ -22,6 +22,7 @@ from guard_core import _staged_defaults as _staged_defaults_module
 from guard_core._utils import body_reader
 from guard_core._utils import detection_scan as _detection_scan_module
 from guard_core._utils import ip_extraction as _ip_extraction_module
+from guard_core._utils import log_privacy as _log_privacy_module
 from guard_core._utils import rule_attribution as _rule_attribution_module
 from guard_core._utils.sampling import PerApp, WarnedKeys
 from guard_core.core.checks import _strike_forget as _strike_forget_module
@@ -1187,3 +1188,12 @@ def _subprocesses_import_the_tree_under_test() -> Iterator[None]:
         os.environ.pop("PYTHONPATH", None)
     else:
         os.environ["PYTHONPATH"] = previous
+
+
+@pytest.fixture
+def raw_log_values(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The lines of v4.4.0: query values, header values and matched values shown,
+    whatever the config of the test says."""
+    monkeypatch.setattr(
+        _log_privacy_module, "_flag", lambda config, name: name.endswith("_values")
+    )

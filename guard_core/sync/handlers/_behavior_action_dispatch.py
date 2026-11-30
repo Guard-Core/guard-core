@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
 from guard_core.models import SyncSecurityConfig
+from guard_core.sync._utils.log_privacy import log_ip
 from guard_core.sync._utils.sensitive_names import redacted_exception_text
 from guard_core.sync.handlers._behavior_throttle import behavior_client_identity
 from guard_core.sync.utils import _log_at_level
@@ -51,7 +52,8 @@ class BehaviorActionDispatchMixin:
             _log_at_level(
                 self.logger,
                 level,
-                f"{prefix}Would ban IP {client_ip} for behavioral violation: {details}",
+                f"{prefix}Would ban IP {log_ip(client_ip, self.config)} for "
+                f"behavioral violation: {details}",
             )
         elif rule.action == "log":
             _log_at_level(
@@ -59,7 +61,10 @@ class BehaviorActionDispatchMixin:
             )
         elif rule.action == "throttle":
             _log_at_level(
-                self.logger, level, f"{prefix}Would throttle IP {client_ip}: {details}"
+                self.logger,
+                level,
+                f"{prefix}Would throttle IP "
+                f"{log_ip(client_ip, self.config)}: {details}",
             )
 
     def _execute_ban_action(
@@ -90,7 +95,8 @@ class BehaviorActionDispatchMixin:
             _log_at_level(
                 self.logger,
                 level,
-                f"IP {client_ip} banned for {applied} seconds for behavioral "
+                f"IP {log_ip(client_ip, self.config)} banned for {applied} seconds "
+                "for behavioral "
                 f"violation: {details}",
             )
         return "ban"
@@ -109,7 +115,7 @@ class BehaviorActionDispatchMixin:
             self.logger.error(
                 "Behavioral custom_action raised %s for %s on %s",
                 redacted_exception_text(exc, self.config),
-                client_ip,
+                log_ip(client_ip, self.config),
                 endpoint_id,
                 exc_info=True,
             )
@@ -138,7 +144,11 @@ class BehaviorActionDispatchMixin:
         if rule.action == "log":
             _log_at_level(self.logger, level, f"Behavioral anomaly detected: {details}")
         elif rule.action == "throttle":
-            _log_at_level(self.logger, level, f"Throttling IP {client_ip}: {details}")
+            _log_at_level(
+                self.logger,
+                level,
+                f"Throttling IP {log_ip(client_ip, self.config)}: {details}",
+            )
         return rule.action
 
     def apply_action(

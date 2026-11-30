@@ -19,6 +19,7 @@ from guard_core._misconfiguration_kinds import (
 )
 from guard_core._utils.agent_events import send_agent_event
 from guard_core._utils.forwarded_config import ForwardedForConfig
+from guard_core._utils.log_privacy import log_ip, log_ip_text
 from guard_core._utils.logging_utils import _sanitize_for_log
 from guard_core._utils.nat64 import (
     DEFAULT_NAT64_TABLE,
@@ -325,7 +326,7 @@ def _warn_forwarded_header_preempted(
         "scheme and HTTPS detection breaks (infinite redirect loop) on "
         "TLS-terminating hosts such as Render or Heroku. This warning is "
         "logged once.",
-        _sanitize_for_log(connecting_ip),
+        _sanitize_for_log(log_ip(connecting_ip)),
         extra=kinds_log_extra(K_FORWARDED_HEADER_PREEMPTED, "trusted_proxy_depth"),
     )
 
@@ -494,7 +495,7 @@ def _warn_forwarded_header_chain_too_short(
         "configured trusted_proxy_depth; chain was %s; falling back to the "
         "connecting peer as the client. This warning is logged once.",
         chain_length,
-        _sanitize_for_log(_display_forwarded_chain(forwarded_for)),
+        _sanitize_for_log(log_ip_text(_display_forwarded_chain(forwarded_for))),
         extra=kinds_log_extra(
             K_TRUSTED_PROXY_DEPTH_CHAIN_TOO_SHORT, "trusted_proxy_depth"
         ),
@@ -538,7 +539,7 @@ def _warn_forwarded_header_depth_overcounts_hops(
         "real proxy hops. Set trusted_proxy_depth to the number of proxies "
         "that append to X-Forwarded-For. This warning is logged once.",
         unlisted_right_entries,
-        _sanitize_for_log(_display_forwarded_chain(forwarded_for)),
+        _sanitize_for_log(log_ip_text(_display_forwarded_chain(forwarded_for))),
         extra=kinds_log_extra(
             K_TRUSTED_PROXY_DEPTH_OVERCOUNTS_HOPS, "trusted_proxy_depth"
         ),
@@ -603,15 +604,17 @@ async def _malformed_forwarded_for_identity(
         window=_UNTRUSTED_XFF_WINDOW_SECONDS,
         max_tracked=_MAX_TRACKED_UNTRUSTED_PEERS,
     )[0]:
-        display = _sanitize_for_log(_display_forwarded_chain(forwarded_for or ""))
+        display = _sanitize_for_log(
+            log_ip_text(_display_forwarded_chain(forwarded_for or ""), config)
+        )
         logger.warning(
             "The X-Forwarded-For entry selected by trusted_proxy_depth is empty or "
             "not an IP address (chain %s) from trusted proxy %s; the request is "
             "attributed to the identity %s%s. Logged once a minute per peer.",
             display,
-            _sanitize_for_log(peer),
+            _sanitize_for_log(log_ip(peer, config)),
             MALFORMED_FORWARDED_FOR_PREFIX,
-            _sanitize_for_log(peer),
+            _sanitize_for_log(log_ip(peer, config)),
         )
         from guard_core.core.events.event_types import EVENT_SUSPICIOUS_REQUEST
 

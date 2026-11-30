@@ -282,6 +282,11 @@ def _require_recidive_cap_covers_auto_ban(config: "SecurityConfig[RequestT]") ->
         )
 
 
+def _require_log_ip_hash_secret(config: "SecurityConfig[RequestT]") -> None:
+    if config.log_client_ip == "hash" and not config.log_ip_hash_secret:
+        raise ValueError("log_client_ip='hash' needs log_ip_hash_secret to be set")
+
+
 _EXTRA_GATED_FIELDS = frozenset(
     {
         *REDIS_CONNECTION_FIELDS,

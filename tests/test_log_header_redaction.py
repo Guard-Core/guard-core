@@ -15,6 +15,8 @@ from guard_core.core.checks.pipeline import SecurityCheckPipeline
 from guard_core.models import SecurityConfig
 from tests.conftest import MockGuardRequest
 
+pytestmark = pytest.mark.usefixtures("raw_log_values")
+
 
 def _make_middleware(config: SecurityConfig) -> MagicMock:
     middleware = MagicMock()

@@ -2,6 +2,7 @@ import logging
 from collections.abc import Mapping
 from datetime import datetime, timezone
 
+from guard_core.sync._utils.log_privacy import log_request_url
 from guard_core.sync._utils.request_logging import (
     redact_endpoint_for_display,
     redact_header_value_for_display,
@@ -81,8 +82,8 @@ class SecurityHeadersEventsMixin:
         safe_document_uri = _safe_csp_uri(csp_report.get("document-uri"))
         self.logger.warning(
             f"CSP Violation: {safe_directive} "
-            f"blocked {safe_blocked_uri} "
-            f"on {safe_document_uri}"
+            f"blocked {log_request_url(safe_blocked_uri)} "
+            f"on {log_request_url(safe_document_uri)}"
         )
 
         if self.agent_handler:

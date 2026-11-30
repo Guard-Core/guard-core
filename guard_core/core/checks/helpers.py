@@ -10,6 +10,7 @@ from guard_core._tracking_caps import (
     _MAX_TRACKED_SUSPICIOUS_IPS as _MAX_TRACKED_SUSPICIOUS_IPS,
 )
 from guard_core._utils.access_control import load_geo_database_for_route_rules
+from guard_core._utils.log_privacy import log_ip
 from guard_core._utils.nat64 import DEFAULT_NAT64_TABLE, Nat64Table
 from guard_core._utils.sensitive_names import (
     masking_tracebacks,
@@ -809,7 +810,9 @@ async def escalate_identity_violation(
         )
     except Exception as exc:
         _log_exception_safely(
-            logger, "escalate_identity_violation failed for %s", client_ip
+            logger,
+            "escalate_identity_violation failed for %s",
+            log_ip(client_ip, middleware.config),
         )
         try:
             await _emit_ban_escalation_failed(middleware, request, client_ip, exc)
@@ -817,7 +820,7 @@ async def escalate_identity_violation(
             _log_exception_safely(
                 logger,
                 "Failed to report ban escalation failure for %s",
-                client_ip,
+                log_ip(client_ip, middleware.config),
             )
 
 

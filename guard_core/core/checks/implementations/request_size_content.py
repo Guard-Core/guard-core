@@ -7,6 +7,7 @@ from guard_core._utils.body_reader import (
 )
 from guard_core._utils.detection_result_builders import _build_body_read_error
 from guard_core._utils.honeypot_fields import media_type_of
+from guard_core._utils.log_privacy import log_header_value
 from guard_core._utils.request_logging import redact_header_value_for_display
 from guard_core.core.checks.base import SecurityCheck
 from guard_core.core.checks.helpers import emit_decorator_event, route_config_applies
@@ -172,6 +173,10 @@ class RequestSizeContentCheck(SecurityCheck):
             self.logger,
             log_type="suspicious",
             reason=f"Invalid content type: {redacted_content_type}",
+            log_reason=(
+                "Invalid content type: "
+                f"{log_header_value(redacted_content_type, self.config)}"
+            ),
             level=self.config.log_suspicious_level,
             passive_mode=self.config.passive_mode,
             check_name=self.check_name,

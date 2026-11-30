@@ -10,6 +10,7 @@ from guard_core._utils.app_scope import (
     app_scope_of,
     in_app_scope,
 )
+from guard_core._utils.log_privacy import log_ip
 from guard_core._utils.nat64 import nat64_table_of
 from guard_core._utils.sensitive_names import redacted_exception_text
 from guard_core.handlers._dynamic_rule_persistence import BAN_FLOORS_NAMESPACE
@@ -141,7 +142,7 @@ class IpBanQueryMixin(
                 raise
             self.logger.warning(
                 "Redis strikes of %s could not be cleared: %s",
-                ip,
+                log_ip(ip, self.config),
                 redacted_exception_text(e, self.config),
             )
 

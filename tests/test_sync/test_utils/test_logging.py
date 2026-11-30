@@ -31,6 +31,8 @@ from guard_core.sync.utils import (
 )
 from tests.test_sync.conftest import SyncMockGuardRequest
 
+pytestmark = pytest.mark.usefixtures("raw_log_values")
+
 
 class _RecordingHandler(logging.Handler):
     def __init__(self) -> None:
