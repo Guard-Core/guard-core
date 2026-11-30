@@ -85,9 +85,7 @@ def _run_snippet(preamble: str, body: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_a_second_warm_states_span_still_reaches_the_exporter_after_the_first_ends() -> (
-    None
-):
+def test_a_second_warm_states_span_still_reaches_the_exporter_after_the_first() -> None:
     result = _run_snippet(
         _OTEL_PREAMBLE,
         """

@@ -438,9 +438,10 @@ class _HandlerInitializerStepsMixin(
         # event raised during the final flush still reaches the agent.
         self.composite_handler = None
         try:
-            return await composite.stop(
+            await composite.stop(
                 report_overruns=report_overruns, fallback_seconds=fallback_seconds
             )
+            return composite.overruns_of_last_stop
         finally:
             app_scope_of(self.config).release_agent(composite)
             self.event_filter = None

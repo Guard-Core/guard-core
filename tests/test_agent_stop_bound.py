@@ -181,7 +181,7 @@ async def test_a_handlers_own_stop_timeout_wins_over_the_callers_fallback(
     assert recorded_bounds == [10.0]
 
 
-async def test_a_direct_stop_logs_an_overrun_exactly_once_and_returns_it(
+async def test_a_direct_stop_logs_an_overrun_exactly_once_and_records_it(
     recorded_bounds: list[float], caplog: pytest.LogCaptureFixture
 ) -> None:
     hung = FakeAgent(stop_timeout=2.0, hangs=True)
@@ -189,7 +189,8 @@ async def test_a_direct_stop_logs_an_overrun_exactly_once_and_returns_it(
     overruns: list[tuple[object, float]] = []
 
     async def stop_and_collect() -> None:
-        overruns.extend(await composite.stop())
+        await composite.stop()
+        overruns.extend(composite.overruns_of_last_stop)
 
     with caplog.at_level(logging.WARNING, logger="guard_core"):
         await _finishes_within(3.0, stop_and_collect)
@@ -203,7 +204,8 @@ async def test_a_caller_that_reports_overruns_itself_gets_them_without_the_log(
     hung = FakeAgent(stop_timeout=2.0, hangs=True)
     composite = CompositeAgentHandler(_handlers(hung))
     with caplog.at_level(logging.WARNING, logger="guard_core"):
-        overruns = await composite.stop(report_overruns=False)
+        await composite.stop(report_overruns=False)
+        overruns = composite.overruns_of_last_stop
     assert caplog.text.count("did not finish stopping") == 0
     assert [o.seconds for o in overruns] == [3.0]
 

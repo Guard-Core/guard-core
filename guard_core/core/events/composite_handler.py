@@ -42,6 +42,7 @@ class CompositeAgentHandler:
         self._event_filter = event_filter or EventFilter()
         self._enricher = enricher
         self._started = False
+        self.overruns_of_last_stop: list[StopOverrun] = []
         self._failed_handlers: list[str] = []
         self._buffer_full_warned_at: OrderedDict[str, float] = OrderedDict()
         self._buffer_full_lock = threading.Lock()
@@ -129,7 +130,7 @@ class CompositeAgentHandler:
 
     async def stop(
         self, *, report_overruns: bool = True, fallback_seconds: float | None = None
-    ) -> list[StopOverrun]:
+    ) -> None:
         overruns: list[StopOverrun] = []
         for handler in self._handlers:
             try:
@@ -141,7 +142,7 @@ class CompositeAgentHandler:
             else:
                 if overran is not None:
                     overruns.append(overran)
-        return overruns
+        self.overruns_of_last_stop = overruns
 
     async def flush_buffer(self) -> None:
         for handler in self._handlers:
