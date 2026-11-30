@@ -67,7 +67,9 @@ class AppScope:
             running for running in self.running_agents if running is not telemetry
         ]
         if self.agent_handler is telemetry:
-            self.agent_handler = self.running_agents[-1] if self.running_agents else None
+            self.agent_handler = (
+                self.running_agents[-1] if self.running_agents else None
+            )
 
     def __copy__(self) -> "AppScope":
         return self
