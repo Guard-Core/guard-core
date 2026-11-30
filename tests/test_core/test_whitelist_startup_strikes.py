@@ -15,7 +15,7 @@ from guard_core.core.initialization._whitelist_strikes import (
 from guard_core.core.initialization.handler_initializer import HandlerInitializer
 from guard_core.detection_result import DetectionResult
 from guard_core.handlers import ratelimit_handler
-from guard_core.handlers.ipban_handler import IPBanManager
+from guard_core.handlers.ipban_handler import IPBanManager, ip_ban_manager
 from guard_core.handlers.ratelimit_handler import rate_limit_handler
 from guard_core.handlers.redis_handler import RedisManager
 from guard_core.handlers.suspatterns_handler import sus_patterns_handler
@@ -210,12 +210,12 @@ async def test_a_scan_that_raises_leaves_the_old_fingerprint_and_is_retried(
     prefix = redis.config.redis_prefix
     config = _config(redis_prefix=prefix, whitelist=["198.51.100.0/24"])
     await _strike(redis, monkeypatch, INSIDE)
-    real = ban_manager.forget_strikes_inside
+    real = IPBanManager.forget_strikes_inside
 
-    async def boom(entries: object, strict: bool = False) -> None:
+    async def boom(_self: object, entries: object, strict: bool = False) -> None:
         raise RuntimeError("scan died")
 
-    monkeypatch.setattr(ban_manager, "forget_strikes_inside", boom)
+    monkeypatch.setattr(IPBanManager, "forget_strikes_inside", boom)
     with caplog.at_level(logging.WARNING, logger=LOGGER):
         await reset_strikes_for_changed_whitelist(config, redis, ban_manager)
 
@@ -227,7 +227,7 @@ async def test_a_scan_that_raises_leaves_the_old_fingerprint_and_is_retried(
             "start tries again: scan died",
         )
     ]
-    monkeypatch.setattr(ban_manager, "forget_strikes_inside", real)
+    monkeypatch.setattr(IPBanManager, "forget_strikes_inside", real)
     async with redis.get_connection() as conn:
         await conn.delete(f"{prefix}whitelist:strikes_lock")
 
@@ -405,3 +405,7 @@ async def test_the_connected_predicate_needs_a_real_connected_manager(
     monkeypatch.setattr(redis, "_redis", None)
     assert is_connected_redis_manager(redis) is False
     assert is_connected_redis_manager(None) is False
+
+
+def test_the_shared_manager_keeps_no_patched_strike_scan() -> None:
+    assert sorted({"forget_strikes_inside"} & set(vars(ip_ban_manager))) == []

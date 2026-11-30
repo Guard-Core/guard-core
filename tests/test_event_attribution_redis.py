@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from guard_core.handlers.dynamic_rule_handler import DynamicRuleManager
-from guard_core.handlers.ipban_handler import ip_ban_manager
+from guard_core.handlers.ipban_handler import IPBanManager, ip_ban_manager
 from guard_core.handlers.redis_handler import RedisManager
 from guard_core.models import DynamicRules, SecurityConfig
 from tests.conftest import REDIS_URL, suite_redis_prefix
@@ -160,7 +160,7 @@ async def test_a_longer_foreign_write_over_the_rules_ban_is_not_the_rules_with_r
 async def test_a_longer_foreign_write_above_the_local_cap_is_not_the_rules(
     redis: RedisManager, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(ip_ban_manager, "_VERSION_RECHECK_SECONDS", 0.3)
+    monkeypatch.setattr(IPBanManager, "_VERSION_RECHECK_SECONDS", 0.3)
     config = _redis_config(redis)
     await _apply_on_a_fresh_worker(
         config, redis, _rules(ip_blacklist=[RULE_IP], ip_ban_duration=7200)
@@ -204,7 +204,7 @@ def _count_ownership_reads(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 async def test_blocked_requests_read_the_ownership_once_not_per_request(
     redis: RedisManager, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(ip_ban_manager, "_VERSION_RECHECK_SECONDS", 60.0)
+    monkeypatch.setattr(IPBanManager, "_VERSION_RECHECK_SECONDS", 60.0)
     config = _redis_config(redis)
     await _apply_on_a_fresh_worker(config, redis, _rules(ip_blacklist=[RULE_IP]))
     reads = _count_ownership_reads(monkeypatch)
@@ -218,7 +218,7 @@ async def test_blocked_requests_read_the_ownership_once_not_per_request(
 async def test_the_cached_ownership_follows_a_longer_foreign_write(
     redis: RedisManager, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(ip_ban_manager, "_VERSION_RECHECK_SECONDS", 0.3)
+    monkeypatch.setattr(IPBanManager, "_VERSION_RECHECK_SECONDS", 0.3)
     config = _redis_config(redis)
     await _apply_on_a_fresh_worker(config, redis, _rules(ip_blacklist=[RULE_IP]))
     assert await _stamp_for(config) == DYNAMIC
@@ -231,7 +231,7 @@ async def test_the_cached_ownership_follows_a_longer_foreign_write(
 async def test_the_cached_ownership_follows_a_later_worker_and_a_revoke(
     redis: RedisManager, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(ip_ban_manager, "_VERSION_RECHECK_SECONDS", 0.3)
+    monkeypatch.setattr(IPBanManager, "_VERSION_RECHECK_SECONDS", 0.3)
     config = _redis_config(redis)
     rules = _rules(ip_blacklist=[RULE_IP])
     await _apply_on_a_fresh_worker(config, redis, rules)
@@ -253,7 +253,7 @@ async def test_a_redis_failure_while_attributing_logs_once_per_window(
 ) -> None:
     from guard_core.handlers import _ipban_rule_revoke
 
-    monkeypatch.setattr(ip_ban_manager, "_VERSION_RECHECK_SECONDS", 0.0)
+    monkeypatch.setattr(IPBanManager, "_VERSION_RECHECK_SECONDS", 0.0)
     _ipban_rule_revoke._attribution_failure_samples.clear()
     monkeypatch.setattr(
         redis, "owned_ban_state", AsyncMock(side_effect=RuntimeError("down"))
@@ -295,3 +295,7 @@ async def test_the_next_redis_test_starts_without_the_earlier_ban_version(
     assert await ip_ban_manager.ban_ip(OTHER_IP, 3600, "operator")
 
     assert await _stamp_for(config, OTHER_IP) == {}
+
+
+def test_the_shared_manager_keeps_no_patched_recheck_interval() -> None:
+    assert sorted({"_VERSION_RECHECK_SECONDS"} & set(vars(ip_ban_manager))) == []

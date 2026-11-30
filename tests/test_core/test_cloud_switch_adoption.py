@@ -15,7 +15,11 @@ from guard_core.core.initialization.handler_initializer import HandlerInitialize
 from guard_core.decorators import SecurityDecorator
 from guard_core.exceptions import DownloaderNotInstalledError
 from guard_core.handlers import cloud_handler as cloud_module
-from guard_core.handlers.cloud_handler import CloudManager, cloud_handler_for
+from guard_core.handlers.cloud_handler import (
+    CloudManager,
+    cloud_handler,
+    cloud_handler_for,
+)
 from guard_core.handlers.cloud_ip_stores import InMemoryCloudIpStore
 from guard_core.models import SecurityConfig
 from guard_core.protocols.response_protocol import GuardResponse
@@ -158,7 +162,7 @@ async def test_a_store_that_never_answers_holds_no_request_past_the_bound(
     pipeline = await _running_app(config)
     assert await _status(pipeline) is None
     manager = _manager(config)
-    monkeypatch.setattr(manager, "_SWITCH_READ_BOUND_SECONDS", 0.2)
+    monkeypatch.setattr(CloudManager, "_SWITCH_READ_BOUND_SECONDS", 0.2)
     store = NeverAnswersStore()
     config.cloud_ip_store = store
 
@@ -227,7 +231,7 @@ async def test_a_switch_to_a_healthy_store_is_adopted_while_a_hung_read_hangs(
     config = _config()
     pipeline = await _running_app(config)
     assert await _status(pipeline) is None
-    monkeypatch.setattr(_manager(config), "_SWITCH_READ_BOUND_SECONDS", 0.3)
+    monkeypatch.setattr(CloudManager, "_SWITCH_READ_BOUND_SECONDS", 0.3)
     hung = NeverAnswersStore()
     config.cloud_ip_store = hung
     assert await _status(pipeline) is None
@@ -246,7 +250,7 @@ async def test_requests_after_the_bound_of_a_hung_read_do_not_wait_or_start_read
     config = _config()
     pipeline = await _running_app(config)
     assert await _status(pipeline) is None
-    monkeypatch.setattr(_manager(config), "_SWITCH_READ_BOUND_SECONDS", 0.2)
+    monkeypatch.setattr(CloudManager, "_SWITCH_READ_BOUND_SECONDS", 0.2)
     store = NeverAnswersStore()
     config.cloud_ip_store = store
     assert await _status(pipeline) is None
@@ -384,7 +388,7 @@ async def _switch_while_the_old_read_hangs(
     pipeline = await _running_app(config)
     assert await _status(pipeline) is None
     manager = _manager(config)
-    monkeypatch.setattr(manager, "_SWITCH_READ_BOUND_SECONDS", 0.05)
+    monkeypatch.setattr(CloudManager, "_SWITCH_READ_BOUND_SECONDS", 0.05)
     old = HangThenRaiseStore(old_error)
     config.cloud_ip_store = old
     await _status(pipeline)
@@ -528,7 +532,7 @@ async def test_a_missing_downloader_nobody_waited_for_is_retrieved_and_raised_ne
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     manager = CloudManager._fresh()
-    monkeypatch.setattr(manager, "_SWITCH_READ_BOUND_SECONDS", 0.05)
+    monkeypatch.setattr(CloudManager, "_SWITCH_READ_BOUND_SECONDS", 0.05)
     store = NoDownloaderStore()
     manager.switch_store_of_the_serving_app(store)
     await manager.adopt_the_switched_store(["AWS"])
@@ -670,7 +674,7 @@ async def test_a_store_assignment_and_requests_are_never_held_by_a_hung_read(
     config = _config()
     pipeline = await _running_app(config)
     assert await _status(pipeline) is None
-    monkeypatch.setattr(_manager(config), "_SWITCH_READ_BOUND_SECONDS", 0.05)
+    monkeypatch.setattr(CloudManager, "_SWITCH_READ_BOUND_SECONDS", 0.05)
     hung = NeverAnswersStore()
     config.cloud_ip_store = hung
     assert await _status(pipeline) is None
@@ -903,7 +907,7 @@ def test_a_handler_calling_back_on_the_unusable_cache_warning_never_deadlocks(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     manager = CloudManager._fresh()
-    monkeypatch.setattr(manager, "_SWITCH_READ_BOUND_SECONDS", 0.05)
+    monkeypatch.setattr(CloudManager, "_SWITCH_READ_BOUND_SECONDS", 0.05)
     manager.logger = logging.getLogger("reentrant.unusable.cache.async")
     manager.switch_store_of_the_serving_app(UnusableSnapshotStore(BLOCKING))
     called_back = threading.Event()
@@ -1038,3 +1042,7 @@ def test_two_event_loops_pair_their_lines_by_the_outage_id(
     assert sorted(level for level, _ in recorded.lines) == ["ERROR", "INFO"]
     ids = {line.split("(outage ")[1].split(",")[0] for _, line in recorded.lines}
     assert len(ids) == 1
+
+
+def test_the_shared_cloud_handler_keeps_no_patched_read_bound() -> None:
+    assert sorted({"_SWITCH_READ_BOUND_SECONDS"} & set(vars(cloud_handler))) == []
