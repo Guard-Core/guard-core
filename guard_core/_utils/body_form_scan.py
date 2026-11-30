@@ -274,28 +274,6 @@ class _HeaderThenBody:
         return taken
 
 
-def _feed_in_pieces(feeder: FeedParser, header: str, body: str | bytes) -> None:
-    # The standard feed's pieces (the body cut every 8 KiB, the header joined to the
-    # first), cut and decoded in one loop: a call per piece for the feeder and, on
-    # bytes, the decoder, where _HeaderThenBody.read() makes about six more.
-    if isinstance(body, str):
-        feeder.feed(header + body[:_DECODE_CHUNK_BYTES])
-        for at in range(_DECODE_CHUNK_BYTES, len(body), _DECODE_CHUNK_BYTES):
-            feeder.feed(body[at : at + _DECODE_CHUNK_BYTES])
-        return
-    # a character the cut splits is carried into the next piece
-    carry = b""
-    view = memoryview(body)
-    while view:
-        window = view[:_DECODE_CHUNK_BYTES]
-        view = view[_DECODE_CHUNK_BYTES:]
-        piece = carry + window if carry else window
-        text, used = codecs.utf_8_decode(piece, "surrogateescape", not view)
-        feeder.feed(header + text)
-        header = ""
-        carry = bytes(piece[used:])
-
-
 def _body_text(raw_body: str | bytes) -> str:
     if isinstance(raw_body, str):
         return raw_body
@@ -545,9 +523,26 @@ def _feed_header_then_body(header: str, body: str | bytes) -> Message:
         # which is what keeps a depth-65 body at or below the standard parser's peak.
         feeder.feed(header + _body_text(body))
         return feeder.close()
-    # the header joins the first piece, as the standard feed cuts it, so every later
-    # piece ends where the standard feed's does
-    _feed_in_pieces(feeder, header, body)
+    # The standard feed's pieces (the body cut every 8 KiB, the header joined to the
+    # first so every later piece ends where the standard feed's does), cut and decoded
+    # in this one function and loop: a call per piece for the feeder and, on bytes, the
+    # decoder, where _HeaderThenBody.read() makes about six more.
+    if isinstance(body, str):
+        feeder.feed(header + body[:_DECODE_CHUNK_BYTES])
+        for at in range(_DECODE_CHUNK_BYTES, len(body), _DECODE_CHUNK_BYTES):
+            feeder.feed(body[at : at + _DECODE_CHUNK_BYTES])
+        return feeder.close()
+    # a character the cut splits is carried into the next piece
+    carry = b""
+    view = memoryview(body)
+    while view:
+        window = view[:_DECODE_CHUNK_BYTES]
+        view = view[_DECODE_CHUNK_BYTES:]
+        piece = carry + window if carry else window
+        text, used = codecs.utf_8_decode(piece, "surrogateescape", not view)
+        feeder.feed(header + text)
+        header = ""
+        carry = bytes(piece[used:])
     return feeder.close()
 
 
