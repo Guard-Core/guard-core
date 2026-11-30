@@ -168,7 +168,7 @@ All seven kwargs are optional (`set[str] | None` for `headers`/`categories`/`sem
 
 - `headers`, header names skipped by detection. Merged with `SecurityConfig.excluded_detection_headers` and the hardcoded default exclusion list.
 - `params`, query parameter names skipped by detection, as a set (every category) or a mapping of name to a set of categories (only those categories). Replaces (does not merge with) the global value when set.
-- `body_fields`, JSON body keys skipped by detection, at every nesting depth (a key named like an excluded one is skipped wherever it sits in the document). Replaces the global set when set.
+- `body_fields`, JSON body keys (and form and multipart text-part field names) skipped by detection, at every nesting depth: a key named like an excluded one is skipped wherever it sits in the document. Replaces the global set when set.
 - `categories`, categories the regex scanner runs at this route. Replaces the global `enabled_detection_categories`. Custom user patterns always run regardless.
 - `semantic_headers`, header names whose values skip the semantic analyzer only (regex scanning is unchanged). Merged with `SecurityConfig.excluded_semantic_detection_headers`.
 - `scan_body`, whether to scan the request body at this route. Replaces the global `detection_scan_body` when set.
