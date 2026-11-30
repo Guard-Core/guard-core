@@ -724,14 +724,14 @@ NON_REQUEST_PRODUCERS: dict[str, str] = {
         "string 'Suspicious pattern detection disabled by route decorator'"
     ),
     "core/checks/pipeline.py:SecurityCheckPipeline._handle_rebuild_error": (
-        "line 142: the message text is f'Error rebuilding security checks: "
-        "{error}' (the rebuild_checks callable's own exception, never "
-        "request content); request.url_path/method are threaded only "
-        "through extra=, which the default logging.Formatter never renders "
-        "into caplog.text or any other producer surface in this suite "
-        "(verified directly by the pipeline_rebuild_error_path_leak "
-        "scenario, which forces this exact branch with a secret in the "
-        "path and observes no leak)"
+        "the message text is f'Error rebuilding security checks: {error}' (the "
+        "rebuild_checks callable's own exception, never request content); "
+        "request.url_path is threaded through extra=['path'] only after "
+        "mask_credential_runs has masked every well-known credential shape in "
+        "it, and method is the HTTP verb; the default logging.Formatter never "
+        "renders extra= into caplog.text (pinned by "
+        "test_the_pipeline_error_records_carry_the_masked_path and the "
+        "pipeline_rebuild_error_path_leak scenario)"
     ),
     "core/events/composite_handler.py:CompositeAgentHandler.flush_buffer": (
         "line 90: logger.exception on a sub-handler's flush_buffer failure "
