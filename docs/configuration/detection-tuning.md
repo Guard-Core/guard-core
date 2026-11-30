@@ -247,7 +247,7 @@ config = SecurityConfig(
 )
 ```
 
-An `application/x-www-form-urlencoded` or multipart text-part field is matched by its name as the framework hands it over, so `proof[sig]` is one name and is excluded by `proof[sig]`. A JSON document inside a string value, and a subtree below `detection_max_json_depth`, are scanned in full, whatever the paths name.
+An `application/x-www-form-urlencoded` or multipart text-part field is matched by its name as the framework hands it over, so `proof[sig]` is one name and is excluded by `proof[sig]`. A JSON document inside a string value, and a subtree below `detection_max_json_depth`, are scanned in full, whatever the paths name. A body-field exclusion, or a per-field category skip, no longer applies to JSON that arrives in a query parameter or a header; on the base it leaked into those carriers, so operators who relied on that see new detections there.
 
 A body sent under a content type that is not JSON, form or multipart is scanned as one text, as before. When it starts with `{` or `[`, each of its string literals that holds a backslash is also decoded and scanned on its own, so an escaped payload (`\u003cscript\u003e`, also nested in further escaped JSON) is found; a body with no backslash is not walked. Path rows which need a whole value never apply to those literals.
 
