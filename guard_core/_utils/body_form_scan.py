@@ -1,9 +1,17 @@
+import base64
+import binascii
 import codecs
 import contextlib
 import os
 import queue
 import quopri
+import re
+from collections.abc import Iterator
+from email.errors import MultipartInvariantViolationDefect
+from email.feedparser import FeedParser
 from email.message import Message
+from email.parser import Parser
+from email.policy import Compat32
 from email.utils import collapse_rfc2231_value
 from typing import TYPE_CHECKING, Protocol
 
@@ -164,13 +172,19 @@ def _part_payload_entries(
 
 
 def _quoted_printable_payload_entries(
-    part: _MultipartPart, exclusion_key: str | None, label: str, payload: object
+    part: _MultipartPart,
+    exclusion_key: str | None,
+    label: str,
+    payload: object,
+    declared: bool | None = None,
 ) -> list[tuple[str | None, str, str]]:
-    declared = any(
-        name.lower() == "content-transfer-encoding"
-        and value.strip().lower() == "quoted-printable"
-        for name, value in part.items()
-    )
+    # A caller that already read the headers passes declared, so they are read once.
+    if declared is None:
+        declared = any(
+            name.lower() == "content-transfer-encoding"
+            and value.strip().lower() == "quoted-printable"
+            for name, value in part.items()
+        )
     if not declared or not isinstance(payload, str):
         return []
     decoded = quopri.decodestring(
@@ -196,13 +210,18 @@ def _multipart_part_entries(part: _MultipartPart) -> list[tuple[str | None, str,
     label = exclusion_key if exclusion_key is not None else "file"
     filenames = [] if filename is None else [filename]
     header_entries = []
+    quoted_printable = False
     for header_name, header_value in part.items():
         header_entries.append((exclusion_key, label, f"{header_name}: {header_value}"))
         lowered = header_value.lower()
-        if header_name.lower() == "content-disposition" and (
+        key = header_name.lower()
+        if key == "content-disposition" and (
             "filename*" in lowered or lowered.count("filename") > 1
         ):
             filenames = _further_filenames(part, filenames)
+        quoted_printable |= (
+            key == "content-transfer-encoding" and lowered.strip() == "quoted-printable"
+        )
     for each_filename in filenames:
         sanitized_filename = each_filename.replace('"', "").replace("'", "")
         entries.append((exclusion_key, label, f'filename="{sanitized_filename}"'))
@@ -210,15 +229,22 @@ def _multipart_part_entries(part: _MultipartPart) -> list[tuple[str | None, str,
     payload = getattr(part, "_payload", None)
     entries.extend(_part_payload_entries(exclusion_key, label, filename, payload))
     entries.extend(
-        _quoted_printable_payload_entries(part, exclusion_key, label, payload)
+        _quoted_printable_payload_entries(
+            part, exclusion_key, label, payload, quoted_printable
+        )
     )
     return entries
 
 
+# The 8 KiB email.parser reads a file in. A larger read holds that much more of the
+# body in memory at once: 64 KiB raised the peak of a 20 KB upload by 14 KB, and of a
+# 340 KB one by 72 KB, over what email.parser itself takes.
 _DECODE_CHUNK_BYTES = 8192
 
 
 class _HeaderThenBody:
+    __slots__ = ("_body", "_buffered", "_offset")
+
     def __init__(self, header: str, body: str | bytes) -> None:
         self._buffered = header
         self._body = body if isinstance(body, str) else memoryview(body)
@@ -228,7 +254,10 @@ class _HeaderThenBody:
         body = self._body
         end = len(body)
         while self._offset < end and (size < 0 or len(self._buffered) < size):
-            stop = self._offset + _DECODE_CHUNK_BYTES
+            # a sized read takes what it still needs (4 bytes at least, one whole
+            # character), so a chunk is not cut twice
+            step = _DECODE_CHUNK_BYTES if size < 0 else size - len(self._buffered)
+            stop = self._offset + max(step, 4)
             if isinstance(body, str):
                 self._buffered += body[self._offset : stop]
                 self._offset = stop
@@ -238,7 +267,7 @@ class _HeaderThenBody:
                 )
                 self._buffered += text
                 self._offset += used
-        if size < 0:
+        if size < 0 or len(self._buffered) <= size:
             taken, self._buffered = self._buffered, ""
         else:
             taken, self._buffered = self._buffered[:size], self._buffered[size:]
@@ -251,17 +280,286 @@ def _body_text(raw_body: str | bytes) -> str:
     return raw_body.decode("utf-8", errors="surrogateescape")
 
 
+# email.parser recurses once per nesting level, and a body nested past this many
+# declarations is scanned as text instead. 800 is above the deepest nesting a real
+# upload has and keeps every depth below it parsing as before; the interpreter's own
+# limit (1000, about 880 levels under a 100-frame stack) sits above it.
+_MULTIPART_MAX_NESTING = 800
+
+_NESTED_DECLARATION = re.compile(
+    r"(?<![^\r\n])[ \t]*content-type[ \t]*:"
+    r"(?:[^\r\n]|(?:\r\n|\r|\n)[ \t])*?(?:multipart|message)",
+    re.IGNORECASE,
+)
+
+
+# The same pattern over bytes: a binary upload is counted without a decoded copy.
+_NESTED_DECLARATION_BYTES = re.compile(
+    _NESTED_DECLARATION.pattern.encode(), re.IGNORECASE
+)
+
+
+def _nests_past_cap(text: str) -> bool:
+    # Counts every Content-Type header that can start a nested parse, folded and
+    # any boundary spelling included, so the count never falls below the parser's.
+    return len(_NESTED_DECLARATION.findall(text)) > _MULTIPART_MAX_NESTING
+
+
+_HEADER_BLANK_LINE = re.compile(r"(?:\r\n|\n|\r(?!\n)){2}")
+_EOL_AT_END = re.compile(r"(?:\r\n|\r|\n)\Z")
+_EOL_AFTER_LINE = re.compile(r"\r\n|\r|\n")
+_MAYBE_CONTAINER = re.compile(r"multipart|message", re.IGNORECASE)
+# Header lines that all hold a name and a colon, then the first Content-Type being a
+# plain message/rfc822 with nothing folded after it: its type is known without a parse.
+_PLAIN_MESSAGE_HEADERS = re.compile(
+    r"(?:(?!content-type:)[!-9;-~]+:[^\r\n]*(?:\r\n|\r|\n))*"
+    r"content-type:[ \t]*message/rfc822[ \t]*(?:\r\n|\r(?!\n)|\n|\Z)(?![ \t])",
+    re.IGNORECASE,
+)
+
+
+class _TextHeadersPolicy(Compat32):
+    # compat32 returns a Header for a value with surrogate-escaped bytes, and the
+    # feedparser's get_content_type calls str() on it, which raises once a non-ASCII
+    # character sits beside them. A value stays the text it was read as instead.
+    def _sanitize_header(self, name: str, value: object) -> object:
+        return value
+
+
+_TEXT_HEADERS_POLICY = _TextHeadersPolicy()
+_PARSER = Parser(policy=_TEXT_HEADERS_POLICY)  # stateless between calls
+
+
+_DELIMITER_TAIL = re.compile(r"(--)?[ \t]*(?=\r\n|\r|\n|\Z)")
+
+
+def _delimiter_lines(text: str, boundary: str) -> Iterator[tuple[int, int, bool]]:
+    # Each line that is "--boundary", then an optional "--" and blanks, as (start, end,
+    # closing). The boundary is found with str.find rather than a pattern compiled per
+    # level: a body nested 300 levels deep would compile 300 patterns past the re cache.
+    separator = "--" + boundary
+    at = text.find(separator)
+    while at != -1:
+        if at == 0 or text[at - 1] in "\r\n":
+            tail = _DELIMITER_TAIL.match(text, at + len(separator))
+            if tail is not None:
+                yield at, tail.end(), tail.group(1) is not None
+        at = text.find(separator, at + 1)
+
+
+def _level_parts(text: str, boundary: str) -> list[str] | None:
+    # One flat pass over this level's delimiter lines, the way email.feedparser
+    # splits a multipart body; a child part is returned as raw text, never parsed here.
+    # Delimiter lines that follow an open delimiter directly, a close included, are
+    # taken as one with it: the part starts at the first line that is not a delimiter.
+    parts: list[str] = []
+    content_start: int | None = None
+    for start, end, closing in _delimiter_lines(text, boundary):
+        if content_start is None:
+            if closing:
+                return None  # a close delimiter before any open one: no start boundary
+        elif start > content_start:
+            parts.append(text[content_start:start])
+            if closing:
+                return parts
+        line_end = _EOL_AFTER_LINE.match(text, end)
+        content_start = line_end.end() if line_end else end
+    if content_start is None:
+        return None
+    # the unclosed last part keeps its text, as feedparser keeps it
+    parts.append(text[content_start:])
+    return parts
+
+
+def _leaf_text(chunk: str, maintype: str) -> str:
+    # email.feedparser takes the line break before a boundary off a leaf's payload and
+    # off nothing else: a part typed multipart that has no parts of its own keeps it.
+    return chunk if maintype == "multipart" else _EOL_AT_END.sub("", chunk, count=1)
+
+
+_HEADER_BLOCK = re.compile(
+    r"(?:(?:From |[!-9;-~]*:|[ \t])[^\r\n]*(?:\r\n|\r|\n|\Z))*(?:\r\n|\r|\n)?"
+)
+_BLANK_LINE = re.compile(r"(?:\A|(?<=\n)|(?<=\r)(?!\n))(?:\r\n|\r|\n)")
+
+
+def _status_blocks(text: str) -> list[str]:
+    # message/delivery-status is a run of header blocks, each its own message, that a
+    # blank line ends; the line break after the last block does not start another.
+    blocks = _BLANK_LINE.split(text)
+    if len(blocks) > 1 and not blocks[-1]:
+        blocks.pop()
+    # the last block ends at the delimiter, whose line break is not part of it
+    blocks[-1] = _EOL_AT_END.sub("", blocks[-1], count=1)
+    return blocks
+
+
+def _header_extent(chunk: str, in_digest: bool) -> tuple[int, int]:
+    # Where a part's headers end and where its body begins. A part of a multipart/digest
+    # with no Content-Type of its own is a message/rfc822, so its headers are found the
+    # way email.feedparser finds them; any other part's first blank line is enough here.
+    if in_digest:
+        split = _HEADER_BLOCK.match(chunk)
+        end = 0 if split is None else split.end()
+        return end, end
+    blank = _HEADER_BLANK_LINE.search(chunk)
+    return (len(chunk), len(chunk)) if blank is None else (blank.start(), blank.end())
+
+
+def _part_kind(
+    head: Message, chunk: str, body_start: int
+) -> tuple[str, str | list[str]]:
+    maintype = head.get_content_maintype()
+    if head.get_content_type() == "message/delivery-status":
+        return "blocks", chunk[body_start:]
+    if maintype == "message":
+        return "message", chunk[body_start:]
+    boundary = head.get_boundary() if maintype == "multipart" else None
+    parts = None if boundary is None else _level_parts(chunk[body_start:], boundary)
+    if parts is None:
+        return ("hollow" if maintype == "multipart" else "leaf"), _leaf_text(
+            chunk, maintype
+        )
+    return ("digest" if head.get_content_subtype() == "digest" else "container"), parts
+
+
+def _classify_part(chunk: str, in_digest: bool = False) -> tuple[str, str | list[str]]:
+    # Returns ("leaf" | "hollow" | "blocks", text), ("container" | "digest", child
+    # parts) or ("message", inner text); only a leaf ever reaches email.parser, and a
+    # message/* body is unwrapped in place.
+    headers_end, body_start = _header_extent(chunk, in_digest)
+    if not in_digest and not _MAYBE_CONTAINER.search(chunk, 0, headers_end):
+        return "leaf", _leaf_text(chunk, "text")
+    if not in_digest and _PLAIN_MESSAGE_HEADERS.match(chunk, 0, headers_end):
+        return "message", chunk[body_start:]
+    head = _PARSER.parsestr(chunk[:headers_end] + "\r\n\r\n", headersonly=True)
+    if in_digest:
+        head.set_default_type("message/rfc822")
+    return _part_kind(head, chunk, body_start)
+
+
+def _leaf_messages(kind: str, text: str) -> list[Message]:
+    if kind == "blocks":
+        return [_PARSER.parsestr(block) for block in _status_blocks(text)]
+    leaf = _PARSER.parsestr(text)
+    if kind == "hollow":
+        # the standard parser adds this when it closes a whole parse, not to a part
+        leaf.defects = [
+            defect
+            for defect in leaf.defects
+            if not isinstance(defect, MultipartInvariantViolationDefect)
+        ]
+    return [leaf]
+
+
+# Up to this many nested declarations email.feedparser parses exactly as it always has.
+# It recurses once per level and needs about 250 levels on a 256 KiB thread (3.10
+# crashes at 300), so 64 keeps a wide margin; deeper bodies go through the splitter.
+_SHALLOW_NESTING = 64
+
+
+def _split_leaf_parts(text: str, content_type: str) -> list[Message] | None:
+    root = _PARSER.parsestr(f"Content-Type: {content_type}\r\n\r\n")
+    boundary = root.get_boundary()
+    if root.get_content_maintype() != "multipart" or boundary is None:
+        return None
+    top = _level_parts(text, boundary)
+    if top is None:
+        return None
+    leaves: list[Message] = []
+    # Each level's parts are taken off the end of a reversed list, so a part's text
+    # is let go once it is split: only the levels still open hold theirs.
+    top.reverse()
+    stack = [(top, root.get_content_subtype() == "digest")]
+    del top
+    while stack:
+        parts, in_digest = stack[-1]
+        if not parts:
+            stack.pop()
+            continue
+        chunk = parts.pop()
+        while True:
+            kind, value = _classify_part(chunk, in_digest)
+            if isinstance(value, list):
+                value.reverse()
+                stack.append((value, kind == "digest"))
+            elif kind == "message":
+                chunk, in_digest = value, False
+                continue
+            else:
+                leaves.extend(_leaf_messages(kind, value))
+            break
+    return leaves
+
+
+# A declaration needs at least 20 characters ("content-type:message"), so a body
+# shorter than 65 of them cannot hold more than _SHALLOW_NESTING declarations.
+_SHORTEST_DEEP_BODY = 20 * (_SHALLOW_NESTING + 1)
+
+
+def _nests_past_shallow(raw_body: str | bytes) -> bool:
+    # The matches are walked one at a time and stop at the 65th: none is kept. The
+    # search is called by its interned name: finditer looks its scanner's "search" up
+    # by a new string each call, and the type cache keeps that string alive.
+    at = 0
+    found = 0
+    while found <= _SHALLOW_NESTING:
+        match = (
+            _NESTED_DECLARATION.search(raw_body, at)
+            if isinstance(raw_body, str)
+            else _NESTED_DECLARATION_BYTES.search(raw_body, at)
+        )
+        if match is None:
+            return False
+        at = match.end()
+        found += 1
+    return True
+
+
+def _feed_header_then_body(header: str, body: str | bytes) -> Message:
+    feeder = FeedParser(policy=_TEXT_HEADERS_POLICY)
+    if len(body) < _DECODE_CHUNK_BYTES:
+        # One chunk: no reader and no memoryview of the body is held while it parses,
+        # which is what keeps a depth-65 body at or below the standard parser's peak.
+        feeder.feed(header + _body_text(body))
+        return feeder.close()
+    # The standard feed's pieces (the body cut every 8 KiB, the header joined to the
+    # first so every later piece ends where the standard feed's does), cut and decoded
+    # in this one function and loop: a call per piece for the feeder and, on bytes, the
+    # decoder, where _HeaderThenBody.read() makes about six more.
+    if isinstance(body, str):
+        feeder.feed(header + body[:_DECODE_CHUNK_BYTES])
+        for at in range(_DECODE_CHUNK_BYTES, len(body), _DECODE_CHUNK_BYTES):
+            feeder.feed(body[at : at + _DECODE_CHUNK_BYTES])
+        return feeder.close()
+    # a character the cut splits is carried into the next piece
+    carry = b""
+    view = memoryview(body)
+    while view:
+        window = view[:_DECODE_CHUNK_BYTES]
+        view = view[_DECODE_CHUNK_BYTES:]
+        piece = carry + window if carry else window
+        text, used = codecs.utf_8_decode(piece, "surrogateescape", not view)
+        feeder.feed(header + text)
+        header = ""
+        carry = bytes(piece[used:])
+    return feeder.close()
+
+
 def _multipart_leaf_parts(
     raw_body: str | bytes, content_type: str
 ) -> list[Message] | None:
-    from email.parser import Parser
-    from email.policy import compat32
-
-    header = f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n"
-    message = Parser(policy=compat32).parse(_HeaderThenBody(header, raw_body))
-    if not message.is_multipart():
+    try:
+        if len(raw_body) >= _SHORTEST_DEEP_BODY and _nests_past_shallow(raw_body):
+            return _split_leaf_parts(_body_text(raw_body), content_type)
+        message = _feed_header_then_body(
+            f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n", raw_body
+        )
+        if not message.is_multipart():
+            return None
+        return [part for part in message.walk() if not part.is_multipart()]
+    except RecursionError:
         return None
-    return [part for part in message.walk() if not part.is_multipart()]
 
 
 _MULTIPART_PARSE_SLOTS = 4
@@ -312,6 +610,9 @@ def _multipart_field_values(
     raw_body: str, content_type: str
 ) -> list[tuple[str, str]] | None:
     leaves = _multipart_leaf_parts(raw_body, content_type)
+    if leaves is None and _NESTED_DECLARATION.search(raw_body) is not None:
+        # Past the cap no feedparser tree is built; the boundary walk finds each leaf.
+        leaves = _split_leaf_parts(raw_body, content_type)
     if leaves is None:
         return None
     fields = []
@@ -374,6 +675,74 @@ async def _scan_multipart_part(
     return None
 
 
+_PART_HEADER_BREAK = re.compile(r"\n\n")
+_LINE_START_DELIMITER = re.compile(r"(?<![^\n])--")
+_TRANSFER_ENCODING = re.compile(
+    r"content-transfer-encoding[ \t]*:[ \t]*(base64|quoted-printable)", re.IGNORECASE
+)
+
+
+def _flat_transfer_decoded_parts(text: str) -> list[str]:
+    # One flat split on every delimiter-like line, so no level recurses: a base64 or
+    # quoted-printable part past the nesting cap is still decoded and scanned.
+    decoded: list[str] = []
+    lines = text.replace("\r\n", "\n").replace("\r", "\n")
+    for segment in _LINE_START_DELIMITER.split(lines)[1:]:
+        headers, payload = (_PART_HEADER_BREAK.split(segment, maxsplit=1) + [""])[:2]
+        encoding = _TRANSFER_ENCODING.search(headers)
+        if encoding is None:
+            continue
+        raw = payload.encode("utf-8", errors="surrogateescape")
+        try:
+            if encoding.group(1).lower() == "base64":
+                raw = base64.b64decode(raw, validate=False)
+            else:
+                raw = quopri.decodestring(raw)
+        except (binascii.Error, ValueError):
+            continue
+        decoded.append(raw.decode("utf-8", errors="surrogateescape"))
+    return decoded
+
+
+async def _scan_multipart_as_text(
+    raw_body: str | bytes,
+    enabled_categories: set[str] | None,
+    client_ip: str,
+    correlation_id: str,
+    log_level: str | None,
+    patterns: "SusPatternsManager | None",
+) -> tuple[bool, str, list[dict]]:
+    # Its own coroutine, so the frame of _scan_multipart_body (alive for every
+    # upload's whole parse) carries none of these locals.
+    from guard_core._utils.body_content_scan import _scan_blob_body
+
+    text = _body_text(raw_body)
+    detected, trigger, threats = await _scan_blob_body(
+        text,
+        enabled_categories,
+        client_ip,
+        correlation_id,
+        log_level,
+        force_redacted=True,
+        patterns=patterns,
+    )
+    if detected or not _nests_past_cap(text):
+        return detected, trigger, threats
+    for decoded in _flat_transfer_decoded_parts(text):
+        decoded_hit = await _scan_blob_body(
+            decoded,
+            enabled_categories,
+            client_ip,
+            correlation_id,
+            log_level,
+            force_redacted=True,
+            patterns=patterns,
+        )
+        if decoded_hit[0]:
+            return decoded_hit
+    return detected, trigger, threats
+
+
 async def _scan_multipart_body_in_budget(
     raw_body: str | bytes,
     content_type: str,
@@ -387,18 +756,15 @@ async def _scan_multipart_body_in_budget(
     *,
     patterns: "SusPatternsManager | None" = None,
 ) -> tuple[bool, str, list[dict]]:
-    from guard_core._utils.body_content_scan import _scan_blob_body
-
     parts = _multipart_text_parts(raw_body, content_type)
     if parts is None:
-        return await _scan_blob_body(
-            _body_text(raw_body),
+        return await _scan_multipart_as_text(
+            raw_body,
             enabled_categories,
             client_ip,
             correlation_id,
             log_level,
-            force_redacted=True,
-            patterns=patterns,
+            patterns,
         )
     remainder = _SurfaceRemainder()
     skips = _skip_counter()

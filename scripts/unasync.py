@@ -61,6 +61,8 @@ SKIP_SRC = {
 
 SKIP_TESTS = {
     "test_import_floor_rows.py",
+    "multipart_measure_child.py",
+    "multipart_site_measure.py",
     "test_ssrf_cost_pins.py",
     # Async only: the pin cancels a task. A thread caller cannot depart, so the sync
     # tree has no such pin; the generator turns task.cancel() into task.join().

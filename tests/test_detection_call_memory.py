@@ -13,6 +13,7 @@ from guard_core._utils import form_pairs
 from guard_core._utils.body_form_scan import (
     _HeaderThenBody,
     _multipart_leaf_parts,
+    _TextHeadersPolicy,
 )
 from guard_core._utils.form_pairs import iter_form_pairs
 from guard_core.detection_engine import binary_islands, preprocessor
@@ -244,8 +245,12 @@ def test_header_then_body_reader_returns_the_stringio_chunks() -> None:
 
 def _reference_leaf_shape(body: str) -> object:
     # The joined-string parsestr form as in 7edb5c8d (landing-6d), kept only here.
+    # compat32 stays the reference wherever it reads a header as text; only a body
+    # with surrogate-escaped bytes, where compat32 returns a Header, uses the policy.
+    has_surrogates = any("\udc80" <= char <= "\udcff" for char in body)
+    policy = _TextHeadersPolicy() if has_surrogates else compat32
     try:
-        message = Parser(policy=compat32).parsestr(_MULTIPART_HEADER + body)
+        message = Parser(policy=policy).parsestr(_MULTIPART_HEADER + body)
         if not message.is_multipart():
             return None
         return _message_shape_of([p for p in message.walk() if not p.is_multipart()])
