@@ -5,7 +5,6 @@ from datetime import datetime, timezone
 from typing import Protocol
 
 from guard_core._utils.route_gate import route_template_event_fields
-from guard_core._utils.sensitive_names import mask_credential_runs
 from guard_core.protocols.agent_protocol import AgentHandlerProtocol
 from guard_core.protocols.request_protocol import GuardRequest
 
@@ -70,9 +69,21 @@ async def send_agent_event(
         country = None
 
         if request:
-            endpoint = mask_credential_runs(str(request.url_path))
+            from guard_core._utils.request_logging import (
+                redact_endpoint_for_display,
+                redact_header_value_for_display,
+            )
+
+            endpoint = redact_endpoint_for_display(
+                str(request.url_path), None, None, None
+            )
             method = request.method
-            user_agent = request.headers.get("User-Agent")
+            raw_user_agent = request.headers.get("User-Agent")
+            user_agent = (
+                redact_header_value_for_display(raw_user_agent, None, None, None)
+                if raw_user_agent
+                else raw_user_agent
+            )
 
         from guard_core._pydantic_plugin_mute import get_telemetry_model
 
