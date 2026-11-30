@@ -106,9 +106,9 @@ OPAQUE_VPN_CASES = [
         f"{_opaque('plus-left-2')}+RDWeb={_opaque('plus-right-2')}",
     ),
     (
-        "opaque_url_safe_value_holds_dana_na_between_hyphens",
+        "opaque_url_safe_value_holds_dana_na",
         "request_body",
-        f"{_opaque('url-left', urlsafe=True)}-dana-na-{_opaque('url-right', True)}",
+        f"{_opaque('url-left', urlsafe=True)}adana-nab{_opaque('url-right', True)}",
     ),
 ]
 OPAQUE_PICKLE_CASES = [

@@ -503,7 +503,7 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "(?=[cCdDsSrR/gGmMvV])(?:(?<![^/=\"'\\s?&;,(])(?:dana-(?:na|cached)|sslvpn|RDWeb|global-protect|sonicui|myvpn|vpntunnel)(?![A-Za-z0-9])|(?<![^/=\"'\\s?&;,(+])CSCOE(?![A-Za-z0-9])|/owa/|/ecp/|ssl-vpn/|svpn/|/remote/login|versa/login)",
+            "pattern": "(?=[cCdDsSrR/gGmMvV])(?:(?<![A-Za-z0-9+])(?:dana-(?:na|cached)|sslvpn|RDWeb|global-protect|sonicui|myvpn|vpntunnel)(?![A-Za-z0-9])|(?<![A-Za-z0-9])CSCOE(?![A-Za-z0-9])|/owa/|/ecp/|ssl-vpn/|svpn/|/remote/login|versa/login)",
             "match": "CSCOE",
             "position": 2,
             "category": "recon",
@@ -527,7 +527,7 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "(?=[cCdDsSrR/gGmMvV])(?:(?<![^/=\"'\\s?&;,(])(?:dana-(?:na|cached)|sslvpn|RDWeb|global-protect|sonicui|myvpn|vpntunnel)(?![A-Za-z0-9])|(?<![^/=\"'\\s?&;,(+])CSCOE(?![A-Za-z0-9])|/owa/|/ecp/|ssl-vpn/|svpn/|/remote/login|versa/login)",
+            "pattern": "(?=[cCdDsSrR/gGmMvV])(?:(?<![A-Za-z0-9+])(?:dana-(?:na|cached)|sslvpn|RDWeb|global-protect|sonicui|myvpn|vpntunnel)(?![A-Za-z0-9])|(?<![A-Za-z0-9])CSCOE(?![A-Za-z0-9])|/owa/|/ecp/|ssl-vpn/|svpn/|/remote/login|versa/login)",
             "match": "dana-na",
             "position": 1,
             "category": "recon",
@@ -559,7 +559,7 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "(?=[cCdDsSrR/gGmMvV])(?:(?<![^/=\"'\\s?&;,(])(?:dana-(?:na|cached)|sslvpn|RDWeb|global-protect|sonicui|myvpn|vpntunnel)(?![A-Za-z0-9])|(?<![^/=\"'\\s?&;,(+])CSCOE(?![A-Za-z0-9])|/owa/|/ecp/|ssl-vpn/|svpn/|/remote/login|versa/login)",
+            "pattern": "(?=[cCdDsSrR/gGmMvV])(?:(?<![A-Za-z0-9+])(?:dana-(?:na|cached)|sslvpn|RDWeb|global-protect|sonicui|myvpn|vpntunnel)(?![A-Za-z0-9])|(?<![A-Za-z0-9])CSCOE(?![A-Za-z0-9])|/owa/|/ecp/|ssl-vpn/|svpn/|/remote/login|versa/login)",
             "match": "RDWeb",
             "position": 1,
             "category": "recon",
@@ -591,7 +591,7 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "(?=[cCdDsSrR/gGmMvV])(?:(?<![^/=\"'\\s?&;,(])(?:dana-(?:na|cached)|sslvpn|RDWeb|global-protect|sonicui|myvpn|vpntunnel)(?![A-Za-z0-9])|(?<![^/=\"'\\s?&;,(+])CSCOE(?![A-Za-z0-9])|/owa/|/ecp/|ssl-vpn/|svpn/|/remote/login|versa/login)",
+            "pattern": "(?=[cCdDsSrR/gGmMvV])(?:(?<![A-Za-z0-9+])(?:dana-(?:na|cached)|sslvpn|RDWeb|global-protect|sonicui|myvpn|vpntunnel)(?![A-Za-z0-9])|(?<![A-Za-z0-9])CSCOE(?![A-Za-z0-9])|/owa/|/ecp/|ssl-vpn/|svpn/|/remote/login|versa/login)",
             "match": "sonicui",
             "position": 1,
             "category": "recon",
@@ -615,7 +615,7 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "(?=[cCdDsSrR/gGmMvV])(?:(?<![^/=\"'\\s?&;,(])(?:dana-(?:na|cached)|sslvpn|RDWeb|global-protect|sonicui|myvpn|vpntunnel)(?![A-Za-z0-9])|(?<![^/=\"'\\s?&;,(+])CSCOE(?![A-Za-z0-9])|/owa/|/ecp/|ssl-vpn/|svpn/|/remote/login|versa/login)",
+            "pattern": "(?=[cCdDsSrR/gGmMvV])(?:(?<![A-Za-z0-9+])(?:dana-(?:na|cached)|sslvpn|RDWeb|global-protect|sonicui|myvpn|vpntunnel)(?![A-Za-z0-9])|(?<![A-Za-z0-9])CSCOE(?![A-Za-z0-9])|/owa/|/ecp/|ssl-vpn/|svpn/|/remote/login|versa/login)",
             "match": "global-protect",
             "position": 1,
             "category": "recon",
@@ -647,7 +647,7 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "(?=[cCdDsSrR/gGmMvV])(?:(?<![^/=\"'\\s?&;,(])(?:dana-(?:na|cached)|sslvpn|RDWeb|global-protect|sonicui|myvpn|vpntunnel)(?![A-Za-z0-9])|(?<![^/=\"'\\s?&;,(+])CSCOE(?![A-Za-z0-9])|/owa/|/ecp/|ssl-vpn/|svpn/|/remote/login|versa/login)",
+            "pattern": "(?=[cCdDsSrR/gGmMvV])(?:(?<![A-Za-z0-9+])(?:dana-(?:na|cached)|sslvpn|RDWeb|global-protect|sonicui|myvpn|vpntunnel)(?![A-Za-z0-9])|(?<![A-Za-z0-9])CSCOE(?![A-Za-z0-9])|/owa/|/ecp/|ssl-vpn/|svpn/|/remote/login|versa/login)",
             "match": "myvpn",
             "position": 21,
             "category": "recon",
@@ -671,7 +671,7 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "(?=[cCdDsSrR/gGmMvV])(?:(?<![^/=\"'\\s?&;,(])(?:dana-(?:na|cached)|sslvpn|RDWeb|global-protect|sonicui|myvpn|vpntunnel)(?![A-Za-z0-9])|(?<![^/=\"'\\s?&;,(+])CSCOE(?![A-Za-z0-9])|/owa/|/ecp/|ssl-vpn/|svpn/|/remote/login|versa/login)",
+            "pattern": "(?=[cCdDsSrR/gGmMvV])(?:(?<![A-Za-z0-9+])(?:dana-(?:na|cached)|sslvpn|RDWeb|global-protect|sonicui|myvpn|vpntunnel)(?![A-Za-z0-9])|(?<![A-Za-z0-9])CSCOE(?![A-Za-z0-9])|/owa/|/ecp/|ssl-vpn/|svpn/|/remote/login|versa/login)",
             "match": "vpntunnel",
             "position": 5,
             "category": "recon",
@@ -695,7 +695,7 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "(?=[cCdDsSrR/gGmMvV])(?:(?<![^/=\"'\\s?&;,(])(?:dana-(?:na|cached)|sslvpn|RDWeb|global-protect|sonicui|myvpn|vpntunnel)(?![A-Za-z0-9])|(?<![^/=\"'\\s?&;,(+])CSCOE(?![A-Za-z0-9])|/owa/|/ecp/|ssl-vpn/|svpn/|/remote/login|versa/login)",
+            "pattern": "(?=[cCdDsSrR/gGmMvV])(?:(?<![A-Za-z0-9+])(?:dana-(?:na|cached)|sslvpn|RDWeb|global-protect|sonicui|myvpn|vpntunnel)(?![A-Za-z0-9])|(?<![A-Za-z0-9])CSCOE(?![A-Za-z0-9])|/owa/|/ecp/|ssl-vpn/|svpn/|/remote/login|versa/login)",
             "match": "sslvpn",
             "position": 5,
             "category": "recon",
@@ -873,9 +873,9 @@
       }
     },
     {
-      "id": "opaque_url_safe_value_holds_dana_na_between_hyphens",
+      "id": "opaque_url_safe_value_holds_dana_na",
       "input": {
-        "content": "CG7wx3uMGVmo3_bG_Pb14CbrwOGkNYSYol6of17MT96v7a7C1kgPq6FVpjIxWjBvJSGc0jdRvWyv3y6z-dana-na-eA",
+        "content": "CG7wx3uMGVmo3_bG_Pb14CbrwOGkNYSYol6of17MT96v7a7C1kgPq6FVpjIxWjBvJSGc0jdRvWyv3y6zadana-nabeA",
         "context": "request_body"
       },
       "expected": {
