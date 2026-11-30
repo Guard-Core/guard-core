@@ -22,9 +22,12 @@ def _is_exception_parameter(arg: ast.arg) -> bool:
 def _bare_exception_name(node: ast.expr, names: frozenset[str]) -> str | None:
     """The name of the caught exception whose text ``node`` carries: the name,
     ``str``/``repr`` of it, an attribute or item of it (``e.args[0]``) or a method
-    called on any of those. Accepted limit: the exception passed as an argument
+    called on any of those; ``e.__class__`` and what hangs off it name a type, never
+    the text. Accepted limit: the exception passed as an argument
     to another call (``", ".join(e.args)``) is not followed."""
     while True:
+        if isinstance(node, ast.Attribute) and node.attr == "__class__":
+            return None
         if isinstance(node, (ast.Attribute, ast.Subscript)):
             node = node.value
         elif isinstance(node, ast.Call):
@@ -62,9 +65,15 @@ def _raw_exception_text_in(source: str) -> list[tuple[int, str, str]]:
         if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
             for operand in (node.left, node.right):
                 note(operand, "concatenation", _bare_exception_name(operand, names))
+        if isinstance(node, ast.AugAssign) and isinstance(node.op, ast.Add):
+            note(
+                node.value,
+                "augmented concatenation",
+                _bare_exception_name(node.value, names),
+            )
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
             if node.func.attr in _LOG_METHODS:
-                for arg in node.args[1:]:
+                for arg in node.args:
                     note(arg, "log argument", _bare_exception_name(arg, names))
             if node.func.attr == "format":
                 for arg in [*node.args, *(kw.value for kw in node.keywords)]:
@@ -149,6 +158,14 @@ _PLANTED = {
     "attribute-concatenated": _in_handler("m = 'x ' + str(e.args)"),
     "method-of-the-text": _in_handler("logger.error(f'x {str(e).strip()}')"),
     "method-of-an-attribute": _in_handler("logger.error(f'x {e.args[0].lower()}')"),
+    "the-text-as-the-message": _in_handler("logger.error(str(e))"),
+    "the-repr-as-the-message": _in_handler("logger.warning(repr(e))"),
+    "the-name-as-the-message": _in_handler("logger.info(e)"),
+    "the-text-on-a-logger-made-in-place": _in_handler(
+        "logging.getLogger('x').error(str(e))"
+    ),
+    "augmented-text": _in_handler("m = ''\n    m += str(e)"),
+    "augmented-repr": _in_handler("m = ''\n    m += repr(e)"),
 }
 
 _ALLOWED = {
@@ -162,6 +179,12 @@ _ALLOWED = {
     "attribute-of-another-name": _in_handler("logger.error(f'x {other.args}')"),
     "length-of-an-attribute": _in_handler("logger.error(f'x {len(e.args)}')"),
     "the-name-after-the-handler": _in_handler("pass") + "logger.error(f'{e}')\n",
+    "class-name-in-an-f-string": _in_handler(
+        "logger.error(f'x {e.__class__.__name__}')"
+    ),
+    "class-name-as-the-message": _in_handler("logger.error(e.__class__.__name__)"),
+    "augmented-type-name": _in_handler("m = ''\n    m += type(e).__name__"),
+    "augmented-other-text": _in_handler("m = ''\n    m += str(other)"),
 }
 
 
