@@ -28,6 +28,7 @@ from guard_core.sync._utils.scan_config_scope import (
     _scan_config_scope,
 )
 from guard_core.sync._utils.scan_surface import note_scan_surface
+from guard_core.sync._utils.sensitive_names import mask_name_shapes
 from guard_core.sync._utils.threat_message import (
     _build_threat_message as _build_threat_message,
 )
@@ -709,18 +710,20 @@ def _check_value_enhanced(
         return detected, trigger, [], None
 
 
+_LOG_VALUE_MASK_WINDOW = 4096
+
+
 def _log_detected_component(
     value: str, component_name: str, client_ip: str, log_level: str | None
 ) -> None:
     if log_level is None:
         return
     message = "Potential attack detected from"
+    shown = mask_name_shapes(value[:_LOG_VALUE_MASK_WINDOW])[:100]
     details = (
-        f"{client_ip}: {value[:100]}..."
-        if len(value) > 100
-        else f"{client_ip}: {value}"
+        f"{client_ip}: {shown}..." if len(value) > 100 else f"{client_ip}: {shown}"
     )
-    reason_message = f"Suspicious pattern in {component_name}"
+    reason_message = f"Suspicious pattern in {mask_name_shapes(component_name)}"
     _log_at_level(logger, log_level, f"{message} {details} - {reason_message}")
 
 
