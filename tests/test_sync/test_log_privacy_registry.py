@@ -70,6 +70,7 @@ def test_a_log_call_never_raises_while_other_threads_build_configs_and_collect()
         thread.start()
     for thread in threads:
         thread.join(_BOUND_SECONDS)
+        assert not thread.is_alive(), thread.name
     assert [t.name for t in threads if t.is_alive()] == [], "a thread hung"
     assert errors == []
     assert len(keep) == 300
@@ -339,6 +340,7 @@ def test_no_insert_is_lost_when_threads_register_while_the_registry_is_pruned() 
         thread.start()
     for thread in threads:
         thread.join(_BOUND_SECONDS * 4)
+        assert not thread.is_alive(), thread.name
     alive = {id(c) for c in _parked_records.live_configs()}
 
     assert [t.name for t in threads if t.is_alive()] == []
@@ -439,11 +441,11 @@ def _the_outer_add_and_the_one_in_the_pass_both_register(
     try:
         worker.start()
         worker.join(_BOUND_SECONDS)
+        assert not worker.is_alive(), "add hung on a config built inside its own pass"
     finally:
         faulthandler.cancel_dump_traceback_later()
         cleanup()
 
-    assert not worker.is_alive(), "add hung on a config built inside its own pass"
     registered = _parked_records.live_configs()
     assert any(c is outer for c in registered), "the outer config was not registered"
     assert len(builds.made) == 1
@@ -504,10 +506,10 @@ def test_every_config_deferred_in_one_add_is_drained(
     try:
         worker.start()
         worker.join(_BOUND_SECONDS)
+        assert not worker.is_alive(), "add hung on configs built inside its own pass"
     finally:
         gc.callbacks.remove(callback)
     registered = _parked_records.live_configs()
 
-    assert not worker.is_alive(), "add hung on configs built inside its own pass"
     assert len(made) == 2
     assert all(any(c is one for c in registered) for one in made)
