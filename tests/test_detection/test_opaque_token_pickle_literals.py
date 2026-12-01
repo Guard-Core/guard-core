@@ -143,3 +143,18 @@ async def test_a_pickle_literal_inside_a_signed_token_is_not_a_probe(
     word: str, shape: str
 ) -> None:
     assert await _verdicts(_signed_token_shapes(word)[shape]) == CLEAN
+
+
+@pytest.mark.parametrize("literal", PICKLE_LITERALS)
+async def test_a_dot_or_tilde_before_a_pickle_literal_follows_the_union_loss_set(
+    literal: str,
+) -> None:
+    # the loss set: a left letter, digit or "+", or a left "/ _ . -" with a right
+    # letter or digit; a "~" is none of those, a "." loses only before a letter
+    padding = "A" * 24
+    assert await _verdicts(f"{padding}~{literal}Y") == FLAGGED
+    assert await _verdicts(f"{padding}~{literal}") == FLAGGED
+    assert await _verdicts(f"{padding}.{literal}") == FLAGGED
+    assert await _verdicts(f"{padding}.{literal}.{padding}") == FLAGGED
+    assert await _verdicts(f"{padding}.{literal}Y") == CLEAN
+    assert await _verdicts(f"{padding}.{literal}Y{padding}") == CLEAN
