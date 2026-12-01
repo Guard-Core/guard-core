@@ -402,7 +402,9 @@ def test_a_scan_without_a_config_canonicalizes_with_its_patterns_managers_config
     from guard_core.sync._utils.penetration_detection import detect_penetration_attempt
     from guard_core.sync.handlers.suspatterns_handler import sus_patterns_handler
 
-    monkeypatch.setattr(sus_patterns_handler, "_scan_config", lambda: _config(mode))
+    monkeypatch.setitem(
+        vars(sus_patterns_handler), "_scan_config", lambda: _config(mode)
+    )
     request = SyncMockGuardRequest(
         path="/x", headers={"User-Agent": "x"}, client_host=NAT64_CLIENT
     )
