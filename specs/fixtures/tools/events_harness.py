@@ -77,7 +77,6 @@ from pipeline_harness import (
     _StubRouteResolver,
     create_harness_error_response,
     endpoint_limit_windows,
-    replace_member,
     reset_check_samplers,
 )
 
@@ -494,7 +493,7 @@ class EventsCase:
         async def _raising_ban(ip: str, duration: int, reason: str) -> bool:
             raise RuntimeError("corpus injected ban failure")
 
-        replace_member(ip_ban_manager, "ban_ip", _raising_ban)
+        vars(ip_ban_manager)["ban_ip"] = _raising_ban
 
     async def _call_detect(self, step: EventsStep) -> None:
         await sus_patterns_handler.initialize_agent(self.agent)
@@ -610,17 +609,18 @@ class EventsCase:
 
     async def _call_geo_country_stub(self, step: EventsStep) -> None:
         handler = IPInfoManager("corpus-token")
-        saved = (handler.get_country, handler.agent_handler)
+        held_country = vars(handler).get("get_country", _ABSENT)
+        saved_agent = handler.agent_handler
         await handler.initialize_agent(self.agent)
         country = step.get("country", "CN")
-        replace_member(handler, "get_country", lambda ip: country)
+        vars(handler)["get_country"] = lambda ip: country
         try:
             await handler.check_country_access(
                 step["ip"], step.get("blocked_countries", ["CN"])
             )
         finally:
-            replace_member(handler, "get_country", saved[0])
-            handler.agent_handler = saved[1]
+            _put_back(handler, "get_country", held_country)
+            handler.agent_handler = saved_agent
 
     async def _call_geo_download_failure(self, step: EventsStep) -> None:
         handler = IPInfoManager("corpus-token")
@@ -639,12 +639,12 @@ class EventsCase:
         async def _failing_download() -> None:
             raise RuntimeError("corpus injected download failure")
 
-        original_download = handler._download_database
-        replace_member(handler, "_download_database", _failing_download)
+        held_download = vars(handler).get("_download_database", _ABSENT)
+        vars(handler)["_download_database"] = _failing_download
         try:
             await handler.initialize()
         finally:
-            replace_member(handler, "_download_database", original_download)
+            _put_back(handler, "_download_database", held_download)
             (
                 handler.agent_handler,
                 handler.db_path,
@@ -816,6 +816,20 @@ def _without_timing_noise(
     ]
 
 
+_ABSENT = object()
+
+
+def _put_back(target: object, name: str, held: object) -> None:
+    """Undo a member swapped in through ``vars(target)``: the instance dict holds the
+    stub, so the saved value goes back if there was one and the key goes if there was
+    none. Setting the bound method the swap read would leave it on a shared
+    instance, hiding every later patch of the class."""
+    if held is _ABSENT:
+        vars(target).pop(name, None)
+    else:
+        vars(target)[name] = held
+
+
 def _every_ip_is_cloud(ip: str, providers: set[str]) -> bool:
     return True
 
@@ -844,10 +858,13 @@ async def run_events_case(case: EventsCaseInput) -> list[JsonObject]:
     cloud_module._fetch_provider_ranges = _range_source_answers_nothing
     # The cloud and ban handlers are process-global singletons; pin and
     # restore their patched members around the whole case.
-    saved_cloud = {
-        attr: getattr(cloud_handler, attr, None)
-        for attr in ("agent_handler", "is_cloud_ip", "get_cloud_provider_details")
+    swapped_cloud = ("is_cloud_ip", "get_cloud_provider_details")
+    held_cloud = {
+        attr: vars(cloud_handler)[attr]
+        for attr in swapped_cloud
+        if attr in vars(cloud_handler)
     }
+    saved_cloud_agent = getattr(cloud_handler, "agent_handler", None)
     try:
         await harness.prepare()
         for step in case.get("drives", []):
@@ -856,11 +873,9 @@ async def run_events_case(case: EventsCaseInput) -> list[JsonObject]:
                 network = step.get("network", "203.0.113.0/24")
                 await cloud_handler.initialize_agent(harness.agent)
 
-                replace_member(cloud_handler, "is_cloud_ip", _every_ip_is_cloud)
-                replace_member(
-                    cloud_handler,
-                    "get_cloud_provider_details",
-                    _pinned_cloud_details(provider, network),
+                vars(cloud_handler)["is_cloud_ip"] = _every_ip_is_cloud
+                vars(cloud_handler)["get_cloud_provider_details"] = (
+                    _pinned_cloud_details(provider, network)
                 )
                 continue
             if "call" in step:
@@ -869,9 +884,10 @@ async def run_events_case(case: EventsCaseInput) -> list[JsonObject]:
                 await harness._drive(step)
     finally:
         cloud_module._fetch_provider_ranges = fetch_before_the_case
-        for attr, value in saved_cloud.items():
-            setattr(cloud_handler, attr, value)
-        ip_ban_manager.__dict__.pop("ban_ip", None)
+        for attr in swapped_cloud:
+            _put_back(cloud_handler, attr, held_cloud.get(attr, _ABSENT))
+        cloud_handler.agent_handler = saved_cloud_agent
+        _put_back(ip_ban_manager, "ban_ip", _ABSENT)
         # Detach every singleton agent handler this case may have wired:
         # a stale handler would append later suite operations (e.g. the
         # redis interop pattern write) into THIS case's expectation list.

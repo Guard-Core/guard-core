@@ -105,7 +105,7 @@ async def test_an_override_pulled_for_one_app_does_not_slow_another_app(
         merges.append(1)
         return merge(config, current)
 
-    monkeypatch.setattr(manager, "cors_params_for", counting)
+    monkeypatch.setitem(vars(manager), "cors_params_for", counting)
     monkeypatch.setitem(
         PULLED_OVERRIDES,
         config_fingerprint(first),
