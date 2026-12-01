@@ -169,13 +169,17 @@ class _Tracked:
     """Anything with a weak reference stands for a config in the registry."""
 
 
-def _opcodes_of(work: Callable[[], None]) -> int:
+def _opcodes_of(work: Callable[[], None], budget: int | None = None) -> int:
+    """Opcodes ``work`` runs; past ``budget`` the count raises, so a cost that grows
+    with the registry fails at once instead of running for minutes."""
     count = [0]
 
     def trace(frame: FrameType, event: str, arg: object) -> "_Tracer | None":
         frame.f_trace_opcodes = True
         if event == "opcode":
             count[0] += 1
+            if budget is not None and count[0] > budget:
+                raise AssertionError(f"over the budget of {budget} opcodes")
         return trace
 
     previous = sys.gettrace()
@@ -191,10 +195,13 @@ def _opcodes_of(work: Callable[[], None]) -> int:
 
 
 def _fill(live: list[_Tracked], size: int) -> None:
+    """Settle a registry of ``size`` live entries as inserting them would leave it."""
+    index = _parked_records._LIVE_CONFIGS
     while len(live) < size:
         made = _Tracked()
-        _parked_records.track_live_config(made)
+        index.entries[id(made)] = weakref.ref(made)
         live.append(made)
+    index.prune_at = max(_parked_records._PRUNE_FLOOR, 2 * len(index.entries))
 
 
 def _insert_many(count: int) -> Callable[[], None]:
@@ -224,7 +231,7 @@ def test_registering_a_known_config_costs_the_same_at_any_registry_size(
 
     monkeypatch.setattr(_parked_records, "_registry_lock", _NoLock())
     entries = _parked_records._LIVE_CONFIGS.entries
-    again = _opcodes_of(lambda: _parked_records.track_live_config(known))
+    again = _opcodes_of(lambda: _parked_records.track_live_config(known), budget=200)
 
     assert _parked_records._LIVE_CONFIGS.entries is entries
     assert len(entries) == size + others
@@ -259,7 +266,7 @@ def _opcodes_per_insert(live_size: int) -> float:
     _parked_records._LIVE_CONFIGS = _parked_records._WeakIdentityIndex()
     live: list[_Tracked] = []
     _fill(live, live_size)
-    return _opcodes_of(_insert_many(live_size)) / live_size
+    return _opcodes_of(_insert_many(live_size), budget=live_size * 400) / live_size
 
 
 def test_a_new_config_costs_the_same_at_one_and_at_many_live_configs() -> None:
