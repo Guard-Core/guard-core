@@ -11,7 +11,7 @@ import threading
 import time
 import types
 import weakref
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from types import FrameType
 
 import pytest
@@ -165,6 +165,16 @@ def test_an_app_that_binds_registers_its_config_at_the_engine_entry() -> None:
 
 
 _Tracer = Callable[[FrameType, str, object], "_Tracer | None"]
+
+
+def _lock_like(lock: object) -> "threading.Lock | threading.RLock":
+    """A fresh lock of the kind the registry uses, so a hang pollutes only one test
+    (and a registry that swaps its lock for another kind is still the one tested)."""
+    return (
+        threading.RLock()
+        if isinstance(lock, type(threading.RLock()))
+        else threading.Lock()
+    )
 
 
 class _Tracked:
@@ -390,13 +400,18 @@ def _collect_inside_the_weak_reference_allocation(
 
 
 def _collect_inside_the_prune(monkeypatch: pytest.MonkeyPatch) -> None:
-    original = _parked_records._WeakIdentityIndex._prune
+    """A collector pass after ``_prune`` took its snapshot of the table and before it
+    publishes the pruned one: a nested insert into the old table would be lost."""
+    done: list[bool] = []
 
-    def prune(self: _parked_records._WeakIdentityIndex) -> None:
-        gc.collect()
-        original(self)
+    def snapshot(items: Iterable[object]) -> tuple[object, ...]:
+        taken = tuple(items)
+        if not done:
+            done.append(True)
+            gc.collect()
+        return taken
 
-    monkeypatch.setattr(_parked_records._WeakIdentityIndex, "_prune", prune)
+    monkeypatch.setattr(_parked_records, "tuple", snapshot, raising=False)
 
 
 def _the_outer_add_and_the_one_in_the_pass_both_register(
@@ -405,7 +420,9 @@ def _the_outer_add_and_the_one_in_the_pass_both_register(
     start_pass_work: Callable[[_Builds], Callable[[], None]],
     fill_to_the_threshold: bool,
 ) -> None:
-    monkeypatch.setattr(_parked_records, "_registry_lock", threading.Lock())
+    monkeypatch.setattr(
+        _parked_records, "_registry_lock", _lock_like(_parked_records._registry_lock)
+    )
     builds = _Builds()
     live: list[_Tracked] = []
     if fill_to_the_threshold:
@@ -470,7 +487,9 @@ def test_every_config_deferred_in_one_add_is_drained(
 ) -> None:
     """Two configs are built inside one collector pass: both wait on the pending
     list and the outer add registers both, in a loop."""
-    monkeypatch.setattr(_parked_records, "_registry_lock", threading.Lock())
+    monkeypatch.setattr(
+        _parked_records, "_registry_lock", _lock_like(_parked_records._registry_lock)
+    )
     made: list[SyncSecurityConfig] = []
 
     def callback(phase: str, info: dict[str, int]) -> None:
