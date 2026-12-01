@@ -254,6 +254,135 @@ def test_a_method_left_between_tests_fails_the_session(tmp_path: Path) -> None:
     assert "ip_ban_manager._ban_ip_escalating" in result.stdout + result.stderr
 
 
+_SCOPED_CONFTEST = (
+    _CONFTEST
+    + """
+def pytest_sessionfinish(session, exitstatus):
+    singleton_shadow_guard.fail_the_session_on_leaks(session)
+"""
+)
+_SCOPED_HEAD = """\
+from unittest.mock import patch
+
+import pytest
+
+from guard_core.handlers.ipban_handler import ip_ban_manager
+
+
+def fake(*args, **kwargs):
+    return False
+
+
+@pytest.fixture(scope="module")
+def held_patch():
+    with patch.object(ip_ban_manager, "is_ip_banned", fake):
+        yield
+"""
+_SCOPED = {
+    "an undone module-scoped patch.object fixture": (
+        """
+def test_first(held_patch):
+    assert ip_ban_manager.is_ip_banned("203.0.113.5") is False
+
+
+def test_last(held_patch):
+    assert ip_ban_manager.is_ip_banned("203.0.113.6") is False
+"""
+    ),
+    "a module-scoped fixture that leaves its patch in place": (
+        """
+@pytest.fixture(scope="module")
+def leaves_it():
+    vars(ip_ban_manager)["initialize_agent"] = fake
+    yield
+
+
+def test_first(held_patch, leaves_it):
+    pass
+
+
+def test_last(held_patch, leaves_it):
+    pass
+"""
+    ),
+    "a function-scoped fixture polluter": (
+        """
+@pytest.fixture
+def pollutes(monkeypatch):
+    monkeypatch.setattr(ip_ban_manager, "initialize_agent", fake)
+
+
+def test_first(held_patch):
+    pass
+
+
+def test_last(held_patch, pollutes):
+    pass
+"""
+    ),
+    "a body polluter": (
+        """
+def test_first(held_patch):
+    pass
+
+
+def test_last(held_patch, monkeypatch):
+    monkeypatch.setattr(ip_ban_manager, "initialize_agent", fake)
+"""
+    ),
+}
+
+
+def _run_scoped(tmp_path: Path, kind: str) -> tuple[int, str]:
+    (tmp_path / "conftest.py").write_text(_SCOPED_CONFTEST)
+    (tmp_path / "test_planted.py").write_text(_SCOPED_HEAD + _SCOPED[kind])
+    result = subprocess.run(
+        [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "-q"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    return result.returncode, result.stdout + result.stderr
+
+
+def test_a_patch_a_wider_scope_fixture_undoes_is_silent_on_every_test(
+    tmp_path: Path,
+) -> None:
+    code, out = _run_scoped(tmp_path, "an undone module-scoped patch.object fixture")
+
+    assert code == 0, out
+    assert "2 passed" in out
+
+
+@pytest.mark.parametrize(
+    "kind", ["a function-scoped fixture polluter", "a body polluter"]
+)
+def test_a_polluter_of_the_test_is_named_next_to_a_module_fixture(
+    tmp_path: Path, kind: str
+) -> None:
+    code, out = _run_scoped(tmp_path, kind)
+
+    assert code != 0, out
+    assert "ERROR at teardown of test_last" in out
+    assert "ip_ban_manager.initialize_agent" in out
+    assert "test_first" not in out.split("short test summary")[-1]
+
+
+def test_a_wider_scope_patch_left_in_place_is_listed_at_session_end(
+    tmp_path: Path,
+) -> None:
+    code, out = _run_scoped(
+        tmp_path, "a module-scoped fixture that leaves its patch in place"
+    )
+
+    assert code != 0, out
+    assert "ERROR at teardown" not in out
+    assert "patched methods the session left" in out
+    assert "ip_ban_manager.initialize_agent" in out
+
+
 @pytest.mark.parametrize("kind", list(_KEPT))
 def test_a_test_that_patches_without_a_shadow_passes(tmp_path: Path, kind: str) -> None:
     result = _run_planted(tmp_path, _KEPT[kind])

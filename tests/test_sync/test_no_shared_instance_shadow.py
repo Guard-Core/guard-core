@@ -198,6 +198,15 @@ def _imported_objects(source: str) -> dict[str, object]:
             module = importlib.import_module(node.module or "")
             for alias in node.names:
                 objects[alias.asname or alias.name] = _imported(module, alias.name)
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name.split(".")[0] != "guard_core":
+                    continue
+                module = importlib.import_module(alias.name)
+                first = alias.name.split(".")[0]
+                objects[alias.asname or first] = (
+                    module if alias.asname else importlib.import_module(first)
+                )
     return objects
 
 
@@ -283,6 +292,61 @@ def test_the_scan_refuses_an_instance_patch_that_leaves_a_shadow(kind: str) -> N
 @pytest.mark.parametrize("kind", list(_ALLOWED))
 def test_the_scan_allows_the_class_the_instance_dict_and_own_state(kind: str) -> None:
     assert shadowing_sites(_ALLOWED[kind], _objects(), _MODULES) == []
+
+
+_IMPORT_SHAPES = """\
+import guard_core.handlers.ipban_handler as ipban_c
+from guard_core.sync.handlers import ipban_handler as ipban_b
+from guard_core.sync.handlers.ipban_handler import ip_ban_manager
+
+
+def test_a(monkeypatch):
+    monkeypatch.setattr(ip_ban_manager, "is_ip_banned", None)
+
+
+def test_b(monkeypatch):
+    monkeypatch.setattr(ipban_b.ip_ban_manager, "is_ip_banned", None)
+
+
+def test_c(monkeypatch):
+    monkeypatch.setattr(ipban_c.ip_ban_manager, "is_ip_banned", None)
+
+
+def test_d(monkeypatch):
+    mgr = ipban_c.ip_ban_manager
+    monkeypatch.setattr(mgr, "is_ip_banned", None)
+
+
+def test_e(monkeypatch):
+    mgr = ip_ban_manager
+    monkeypatch.setattr(mgr, "is_ip_banned", None)
+
+
+def test_f(monkeypatch):
+    monkeypatch.setattr(
+        "guard_core.sync.handlers.ipban_handler.ip_ban_manager.is_ip_banned", None
+    )
+
+
+def test_g(monkeypatch):
+    monkeypatch.setattr(ip_ban_manager, "_ban_ip_escalating", None)
+
+
+def test_h(monkeypatch):
+    import guard_core.handlers.ipban_handler
+    manager = guard_core.handlers.ipban_handler.ip_ban_manager
+    monkeypatch.setattr(manager, "is_ip_banned", None)
+"""
+
+
+def test_the_scan_resolves_every_import_form_of_the_shared_object() -> None:
+    lines = _IMPORT_SHAPES.splitlines()
+    expected = [n for n, text in enumerate(lines, 1) if "setattr(" in text]
+
+    found = shadowing_sites(_IMPORT_SHAPES, _imported_objects(_IMPORT_SHAPES))
+
+    assert [line for line, _, _ in found] == expected
+    assert len(expected) == 8
 
 
 def test_no_test_patches_a_class_attribute_on_a_shared_instance() -> None:
