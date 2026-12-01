@@ -37,6 +37,7 @@ from guard_core._misconfiguration import (
     report_config_misconfigurations,
 )
 from guard_core._parked_records import (
+    note_log_client_ip,
     track_live_config,
 )
 from guard_core._parked_records import (
@@ -202,6 +203,8 @@ class SecurityConfig(_SecurityConfigFields[RequestT]):
             self._assign_held_to_construction_rules(name, value)
         if name != "_revision":
             object.__setattr__(self, "_revision", self._current_revision() + 1)
+        if name == "log_client_ip":
+            note_log_client_ip(self)
         if should_warn:
             _warn_country_allowlist_shadows_blocklist(stacklevel=3)
 
@@ -280,6 +283,7 @@ class SecurityConfig(_SecurityConfigFields[RequestT]):
         self, *, update: Mapping[str, object] | None = None, deep: bool = False
     ) -> Self:
         copied = super().model_copy(update=update, deep=deep)
+        note_log_client_ip(copied)
         if update:
             from guard_core._security_config_assignment_checks import (
                 changed_copy_fields,

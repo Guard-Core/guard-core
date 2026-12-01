@@ -51,8 +51,30 @@ _LIVE_CONFIGS: "weakref.WeakValueDictionary[int, object]" = (
 _unscoped_helpers_raise = False
 
 
+# The live configs whose log_client_ip is truncate or hash, as plain weak
+# references, so the common unscoped read (none of them) is one empty-dict test.
+_PRIVATE_MODE_CONFIGS: "dict[int, weakref.ref[object]]" = {}
+_PRIVATE_MODES = frozenset({"truncate", "hash"})
+
+
+def note_log_client_ip(config: object) -> None:
+    """Record whether ``config`` asks for a truncated or hashed address; called when
+    the config is built or copied and whenever ``log_client_ip`` is assigned."""
+    key = id(config)
+    if getattr(config, "log_client_ip", "full") not in _PRIVATE_MODES:
+        _PRIVATE_MODE_CONFIGS.pop(key, None)
+        return
+
+    def forget(dead: "weakref.ref[object]") -> None:
+        if _PRIVATE_MODE_CONFIGS.get(key) is dead:
+            del _PRIVATE_MODE_CONFIGS[key]
+
+    _PRIVATE_MODE_CONFIGS[key] = weakref.ref(config, forget)
+
+
 def track_live_config(config: object) -> None:
     _LIVE_CONFIGS[id(config)] = config
+    note_log_client_ip(config)
 
 
 def live_configs() -> list[object]:

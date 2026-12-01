@@ -48,6 +48,7 @@ def registry(
 ) -> "weakref.WeakValueDictionary[int, object]":
     fresh: weakref.WeakValueDictionary[int, object] = weakref.WeakValueDictionary()
     monkeypatch.setattr(_parked_records, "_LIVE_CONFIGS", fresh)
+    monkeypatch.setattr(_parked_records, "_PRIVATE_MODE_CONFIGS", {})
     return fresh
 
 
@@ -249,3 +250,16 @@ def test_the_extraction_warnings_follow_the_setting_with_no_app_scope(
 
     assert phrase in said, f"{name}: the warning itself was not logged"
     assert [a for a in _ADDRESSES if a in said] == []
+
+
+@pytest.mark.usefixtures("lenient_unscoped_log_helpers")
+def test_a_copy_that_updates_the_mode_and_a_mode_set_back_are_followed(
+    registry: "weakref.WeakValueDictionary[int, object]",
+) -> None:
+    original = _config()
+    copied = original.model_copy(update={"log_client_ip": "truncate"})
+    assert privacy.log_ip("203.0.113.9") == "203.0.113.0/24"
+
+    copied.log_client_ip = "full"
+    assert privacy.log_ip("203.0.113.9") == "203.0.113.9"
+    assert len(registry) == 2

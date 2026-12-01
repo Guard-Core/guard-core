@@ -16,7 +16,7 @@ from collections.abc import Callable, Iterable, Mapping
 from ipaddress import IPv4Network, ip_address, ip_network
 from typing import NamedTuple, Protocol
 
-from guard_core._parked_records import live_configs, unscoped_log_helpers_raise
+from guard_core import _parked_records
 from guard_core._utils.app_scope import _current_app_scope
 from guard_core._utils.scan_config_scope import _scan_config_scope
 
@@ -56,17 +56,42 @@ def _ambient_config() -> object | None:
     return None if scan is None else scan.config
 
 
+def _refuse_an_unscoped_call() -> None:
+    if _parked_records._unscoped_helpers_raise:
+        raise AssertionError(
+            "a log helper ran with neither a config nor an app scope in reach"
+        )
+
+
+def _strictest_live_mode() -> str:
+    """The most private ``log_client_ip`` among the live configs, read now: none of
+    them asks for more than ``full`` is one empty-dict test."""
+    if _parked_records._unscoped_helpers_raise:
+        _refuse_an_unscoped_call()
+    mode = "full"
+    for reference in tuple(_parked_records._PRIVATE_MODE_CONFIGS.values()):
+        found = getattr(reference(), "log_client_ip", "full")
+        if found == "hash":
+            return "hash"
+        if found == "truncate":
+            mode = "truncate"
+    return mode
+
+
+def _every_live_config_shows(name: str) -> bool:
+    _refuse_an_unscoped_call()
+    configs = list(_parked_records._LIVE_CONFIGS.values())
+    return bool(configs) and all(getattr(c, name, False) is True for c in configs)
+
+
 def _unscoped_privacy() -> LogPrivacy:
     """What a call with neither a config nor an app scope may show: the strictest
     of the live configs' settings, read now (an assignment after construction
     counts), the most private address mode first (hash, then truncate, then full)
     and a value only when every live config shows it. No live config: the
     defaults. A test-only switch makes such a call an AssertionError."""
-    if unscoped_log_helpers_raise():
-        raise AssertionError(
-            "a log helper ran with neither a config nor an app scope in reach"
-        )
-    policies = [_policy_of(config) for config in live_configs()]
+    _refuse_an_unscoped_call()
+    policies = [_policy_of(config) for config in _parked_records.live_configs()]
     if not policies:
         return DEFAULT_LOG_PRIVACY
     strictest = max(policies, key=lambda p: _MODE_RANK[p.client_ip])
@@ -87,7 +112,7 @@ def _flag(config: object | None, name: str) -> bool:
     if config is None:
         config = _ambient_config()
         if config is None:
-            return bool(getattr(_unscoped_privacy(), name.removeprefix("log_")))
+            return _every_live_config_shows(name)
     return getattr(config, name, False) is True
 
 
@@ -100,7 +125,7 @@ def _address_mode(config: object | None) -> str:
     if config is None:
         config = _ambient_config()
         if config is None:
-            return _unscoped_privacy().client_ip
+            return _strictest_live_mode()
     mode = getattr(config, "log_client_ip", "full")
     return mode if mode in _IP_MODES else "full"
 
