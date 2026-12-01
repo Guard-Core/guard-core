@@ -1,6 +1,7 @@
 """The privacy settings of guard's request logs: what each log line shows of the
 client address, the query values, the header values and the matched value."""
 
+import gc
 import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -371,6 +372,11 @@ def test_free_text_shows_every_address_it_names_and_nothing_else() -> None:
         "seen 203.0.113.0/24:5000, 2001:db8:1::/48 and [2001:db8::/48]:80 "
         "at 12:30:45 build 1.2.3 version 10.0.0.256"
     )
+    # with no config in hand and none alive, the text is shown as it is; with a
+    # truncate config alive, the unscoped fallback would truncate it (see
+    # test_log_privacy_unscoped.py)
+    del config
+    gc.collect()
     assert _privacy().log_ip_text(text) == text
 
 

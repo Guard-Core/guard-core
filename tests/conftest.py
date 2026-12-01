@@ -6,6 +6,7 @@ import re
 import secrets
 import sys
 import uuid
+import weakref
 from collections.abc import AsyncGenerator, Callable, Generator, Iterator, Sequence
 from importlib.machinery import ModuleSpec
 from pathlib import Path
@@ -1206,6 +1207,15 @@ def raw_log_values(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         _log_privacy_module, "_flag", lambda config, name: name.endswith("_values")
     )
+
+
+@pytest.fixture(autouse=True)
+def _isolate_live_config_registry(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The log helpers' unscoped fallback reads the configs alive in the process, so
+    a config another test left behind must not change what this test's unscoped
+    call shows: each test starts with an empty registry."""
+    monkeypatch.setattr(_parked_records, "_LIVE_CONFIGS", weakref.WeakValueDictionary())
+    monkeypatch.setattr(_parked_records, "_PRIVATE_MODE_CONFIGS", {})
 
 
 @pytest.fixture
