@@ -192,6 +192,24 @@ OPAQUE_PICKLE_CASES = [
         for literal in ("cposix", "csubprocess", "c__builtin__")
         for context in ("request_body", "query_param", "header")
     ),
+    ("deser_pickle_posix_delimited_on_both_sides", "request_body", "x/cposix/"),
+    ("deser_pickle_subprocess_after_a_slash", "query_param", "x/csubprocess"),
+    ("deser_pickle_builtin_after_a_dot", "request_body", "x.c__builtin__"),
+    ("deser_pickle_posix_after_a_hyphen", "query_param", "x-cposix"),
+    ("deser_pickle_posix_at_a_value_start", "query_param", "cposixy"),
+    ("deser_pickle_posix_after_a_slash_before_a_letter", "query_param", "x/cposixy"),
+    ("deser_pickle_posix_after_a_letter", "request_body", "xcposix/"),
+    ("deser_pickle_posix_after_a_plus_sign", "request_body", "x+cposix/"),
+    *(
+        (
+            f"opaque_token_holds_a_bordered_{literal}_in_{context}",
+            context,
+            f"{_urlsafe(f'token-left-{literal}')}-{literal}_"
+            f"{_urlsafe(f'token-right-{literal}')}",
+        )
+        for literal in ("cposix", "csubprocess", "c__builtin__")
+        for context in ("request_body", "query_param", "header")
+    ),
 ]
 
 XSS_SUITE = [

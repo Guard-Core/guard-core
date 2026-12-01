@@ -2666,7 +2666,7 @@
           },
           {
             "type": "regex",
-            "pattern": "(?:(?<![A-Za-z0-9+/_.-])cposix|cposix(?=\\s|\\\\n))",
+            "pattern": "(?:(?<![A-Za-z0-9+/_.-])cposix|(?<![A-Za-z0-9+])cposix(?![A-Za-z0-9])|cposix(?=\\s|\\\\n))",
             "match": "cposix",
             "position": 0,
             "category": "deserialization",
@@ -2698,7 +2698,7 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "(?:(?<![A-Za-z0-9+/_.-])csubprocess|csubprocess(?=\\s|\\\\n))",
+            "pattern": "(?:(?<![A-Za-z0-9+/_.-])csubprocess|(?<![A-Za-z0-9+])csubprocess(?![A-Za-z0-9])|csubprocess(?=\\s|\\\\n))",
             "match": "csubprocess",
             "position": 0,
             "category": "deserialization",
@@ -2738,7 +2738,7 @@
           },
           {
             "type": "regex",
-            "pattern": "(?:(?<![A-Za-z0-9+/_.-])c__builtin__|c__builtin__(?=\\s|\\\\n))",
+            "pattern": "(?:(?<![A-Za-z0-9+/_.-])c__builtin__|(?<![A-Za-z0-9+])c__builtin__(?![A-Za-z0-9])|c__builtin__(?=\\s|\\\\n))",
             "match": "c__builtin__",
             "position": 0,
             "category": "deserialization",
@@ -2778,7 +2778,7 @@
           },
           {
             "type": "regex",
-            "pattern": "(?:(?<![A-Za-z0-9+/_.-])cposix|cposix(?=\\s|\\\\n))",
+            "pattern": "(?:(?<![A-Za-z0-9+/_.-])cposix|(?<![A-Za-z0-9+])cposix(?![A-Za-z0-9])|cposix(?=\\s|\\\\n))",
             "match": "cposix",
             "position": 1,
             "category": "deserialization",
@@ -2802,7 +2802,7 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "(?:(?<![A-Za-z0-9+/_.-])cposix|cposix(?=\\s|\\\\n))",
+            "pattern": "(?:(?<![A-Za-z0-9+/_.-])cposix|(?<![A-Za-z0-9+])cposix(?![A-Za-z0-9])|cposix(?=\\s|\\\\n))",
             "match": "cposix",
             "position": 0,
             "category": "deserialization",
@@ -2946,6 +2946,306 @@
         "threats": [],
         "original_length": 172,
         "processed_length": 172,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "deser_pickle_posix_delimited_on_both_sides",
+      "input": {
+        "content": "x/cposix/",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "(?:(?<![A-Za-z0-9+/_.-])cposix|(?<![A-Za-z0-9+])cposix(?![A-Za-z0-9])|cposix(?=\\s|\\\\n))",
+            "match": "cposix",
+            "position": 2,
+            "category": "deserialization",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 9,
+        "processed_length": 9,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "deser_pickle_subprocess_after_a_slash",
+      "input": {
+        "content": "x/csubprocess",
+        "context": "query_param"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "(?:(?<![A-Za-z0-9+/_.-])csubprocess|(?<![A-Za-z0-9+])csubprocess(?![A-Za-z0-9])|csubprocess(?=\\s|\\\\n))",
+            "match": "csubprocess",
+            "position": 2,
+            "category": "deserialization",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 13,
+        "processed_length": 13,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "deser_pickle_builtin_after_a_dot",
+      "input": {
+        "content": "x.c__builtin__",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "(?:(?<![A-Za-z0-9+/_.-])c__builtin__|(?<![A-Za-z0-9+])c__builtin__(?![A-Za-z0-9])|c__builtin__(?=\\s|\\\\n))",
+            "match": "c__builtin__",
+            "position": 2,
+            "category": "deserialization",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 14,
+        "processed_length": 14,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "deser_pickle_posix_after_a_hyphen",
+      "input": {
+        "content": "x-cposix",
+        "context": "query_param"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "(?:(?<![A-Za-z0-9+/_.-])cposix|(?<![A-Za-z0-9+])cposix(?![A-Za-z0-9])|cposix(?=\\s|\\\\n))",
+            "match": "cposix",
+            "position": 2,
+            "category": "deserialization",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 8,
+        "processed_length": 8,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "deser_pickle_posix_at_a_value_start",
+      "input": {
+        "content": "cposixy",
+        "context": "query_param"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "(?:(?<![A-Za-z0-9+/_.-])cposix|(?<![A-Za-z0-9+])cposix(?![A-Za-z0-9])|cposix(?=\\s|\\\\n))",
+            "match": "cposix",
+            "position": 0,
+            "category": "deserialization",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 7,
+        "processed_length": 7,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "deser_pickle_posix_after_a_slash_before_a_letter",
+      "input": {
+        "content": "x/cposixy",
+        "context": "query_param"
+      },
+      "expected": {
+        "is_threat": false,
+        "threat_score": 0.0,
+        "threats": [],
+        "original_length": 9,
+        "processed_length": 9,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "deser_pickle_posix_after_a_letter",
+      "input": {
+        "content": "xcposix/",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": false,
+        "threat_score": 0.0,
+        "threats": [],
+        "original_length": 8,
+        "processed_length": 8,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "deser_pickle_posix_after_a_plus_sign",
+      "input": {
+        "content": "x+cposix/",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": false,
+        "threat_score": 0.0,
+        "threats": [],
+        "original_length": 9,
+        "processed_length": 9,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "opaque_token_holds_a_bordered_cposix_in_request_body",
+      "input": {
+        "content": "P3wQ8I-edvuG9rbU9ie6rlD9E2GXb1WwqNu3zpas4qYOp6147oHRoM2VLIzWaDObYTShLj1sX4YzPMKS-cposix_hOrGIdhosGR0Y2fxAq3PGs_btOWhqy9Y92KAJNlS4K1Rqgvc1np7gb_QTsL62DMAFY_gbpOqepJ52hoz",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": false,
+        "threat_score": 0.0,
+        "threats": [],
+        "original_length": 168,
+        "processed_length": 168,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "opaque_token_holds_a_bordered_cposix_in_query_param",
+      "input": {
+        "content": "P3wQ8I-edvuG9rbU9ie6rlD9E2GXb1WwqNu3zpas4qYOp6147oHRoM2VLIzWaDObYTShLj1sX4YzPMKS-cposix_hOrGIdhosGR0Y2fxAq3PGs_btOWhqy9Y92KAJNlS4K1Rqgvc1np7gb_QTsL62DMAFY_gbpOqepJ52hoz",
+        "context": "query_param"
+      },
+      "expected": {
+        "is_threat": false,
+        "threat_score": 0.0,
+        "threats": [],
+        "original_length": 168,
+        "processed_length": 168,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "opaque_token_holds_a_bordered_cposix_in_header",
+      "input": {
+        "content": "P3wQ8I-edvuG9rbU9ie6rlD9E2GXb1WwqNu3zpas4qYOp6147oHRoM2VLIzWaDObYTShLj1sX4YzPMKS-cposix_hOrGIdhosGR0Y2fxAq3PGs_btOWhqy9Y92KAJNlS4K1Rqgvc1np7gb_QTsL62DMAFY_gbpOqepJ52hoz",
+        "context": "header"
+      },
+      "expected": {
+        "is_threat": false,
+        "threat_score": 0.0,
+        "threats": [],
+        "original_length": 168,
+        "processed_length": 168,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "opaque_token_holds_a_bordered_csubprocess_in_request_body",
+      "input": {
+        "content": "EVjqdEVZR72M6S_i_iCwZjugFexQXQ0TlYGQgLOYMr5K1-OBtwqPkCTjj9Bh2_AovTdyIRlOwL_iRW8x-csubprocess_brhclmHkwmOKtROdcrzl-cbEdJ-mGO56Glhr05vGo0dJlwqnRG7W4ZdXJ3xkmqhNS1y3saIZrj5G2Gte",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": false,
+        "threat_score": 0.0,
+        "threats": [],
+        "original_length": 173,
+        "processed_length": 173,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "opaque_token_holds_a_bordered_csubprocess_in_query_param",
+      "input": {
+        "content": "EVjqdEVZR72M6S_i_iCwZjugFexQXQ0TlYGQgLOYMr5K1-OBtwqPkCTjj9Bh2_AovTdyIRlOwL_iRW8x-csubprocess_brhclmHkwmOKtROdcrzl-cbEdJ-mGO56Glhr05vGo0dJlwqnRG7W4ZdXJ3xkmqhNS1y3saIZrj5G2Gte",
+        "context": "query_param"
+      },
+      "expected": {
+        "is_threat": false,
+        "threat_score": 0.0,
+        "threats": [],
+        "original_length": 173,
+        "processed_length": 173,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "opaque_token_holds_a_bordered_csubprocess_in_header",
+      "input": {
+        "content": "EVjqdEVZR72M6S_i_iCwZjugFexQXQ0TlYGQgLOYMr5K1-OBtwqPkCTjj9Bh2_AovTdyIRlOwL_iRW8x-csubprocess_brhclmHkwmOKtROdcrzl-cbEdJ-mGO56Glhr05vGo0dJlwqnRG7W4ZdXJ3xkmqhNS1y3saIZrj5G2Gte",
+        "context": "header"
+      },
+      "expected": {
+        "is_threat": false,
+        "threat_score": 0.0,
+        "threats": [],
+        "original_length": 173,
+        "processed_length": 173,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "opaque_token_holds_a_bordered_c__builtin___in_request_body",
+      "input": {
+        "content": "L4p7vCDskcEHHGyQRFXM8c7GaNAnKQp9YPbGU66L4SF38GpD69Ycq03M6z0jWVcs-DZ5Xg3hNYvNNDjq-c__builtin___vc44ti9Z8X1XL_e1Wlf9aoN14SoeK5NYBoSSac12X6lrXakVD6k74kOmNc80cjEEUerFo8qxNg9cfS3C",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": false,
+        "threat_score": 0.0,
+        "threats": [],
+        "original_length": 174,
+        "processed_length": 174,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "opaque_token_holds_a_bordered_c__builtin___in_query_param",
+      "input": {
+        "content": "L4p7vCDskcEHHGyQRFXM8c7GaNAnKQp9YPbGU66L4SF38GpD69Ycq03M6z0jWVcs-DZ5Xg3hNYvNNDjq-c__builtin___vc44ti9Z8X1XL_e1Wlf9aoN14SoeK5NYBoSSac12X6lrXakVD6k74kOmNc80cjEEUerFo8qxNg9cfS3C",
+        "context": "query_param"
+      },
+      "expected": {
+        "is_threat": false,
+        "threat_score": 0.0,
+        "threats": [],
+        "original_length": 174,
+        "processed_length": 174,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "opaque_token_holds_a_bordered_c__builtin___in_header",
+      "input": {
+        "content": "L4p7vCDskcEHHGyQRFXM8c7GaNAnKQp9YPbGU66L4SF38GpD69Ycq03M6z0jWVcs-DZ5Xg3hNYvNNDjq-c__builtin___vc44ti9Z8X1XL_e1Wlf9aoN14SoeK5NYBoSSac12X6lrXakVD6k74kOmNc80cjEEUerFo8qxNg9cfS3C",
+        "context": "header"
+      },
+      "expected": {
+        "is_threat": false,
+        "threat_score": 0.0,
+        "threats": [],
+        "original_length": 174,
+        "processed_length": 174,
         "detection_method": "enhanced"
       }
     }
