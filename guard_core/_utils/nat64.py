@@ -100,11 +100,13 @@ def _unwrap_nat64(
     addr: IPv6Address,
     table: Nat64Table = DEFAULT_NAT64_TABLE,
     config: object | None = None,
+    warn: bool = True,
 ) -> IPv4Address | None:
     embedded = _decoded_nat64_embedded_ipv4(addr, table)
     if embedded is None:
         return None
     if embedded.is_global:
         return embedded
-    _warn_non_global_embedded_once_a_minute(embedded, table, config)
+    if warn:
+        _warn_non_global_embedded_once_a_minute(embedded, table, config)
     return None

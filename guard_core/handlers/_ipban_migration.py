@@ -72,7 +72,9 @@ class IpBanMigrationMixin:
 
     async def _migrate_one_ban_key(self, conn: "Redis", key: str, prefix: str) -> None:
         raw_ip = key[len(prefix) :]
-        canonical_ip = _canonicalize_ip(raw_ip, nat64_table_of(self.config))
+        canonical_ip = _canonicalize_ip(
+            raw_ip, nat64_table_of(self.config), self.config
+        )
         if canonical_ip == raw_ip:
             return
 

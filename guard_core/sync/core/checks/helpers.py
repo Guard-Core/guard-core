@@ -678,6 +678,7 @@ def _try_threshold_ban(
         sensitive_headers=config.log_sensitive_headers,
         sensitive_params=config.log_sensitive_params,
         sensitive_body_fields=config.log_sensitive_body_fields,
+        config=config,
     )
     return True
 

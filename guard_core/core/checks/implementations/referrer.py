@@ -53,6 +53,7 @@ class ReferrerCheck(SecurityCheck):
             sensitive_headers=self.config.log_sensitive_headers,
             sensitive_params=self.config.log_sensitive_params,
             sensitive_body_fields=self.config.log_sensitive_body_fields,
+            config=self.config,
         )
 
         await emit_access_denied_event(
@@ -107,6 +108,7 @@ class ReferrerCheck(SecurityCheck):
             sensitive_headers=self.config.log_sensitive_headers,
             sensitive_params=self.config.log_sensitive_params,
             sensitive_body_fields=self.config.log_sensitive_body_fields,
+            config=self.config,
         )
 
         await emit_access_denied_event(

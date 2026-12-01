@@ -213,7 +213,7 @@ class IpBanOperationsMixin(
         dynamic rule owns."""
         if not self.redis_handler:
             return
-        ip = _canonicalize_ip(ip, nat64_table_of(self.config))
+        ip = _canonicalize_ip(ip, nat64_table_of(self.config), self.config)
         if "/" in ip:
             namespace = "banned_networks"
             key = str(ipaddress.ip_network(ip, strict=False))
@@ -380,7 +380,7 @@ class IpBanOperationsMixin(
     def _apply_ban(
         self, ip: str, duration: int, reason: str, grouped: bool, escalate: bool
     ) -> int | None:
-        ip = _canonicalize_ip(ip, nat64_table_of(self.config))
+        ip = _canonicalize_ip(ip, nat64_table_of(self.config), self.config)
         self._assert_positive_duration(duration)
         if self._refuse_rule_exempt_target(ip):
             return None

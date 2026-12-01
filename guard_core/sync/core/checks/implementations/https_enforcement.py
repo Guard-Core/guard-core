@@ -33,7 +33,10 @@ class HttpsEnforcementCheck(SecurityCheck):
 
     def _is_trusted_proxy(self, connecting_ip: str) -> bool:
         return _is_trusted_proxy(
-            connecting_ip, self.config.trusted_proxies, nat64_table_of(self.config)
+            connecting_ip,
+            self.config.trusted_proxies,
+            nat64_table_of(self.config),
+            self.config,
         )
 
     def _create_https_redirect(self, request: SyncGuardRequest) -> GuardResponse:

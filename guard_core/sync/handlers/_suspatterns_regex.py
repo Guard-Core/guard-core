@@ -133,6 +133,7 @@ from guard_core.sync.handlers._suspatterns_windowed_finders import (
 
 if TYPE_CHECKING:
     from guard_core.protocols.agent_protocol import JsonValue
+    from guard_core.sync._utils.detection_scan import _HasScanConfig
 
 logger = masking_tracebacks(logging.getLogger("guard_core.sync.handlers.suspatterns"))
 
@@ -423,11 +424,12 @@ def _record_budget_exhaustion(
     threats: list[dict],
     matched_patterns: list[str],
     timeouts: list[str],
+    patterns: "_HasScanConfig | None" = None,
 ) -> None:
     budget_threat = _scan_time_budget_exhausted_threat(
         _resolve_pattern_weight(_SCAN_TIME_BUDGET_EXHAUSTED_PATTERN, "custom")
     )
-    _warn_scan_time_cap_reached_once(ip_address)
+    _warn_scan_time_cap_reached_once(ip_address, patterns)
     threats.append(budget_threat)
     matched_patterns.append(_SCAN_TIME_BUDGET_EXHAUSTED_PATTERN)
     timeouts.append(_SCAN_TIME_BUDGET_EXHAUSTED_PATTERN)
@@ -780,7 +782,9 @@ class _SusPatternsRegexMixin(_SusPatternsRegistryMixin, _SusPatternsEnhancedMixi
         if _pass_starts_spent(time_cap, applicable_patterns, skipped_tail):
             # A pass that starts with the budget spent must not charge the CPU of
             # folding its content for the literal prefilter (LEDGER 6.694).
-            _record_budget_exhaustion(ip_address, threats, matched_patterns, timeouts)
+            _record_budget_exhaustion(
+                ip_address, threats, matched_patterns, timeouts, self
+            )
             return threats, matched_patterns, timeouts
         slice_start, request_scoped = _pass_slice_start()
         mark_token = _open_cpu_pass()
@@ -797,7 +801,7 @@ class _SusPatternsRegexMixin(_SusPatternsRegistryMixin, _SusPatternsEnhancedMixi
             ):
                 if _scan_budget_spent(time_cap):
                     _record_budget_exhaustion(
-                        ip_address, threats, matched_patterns, timeouts
+                        ip_address, threats, matched_patterns, timeouts, self
                     )
                     break
 
@@ -817,7 +821,7 @@ class _SusPatternsRegexMixin(_SusPatternsRegistryMixin, _SusPatternsEnhancedMixi
                     )
                 except ScanBudgetSpent:
                     _record_budget_exhaustion(
-                        ip_address, threats, matched_patterns, timeouts
+                        ip_address, threats, matched_patterns, timeouts, self
                     )
                     break
 
@@ -847,7 +851,7 @@ class _SusPatternsRegexMixin(_SusPatternsRegistryMixin, _SusPatternsEnhancedMixi
                     skipped_tail or _rows_left_unchecked(applicable_patterns, pattern),
                 ):
                     _record_budget_exhaustion(
-                        ip_address, threats, matched_patterns, timeouts
+                        ip_address, threats, matched_patterns, timeouts, self
                     )
 
         finally:

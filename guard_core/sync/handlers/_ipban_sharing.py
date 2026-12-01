@@ -122,7 +122,7 @@ class IpBanSharedAppsMixin(
         self, ip: str, duration: int, reason: str, grouped: bool
     ) -> bool:
         apps = self._across_apps_scopes("ban_ip")
-        ip = _canonicalize_ip(ip, nat64_table_of(self.config))
+        ip = _canonicalize_ip(ip, nat64_table_of(self.config), self.config)
         for _, scope in apps:
             with in_app_scope(scope):
                 if (
@@ -154,7 +154,7 @@ class IpBanSharedAppsMixin(
         seen: set[str | None] = set()
         for config, scope in self._across_apps_scopes("unban_ip"):
             identity = self._grouped_identity_of(
-                _canonicalize_ip(ip, nat64_table_of(config)), config
+                _canonicalize_ip(ip, nat64_table_of(config), config), config
             )
             if identity in seen:
                 continue

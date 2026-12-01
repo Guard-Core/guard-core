@@ -566,6 +566,7 @@ async def log_activity(
     sensitive_params: frozenset[str] | None = None,
     sensitive_body_fields: frozenset[str] | None = None,
     log_reason: str | None = None,
+    config: object | None = None,
 ) -> None:
     await _dispatch_block_hook(
         request,
@@ -590,7 +591,7 @@ async def log_activity(
     if not _logs_at_level(logger, level):
         return
 
-    privacy = _log_privacy.log_privacy_of()
+    privacy = _log_privacy.log_privacy_of(config)
     context = _extract_request_context(
         request, sensitive_headers, sensitive_params, sensitive_body_fields, privacy
     )

@@ -182,7 +182,11 @@ async def _scan_query_param_value(
     )
     if detected and is_sensitive:
         _log_detected_component(
-            "[REDACTED]", f"query param '{key_preview}'", client_ip, log_level
+            "[REDACTED]",
+            f"query param '{key_preview}'",
+            client_ip,
+            log_level,
+            patterns=patterns,
         )
     return detected, trigger, threats
 
@@ -339,6 +343,7 @@ async def _scan_excluded_header_component(
                 client_ip,
                 log_level,
                 category=_categories_of(threats),
+                patterns=patterns,
             )
             return True, f"Header name '{mask_name_shapes(key)}': {trigger}", threats
         detected, trigger, threats = _check_always_scan_header(value)
@@ -352,6 +357,7 @@ async def _scan_excluded_header_component(
                 client_ip,
                 log_level,
                 category=_categories_of(threats),
+                patterns=patterns,
             )
             return True, f"Header '{mask_name_shapes(key)}': {trigger}", threats
 
@@ -392,7 +398,7 @@ async def _scan_normal_header_component(
 ) -> tuple[bool, str, list[dict]] | None:
     if value.__class__ is _CookieTail:
         # the name was scanned with the first pair; the cap still counts it as before
-        _scan_budget_exhausted(client_ip, key)
+        _scan_budget_exhausted(client_ip, key, patterns)
     else:
         detected, trigger, threats = await _scan_component_name(
             key,
@@ -471,7 +477,9 @@ async def _scan_sensitive_header(
             patterns=patterns,
         )
     if hit is not None:
-        _log_detected_component("[REDACTED]", f"header '{key}'", client_ip, log_level)
+        _log_detected_component(
+            "[REDACTED]", f"header '{key}'", client_ip, log_level, patterns=patterns
+        )
     return hit
 
 
@@ -822,6 +830,7 @@ async def _scan_body_field(
         client_ip,
         log_level,
         category=_categories_of(threats),
+        patterns=patterns,
     )
     return True, f"Request body field '{mask_name_shapes(label)}': {trigger}", threats
 
@@ -909,6 +918,7 @@ async def _scan_blob_body(
             client_ip,
             log_level,
             category=_categories_of(leaf_hit[2]),
+            patterns=patterns,
         )
         return leaf_hit
     with _budget_that_is_never_spent():

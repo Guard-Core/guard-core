@@ -33,12 +33,14 @@ async def is_user_agent_allowed(user_agent: str, config: "SecurityConfig") -> bo
 
 
 def _extract_ip_from_request(
-    request: str | GuardRequest, nat64: Nat64Table = DEFAULT_NAT64_TABLE
+    request: str | GuardRequest,
+    nat64: Nat64Table = DEFAULT_NAT64_TABLE,
+    config: object | None = None,
 ) -> str:
     if isinstance(request, str):
         return request
     return (
-        _canonicalize_ip(request.client_host, nat64)
+        _canonicalize_ip(request.client_host, nat64, config)
         if request.client_host
         else UNKNOWN_CLIENT_IDENTITY
     )
@@ -174,7 +176,7 @@ async def check_ip_country(
     config: "SecurityConfig",
     geo_ip_handler: "GeoIPHandlerOfThisTree",
 ) -> bool:
-    ip = _extract_ip_from_request(request, nat64_table_of(config))
+    ip = _extract_ip_from_request(request, nat64_table_of(config), config)
     is_blocked, _country = await _resolve_country_verdict(ip, config, geo_ip_handler)
     return is_blocked
 
@@ -184,25 +186,30 @@ def _ip_in_list(
     ip: str,
     entries: Sequence[str] | None,
     nat64: Nat64Table = DEFAULT_NAT64_TABLE,
+    config: object | None = None,
 ) -> bool:
     if not entries:
         return False
     match ip_addr:
         case IPv4Address() | IPv6Address():
             return is_listed(
-                ip_addr, _canonicalize_ip(ip, nat64), entries, "list", nat64
+                ip_addr, _canonicalize_ip(ip, nat64, config), entries, "list", nat64
             )
         case _:
             raise TypeError("ip_addr must be an IPv4Address or an IPv6Address")
 
 
 async def _check_blacklist(ip_addr: object, ip: str, config: "SecurityConfig") -> bool:
-    return not _ip_in_list(ip_addr, ip, config.blacklist, nat64_table_of(config))
+    return not _ip_in_list(
+        ip_addr, ip, config.blacklist, nat64_table_of(config), config
+    )
 
 
 async def _check_whitelist(ip_addr: object, ip: str, config: "SecurityConfig") -> bool:
     if config.whitelist:
-        return _ip_in_list(ip_addr, ip, config.whitelist, nat64_table_of(config))
+        return _ip_in_list(
+            ip_addr, ip, config.whitelist, nat64_table_of(config), config
+        )
     return True
 
 
@@ -408,7 +415,7 @@ async def _check_country_and_cloud_detail(
             return country_result
     if not (
         skip_clouds
-        or _ip_in_list(ip_addr, ip, config.exempt_ips, nat64_table_of(config))
+        or _ip_in_list(ip_addr, ip, config.exempt_ips, nat64_table_of(config), config)
     ):
         cloud_result = await _check_cloud_providers_detail(ip, config)
         if cloud_result is not None:
@@ -442,7 +449,7 @@ async def check_ip_access(
             if list_result is not None:
                 return list_result
             if not skip_whitelist and _ip_in_list(
-                ip_addr, ip, config.whitelist, nat64_table_of(config)
+                ip_addr, ip, config.whitelist, nat64_table_of(config), config
             ):
                 skip_countries = True
                 skip_clouds = True

@@ -90,11 +90,12 @@ def _canonical_ip_address(
     addr: IPv4Address | IPv6Address,
     nat64: Nat64Table = DEFAULT_NAT64_TABLE,
     config: object | None = None,
+    warn: bool = True,
 ) -> IPv4Address | IPv6Address:
     if isinstance(addr, IPv6Address) and addr.scope_id is None:
         if addr.ipv4_mapped is not None:
             return addr.ipv4_mapped
-        return _unwrap_nat64(addr, nat64, config) or addr
+        return _unwrap_nat64(addr, nat64, config, warn) or addr
     return addr
 
 
@@ -210,7 +211,9 @@ def _client_identity(
         parsed = ip_address(_strip_zone_id(_strip_ip_brackets(address)))
     except ValueError:
         return address
-    addr = _canonical_ip_address(parsed, nat64)
+    # cached by its arguments, so it never takes a config; the extraction of the
+    # same address (with the app's config) is what warns of a non-global NAT64 address
+    addr = _canonical_ip_address(parsed, nat64, None, False)
     canonical = str(addr)
     if prefix_length == 128:
         return canonical
@@ -421,12 +424,14 @@ def _take_evicted_suppressed_count(config: object) -> int:
 
 
 def forwarded_for_addresses(
-    forwarded_for: str, nat64: Nat64Table = DEFAULT_NAT64_TABLE
+    forwarded_for: str,
+    nat64: Nat64Table = DEFAULT_NAT64_TABLE,
+    config: object | None = None,
 ) -> list[IPv4Address | IPv6Address]:
     addresses = []
     for entry in _bounded_forwarded_entries(forwarded_for)[0]:
         address = _peer_address_for_matching(
-            _strip_forwarded_entry_port(entry.strip()), nat64
+            _strip_forwarded_entry_port(entry.strip()), nat64, config
         )
         if address is not None:
             addresses.append(address)

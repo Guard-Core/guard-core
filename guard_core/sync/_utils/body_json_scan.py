@@ -146,7 +146,7 @@ def _scan_capped_json_subtree(
 ) -> tuple[bool, str, list[dict]]:
     from guard_core.sync._utils.body_content_scan import _scan_body_field
 
-    _warn_json_depth_cap_reached_once(client_ip)
+    _warn_json_depth_cap_reached_once(client_ip, patterns)
     serialized = json.dumps(value, separators=(",", ":"), ensure_ascii=False)
     redacted = _redact_sensitive_json(
         value, sensitive_params, sensitive_body_fields, _json_depth_cap_value()

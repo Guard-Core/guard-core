@@ -5,7 +5,7 @@ import time
 from collections.abc import Awaitable, Callable, Iterator, Mapping
 from contextlib import contextmanager
 from types import MappingProxyType
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING, Protocol, TypeVar
 
 from guard_core._utils._scan_outcomes import ScanBudgetSpent
 from guard_core._utils.detection_config import (
@@ -47,6 +47,7 @@ from guard_core.exceptions import BodyReadFailedError, PatternScanError
 
 if TYPE_CHECKING:
     from guard_core.handlers.suspatterns_handler import SusPatternsManager
+    from guard_core.models import SecurityConfig
     from guard_core.protocols.agent_protocol import JsonValue
     from guard_core.protocols.request_protocol import GuardRequest
 
@@ -319,7 +320,9 @@ def _scan_time_budget_exhausted() -> bool:
     return remaining is not None and remaining <= 0.0
 
 
-def _warn_scan_time_cap_reached_once(client_ip: str) -> None:
+def _warn_scan_time_cap_reached_once(
+    client_ip: str, patterns: "_HasScanConfig | None" = None
+) -> None:
     if _scan_time_cap_warned.get():
         return
     _scan_time_cap_warned.set(True)
@@ -327,8 +330,18 @@ def _warn_scan_time_cap_reached_once(client_ip: str) -> None:
         "detection_max_scan_seconds (%s) reached for client %s; remaining "
         "patterns and request values are not scanned",
         _scan_time_cap.get(),
-        log_ip(client_ip),
+        log_ip(client_ip, _config_of(patterns)),
     )
+
+
+class _HasScanConfig(Protocol):
+    def _scan_config(self) -> "SecurityConfig | None": ...
+
+
+def _config_of(patterns: "_HasScanConfig | None") -> "SecurityConfig | None":
+    """The config of the app whose patterns manager a scan holds, for the log
+    helpers; ``None`` without a manager (they then read the scan scope)."""
+    return None if patterns is None else patterns._scan_config()
 
 
 def _scanned_request_endpoint() -> str | None:
@@ -357,7 +370,9 @@ def _context_header_is_semantic_excluded(context: str) -> bool:
     return name.strip().lower() in excluded
 
 
-def _scan_value_budget_exhausted(client_ip: str) -> bool:
+def _scan_value_budget_exhausted(
+    client_ip: str, patterns: "_HasScanConfig | None" = None
+) -> bool:
     count = _scanned_value_count.get() + 1
     _scanned_value_count.set(count)
     cap = _scan_value_cap.get()
@@ -368,12 +383,14 @@ def _scan_value_budget_exhausted(client_ip: str) -> bool:
             "detection_max_scan_values (%d) reached for client %s; remaining "
             "request values are scanned once more as one block",
             cap,
-            log_ip(client_ip),
+            log_ip(client_ip, _config_of(patterns)),
         )
     return True
 
 
-def _scan_char_budget_exhausted(client_ip: str, value_length: int) -> bool:
+def _scan_char_budget_exhausted(
+    client_ip: str, value_length: int, patterns: "_HasScanConfig | None" = None
+) -> bool:
     consumed_before = _scanned_char_count.get()
     cap = _scan_char_cap.get()
     if consumed_before >= cap:
@@ -383,17 +400,19 @@ def _scan_char_budget_exhausted(client_ip: str, value_length: int) -> bool:
                 "detection_max_scan_chars (%d) reached for client %s; remaining "
                 "request values are scanned once more as one block",
                 cap,
-                log_ip(client_ip),
+                log_ip(client_ip, _config_of(patterns)),
             )
         return True
     _scanned_char_count.set(consumed_before + value_length)
     return False
 
 
-def _scan_budget_exhausted(client_ip: str, value: str) -> bool:
-    if _scan_value_budget_exhausted(client_ip):
+def _scan_budget_exhausted(
+    client_ip: str, value: str, patterns: "_HasScanConfig | None" = None
+) -> bool:
+    if _scan_value_budget_exhausted(client_ip, patterns):
         return True
-    return _scan_char_budget_exhausted(client_ip, len(value))
+    return _scan_char_budget_exhausted(client_ip, len(value), patterns)
 
 
 def _scan_budget_spent() -> bool:
@@ -475,7 +494,9 @@ def _json_depth_cap_value() -> int:
     return _json_depth_cap.get()
 
 
-def _warn_json_depth_cap_reached_once(client_ip: str) -> None:
+def _warn_json_depth_cap_reached_once(
+    client_ip: str, patterns: "_HasScanConfig | None" = None
+) -> None:
     if _json_depth_warned.get():
         return
     _json_depth_warned.set(True)
@@ -483,7 +504,7 @@ def _warn_json_depth_cap_reached_once(client_ip: str) -> None:
         "detection_max_json_depth (%d) reached for client %s; nested content "
         "below that depth is scanned as text",
         _json_depth_cap.get(),
-        log_ip(client_ip),
+        log_ip(client_ip, _config_of(patterns)),
     )
 
 
@@ -662,7 +683,7 @@ async def _check_value_enhanced(
 ) -> tuple[bool, str, list[dict], str | None]:
     from guard_core.handlers.suspatterns_handler import active_sus_patterns
 
-    if _scan_budget_exhausted(client_ip, value):
+    if _scan_budget_exhausted(client_ip, value, patterns):
         _note_skipped_value(context, enabled_categories)
         return False, "", [], None
 
@@ -734,11 +755,16 @@ def _log_detected_component(
     client_ip: str,
     log_level: str | None,
     category: str | None = None,
+    patterns: "_HasScanConfig | None" = None,
 ) -> None:
     if log_level is None:
         return
     message = "Potential attack detected from"
-    details = f"{log_ip(client_ip)}: {log_match(lambda: _shown_match(value), category)}"
+    config = _config_of(patterns)
+    details = (
+        f"{log_ip(client_ip, config)}: "
+        f"{log_match(lambda: _shown_match(value), category, config)}"
+    )
     reason_message = f"Suspicious pattern in {mask_name_shapes(component_name)}"
     _log_at_level(logger, log_level, f"{message} {details} - {reason_message}")
 
@@ -788,6 +814,7 @@ async def _check_request_component(
             client_ip,
             log_level,
             category=_categories_of(threats),
+            patterns=patterns,
         )
     return detected, trigger, threats
 

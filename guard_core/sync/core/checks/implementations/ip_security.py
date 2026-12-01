@@ -97,7 +97,7 @@ def _resolve_is_exempt(
     except ValueError:
         return False
     return _ip_in_list(
-        client_ip_addr, client_ip, config.exempt_ips, nat64_table_of(config)
+        client_ip_addr, client_ip, config.exempt_ips, nat64_table_of(config), config
     )
 
 
@@ -144,6 +144,7 @@ class IpSecurityCheck(IpBanReadMixin):
             sensitive_headers=self.config.log_sensitive_headers,
             sensitive_params=self.config.log_sensitive_params,
             sensitive_body_fields=self.config.log_sensitive_body_fields,
+            config=self.config,
         )
 
         attribution: Stamp = {}
@@ -201,6 +202,7 @@ class IpSecurityCheck(IpBanReadMixin):
             sensitive_headers=self.config.log_sensitive_headers,
             sensitive_params=self.config.log_sensitive_params,
             sensitive_body_fields=self.config.log_sensitive_body_fields,
+            config=self.config,
         )
 
         country_result = country_access_without_failure(
@@ -327,6 +329,7 @@ class IpSecurityCheck(IpBanReadMixin):
             sensitive_headers=self.config.log_sensitive_headers,
             sensitive_params=self.config.log_sensitive_params,
             sensitive_body_fields=self.config.log_sensitive_body_fields,
+            config=self.config,
         )
 
         attribution: Stamp = {}
@@ -434,14 +437,17 @@ class IpSecurityCheck(IpBanReadMixin):
         self, forwarded_for: str, route_config: RouteConfig | None
     ) -> bool:
         nat64 = nat64_table_of(self.config)
-        for address in forwarded_for_addresses(forwarded_for, nat64):
+        config = self.config
+        for address in forwarded_for_addresses(forwarded_for, nat64, config):
             text = str(address)
             if (
-                _is_trusted_proxy(text, self.config.trusted_proxies, nat64)
-                or _ip_in_list(address, text, self.config.whitelist, nat64)
+                _is_trusted_proxy(text, config.trusted_proxies, nat64, config)
+                or _ip_in_list(address, text, config.whitelist, nat64, config)
                 or (
                     route_config is not None
-                    and _ip_in_list(address, text, route_config.ip_whitelist, nat64)
+                    and _ip_in_list(
+                        address, text, route_config.ip_whitelist, nat64, config
+                    )
                 )
             ):
                 return True
