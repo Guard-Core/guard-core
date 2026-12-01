@@ -433,12 +433,13 @@ def _is_seed(name: str) -> bool:
 
 
 def _own_nodes(function: ast.AST) -> Iterator[ast.AST]:
-    """The nodes of a function that are not inside a function nested in it."""
+    """The nodes of a function that are not inside a ``def`` nested in it. A lambda
+    is an expression of the function around it, so its nodes count as its own."""
     stack = list(ast.iter_child_nodes(function))
     while stack:
         node = stack.pop()
         yield node
-        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             stack.extend(ast.iter_child_nodes(node))
 
 
@@ -451,6 +452,60 @@ def _log_calls(
                 yield function, node, args
 
 
+def _name(identifier: str) -> ast.expr:
+    return ast.Name(id=identifier, ctx=ast.Store())
+
+
+def _lambda_parameters(node: ast.Lambda) -> list[str]:
+    arguments = node.args
+    return [a.arg for a in (*arguments.posonlyargs, *arguments.args)]
+
+
+def _match_captures(node: ast.Match) -> Iterator[tuple[list[ast.expr], ast.expr]]:
+    """``case v:``, ``case [*rest]``, ``case {**rest}`` and ``case X() as v`` bind
+    a name to (a part of) the subject."""
+    for case in node.cases:
+        for pattern in ast.walk(case.pattern):
+            bound = getattr(pattern, "name", None) or getattr(pattern, "rest", None)
+            if isinstance(bound, str):
+                yield [_name(bound)], node.subject
+
+
+def _lambda_bindings(
+    function: ast.AST,
+) -> Iterator[tuple[list[ast.expr], ast.expr]]:
+    """What reaches a lambda's parameters: the arguments of an immediate call, of a
+    call to the name it was assigned to, and, when it is itself an argument of a
+    call (``map``, ``sorted(key=)``), every other argument of that call."""
+    named: dict[str, ast.Lambda] = {}
+    calls = []
+    for node in _own_nodes(function):
+        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Lambda):
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    named[target.id] = node.value
+        elif isinstance(node, ast.Call):
+            calls.append(node)
+    for call in calls:
+        callee = call.func
+        if isinstance(callee, ast.Name):
+            callee = named.get(callee.id, callee)
+        given = [*call.args, *(k.value for k in call.keywords)]
+        if isinstance(callee, ast.Lambda):
+            for parameter, argument in zip(
+                _lambda_parameters(callee), call.args, strict=False
+            ):
+                yield [_name(parameter)], argument
+            for keyword in call.keywords:
+                if keyword.arg:
+                    yield [_name(keyword.arg)], keyword.value
+        for lambda_argument in (g for g in given if isinstance(g, ast.Lambda)):
+            for parameter in _lambda_parameters(lambda_argument):
+                for other in given:
+                    if other is not lambda_argument:
+                        yield [_name(parameter)], other
+
+
 def _assignments(function: ast.AST) -> Iterator[tuple[list[ast.expr], ast.expr]]:
     for node in _own_nodes(function):
         if isinstance(node, ast.Assign):
@@ -461,6 +516,9 @@ def _assignments(function: ast.AST) -> Iterator[tuple[list[ast.expr], ast.expr]]
             yield [node.target], node.iter
         elif isinstance(node, ast.NamedExpr):
             yield [node.target], node.value
+        elif isinstance(node, ast.Match):
+            yield from _match_captures(node)
+    yield from _lambda_bindings(function)
 
 
 def _fed_names(function: ast.AST, fed: set[str]) -> set[str]:
@@ -862,6 +920,30 @@ _BYPASS_SHAPES = {
         "def f(request):\n    note = request.headers['x']\n"
         "    def inner():\n        logger.warning('%s', note)\n    inner()\n"
     ),
+    "a log call in a lambda": (
+        "def f(request):\n"
+        "    cb = lambda: logger.warning('%s', request.headers['x'])\n    cb()\n"
+    ),
+    "a lambda called where it is written": (
+        "def f(request):\n"
+        "    (lambda m: logger.warning('%s', m))(request.headers['x'])\n"
+    ),
+    "a lambda called through its name": (
+        "def f(request):\n    cb = lambda m: logger.warning('%s', m)\n"
+        "    cb(request.headers['x'])\n"
+    ),
+    "a lambda handed to map": (
+        "def f(request):\n"
+        "    list(map(lambda m: logger.warning('%s', m), [request.headers['x']]))\n"
+    ),
+    "a name captured by match": (
+        "def f(request):\n    match request.headers['x']:\n        case v:\n"
+        "            logger.warning('%s', v)\n"
+    ),
+    "a star name captured by match": (
+        "def f(request):\n    match request.headers['x']:\n"
+        "        case [*rest]:\n            logger.warning('%s', rest)\n"
+    ),
     "a value added with +=": (
         "def f(request):\n    text = 'a'\n    text += request.headers['x']\n"
         "    logger.warning(text)\n"
@@ -884,6 +966,9 @@ def test_two_log_calls_with_the_same_data_are_two_keys() -> None:
 
 # ---- the AST list of helper calls (DESIGN-K3b B) and the cache rule ----------------
 
+# The helpers whose output depends on the settings (the log helpers, and the address
+# canonicalizing and list matching that warn through them), each with the number of
+# positional arguments that includes the config.
 _HELPER_ARGUMENTS = {
     "log_ip": 2,
     "log_ip_text": 2,
@@ -891,12 +976,48 @@ _HELPER_ARGUMENTS = {
     "log_headers": 3,
     "log_header_value": 2,
     "log_match": 3,
+    "_canonicalize_ip": 3,
+    "_peer_address_for_matching": 3,
+    "_ip_in_list": 5,
 }
-_HOLDERS = re.compile(r"\b(config|patterns)\b|self\.config|self\._scan_config")
+# What counts as holding a config: a config, a LogPrivacy (``privacy``), a patterns
+# manager (``patterns``, ``patterns_manager``, whose ``_scan_config()`` is the
+# config), or ``self.config``.
+_HOLDERS = re.compile(
+    r"\b(config|patterns|patterns_manager|privacy)\b|self\.config|self\._scan_config"
+)
 
 # Helper calls with no config passed, in a function that holds none of a config, a
-# patterns manager or self.config, each with why. A new one is a reviewed decision.
+# LogPrivacy, a patterns manager or self.config, each with why. These are the call
+# sites that still reach the helpers' fallback (the strictest live log_client_ip
+# mode); a new one is a reviewed decision.
 _NO_CONFIG_IN_REACH = {
+    ("_utils/block_events.py", "build_block_payload"): (
+        "builds the on_block hook payload; it canonicalizes the address only when "
+        "no client_ip was cached on the request state, and its caller "
+        "(fire_block_hook) passes the sensitive-field sets, not the config"
+    ),
+    ("_utils/whitelist_match.py", "_exact_key"): (
+        "canonicalizes a list entry (an operator's setting, not a client address) "
+        "inside the lru_cached entry-index builder, whose key is (entries, mode, "
+        "NAT64 table): a config never goes into a cached function"
+    ),
+    ("core/checks/helpers.py", "is_ip_in_blacklist"): (
+        "matches a list entry against the client address; its callers pass the "
+        "NAT64 table, not the config"
+    ),
+    ("core/checks/helpers.py", "is_ip_in_whitelist"): (
+        "matches a list entry against the client address; its callers pass the "
+        "NAT64 table, not the config"
+    ),
+    ("core/checks/_ip_ban_read.py", "_route_blacklist_matches"): (
+        "matches a route's own blacklist entries; it takes the route config and the "
+        "NAT64 table, not the app's config"
+    ),
+    ("handlers/_ipban_rule_exempt.py", "rule_ban_target"): (
+        "canonicalizes the address of a rule ban; its callers (the ban managers) "
+        "pass the NAT64 table, not the config"
+    ),
     ("handlers/_security_headers_events.py", "validate_csp_report"): (
         "a method of the headers manager, which holds no config; it logs the page "
         "addresses a browser reports"
@@ -911,6 +1032,24 @@ _NO_CONFIG_IN_REACH = {
 }
 
 
+def _helper_calls_in(source: str, relative: str) -> list[tuple[str, str, str]]:
+    found = []
+    for function in ast.walk(ast.parse(source)):
+        if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        holds = bool(_HOLDERS.search(ast.unparse(function)))
+        for call in ast.walk(function):
+            if (
+                isinstance(call, ast.Call)
+                and isinstance(call.func, ast.Name)
+                and call.func.id in _HELPER_ARGUMENTS
+                and len(call.args) < _HELPER_ARGUMENTS[call.func.id]
+                and not any(k.arg == "config" for k in call.keywords)
+            ):
+                found.append((relative, function.name, "holds" if holds else "none"))
+    return found
+
+
 def _helper_calls_without_a_config() -> list[tuple[str, str, str]]:
     root = Path(__file__).resolve().parent.parent / "guard_core"
     found = []
@@ -918,22 +1057,7 @@ def _helper_calls_without_a_config() -> list[tuple[str, str, str]]:
         relative = str(path.relative_to(root))
         if relative.startswith("sync/") or path.name == "log_privacy.py":
             continue
-        tree = ast.parse(path.read_text())
-        for function in ast.walk(tree):
-            if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                continue
-            holds = bool(_HOLDERS.search(ast.unparse(function)))
-            for call in ast.walk(function):
-                if (
-                    isinstance(call, ast.Call)
-                    and isinstance(call.func, ast.Name)
-                    and call.func.id in _HELPER_ARGUMENTS
-                    and len(call.args) < _HELPER_ARGUMENTS[call.func.id]
-                    and not any(k.arg == "config" for k in call.keywords)
-                ):
-                    found.append(
-                        (relative, function.name, "holds" if holds else "none")
-                    )
+        found += _helper_calls_in(path.read_text(), relative)
     return found
 
 
@@ -970,3 +1094,67 @@ def test_no_cached_function_takes_a_config() -> None:
                 if argument.arg in {"config", "patterns"} or "SecurityConfig" in text:
                     offenders.append((path.name, function.name, argument.arg))
     assert offenders == []
+
+
+@pytest.mark.parametrize(
+    "holder", ["config", "privacy", "patterns_manager", "patterns"]
+)
+def test_a_config_a_log_privacy_or_a_patterns_manager_counts_as_a_holder(
+    holder: str,
+) -> None:
+    source = f"def f(request, {holder}):\n    return _canonicalize_ip(request.host)\n"
+    assert _helper_calls_in(source, "m.py") == [("m.py", "f", "holds")]
+
+
+def test_a_helper_call_with_nothing_in_reach_is_listed_as_none() -> None:
+    source = "def f(request):\n    return _canonicalize_ip(request.host)\n"
+    assert _helper_calls_in(source, "m.py") == [("m.py", "f", "none")]
+
+
+def test_a_helper_call_that_passes_the_config_is_not_listed() -> None:
+    source = (
+        "def f(request, privacy):\n    return _canonicalize_ip(h, config=privacy)\n"
+    )
+    assert _helper_calls_in(source, "m.py") == []
+
+
+_NAMED_LIMITS = {
+    "a helper that fills an out parameter": (
+        "def f(request):\n    out = []\n    fill(out, request.headers['x'])\n"
+        "    logger.warning('%s', out)\n"
+    ),
+    "setattr on an object that is logged": (
+        "def f(request, o):\n    setattr(o, 'm', request.headers['x'])\n"
+        "    logger.warning('%s', o.m)\n"
+    ),
+}
+
+
+@pytest.mark.parametrize("limit", sorted(_NAMED_LIMITS))
+def test_a_named_limit_of_the_key_walk_is_still_a_limit(limit: str) -> None:
+    """The docs name these as what the key walk does not follow. A fix makes the
+    sentence stale, so this pin goes red and the sentence is then edited."""
+    plain = _NAMED_LIMITS[limit].replace("request.headers['x']", "'literal'")
+    with_data = _NAMED_LIMITS[limit]
+    assert log_argument_keys({"m.py": plain}) == log_argument_keys({"m.py": with_data})
+
+
+def test_the_sync_tree_has_one_call_without_a_config_that_the_async_tree_has_not() -> (
+    None
+):
+    """``handlers/ratelimit_handler.py`` of the sync tree is kept by hand and
+    canonicalizes the address and matches the exempt list with neither the NAT64
+    table nor the config, where the async tree passes both. The docs name it; a fix
+    turns this pin red and the sentence is then edited."""
+    root = Path(__file__).resolve().parent.parent / "guard_core" / "sync"
+    sync_only = set()
+    for path in sorted(root.rglob("*.py")):
+        relative = str(path.relative_to(root))
+        if path.name != "log_privacy.py":
+            sync_only |= {
+                (f, fn) for f, fn, _ in _helper_calls_in(path.read_text(), relative)
+            }
+    async_side = {(f, fn) for f, fn, _ in _helper_calls_without_a_config()}
+    assert sorted(sync_only - async_side) == [
+        ("handlers/ratelimit_handler.py", "check_rate_limit_by_ip")
+    ]

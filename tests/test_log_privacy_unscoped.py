@@ -43,8 +43,12 @@ def _config(mode: str = "full", **fields: object) -> SecurityConfig:
 
 @pytest.fixture
 def registry(monkeypatch: pytest.MonkeyPatch) -> Callable[[], int]:
-    monkeypatch.setattr(_parked_records, "_LIVE_CONFIGS", ())
-    monkeypatch.setattr(_parked_records, "_PRIVATE_MODE_CONFIGS", ())
+    monkeypatch.setattr(
+        _parked_records, "_LIVE_CONFIGS", _parked_records._WeakIdentityIndex()
+    )
+    monkeypatch.setattr(
+        _parked_records, "_PRIVATE_MODE_CONFIGS", _parked_records._WeakIdentityIndex()
+    )
     return _parked_records.live_config_count
 
 
@@ -364,3 +368,48 @@ def test_the_nat64_warning_from_a_trusted_proxy_check_follows_the_config(
 
     assert "A NAT64 address embeds the non-global" in said
     assert "10.0.0.1" not in said
+
+
+@pytest.mark.usefixtures("warn_again", "strict_unscoped_log_helpers")
+@pytest.mark.parametrize("mode", ["truncate", "hash"])
+async def test_log_activity_canonicalizes_the_address_with_the_config_it_is_given(
+    caplog: pytest.LogCaptureFixture, mode: str
+) -> None:
+    from guard_core.utils import log_activity
+
+    request = MockGuardRequest(
+        path="/x", headers={"User-Agent": "x"}, client_host=NAT64_CLIENT
+    )
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        await log_activity(
+            request,
+            logging.getLogger("guard_core"),
+            log_type="request",
+            config=_config(mode),
+        )
+    said = _said(caplog)
+
+    assert "A NAT64 address embeds the non-global" in said
+    assert [a for a in ("10.0.0.1", NAT64_CLIENT) if a in said] == []
+
+
+@pytest.mark.usefixtures("warn_again", "strict_unscoped_log_helpers")
+@pytest.mark.parametrize("mode", ["truncate", "hash"])
+async def test_a_scan_without_a_config_canonicalizes_with_its_patterns_managers_config(
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch, mode: str
+) -> None:
+    from guard_core._utils.penetration_detection import detect_penetration_attempt
+    from guard_core.handlers.suspatterns_handler import sus_patterns_handler
+
+    monkeypatch.setattr(sus_patterns_handler, "_scan_config", lambda: _config(mode))
+    request = MockGuardRequest(
+        path="/x", headers={"User-Agent": "x"}, client_host=NAT64_CLIENT
+    )
+    caplog.clear()
+    with caplog.at_level(logging.DEBUG):
+        await detect_penetration_attempt(request, None)
+    said = _said(caplog)
+
+    assert "A NAT64 address embeds the non-global" in said
+    assert [a for a in ("10.0.0.1", NAT64_CLIENT) if a in said] == []

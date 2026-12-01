@@ -5,9 +5,12 @@ and every way a config is made is registered."""
 import copy
 import gc
 import pickle
+import sys
 import threading
 import time
+import weakref
 from collections.abc import Callable
+from types import FrameType
 
 import pytest
 
@@ -151,9 +154,184 @@ def test_an_app_that_binds_registers_its_config_at_the_engine_entry() -> None:
     from guard_core._utils.app_scope import app_scope_of
 
     config = _config(log_client_ip="truncate")
-    _parked_records._LIVE_CONFIGS = ()
-    _parked_records._PRIVATE_MODE_CONFIGS = ()
+    _parked_records._LIVE_CONFIGS = _parked_records._WeakIdentityIndex()
+    _parked_records._PRIVATE_MODE_CONFIGS = _parked_records._WeakIdentityIndex()
 
     app_scope_of(config)
 
     assert any(c is config for c in _parked_records.live_configs())
+
+
+_Tracer = Callable[[FrameType, str, object], "_Tracer | None"]
+
+
+class _Tracked:
+    """Anything with a weak reference stands for a config in the registry."""
+
+
+def _opcodes_of(work: Callable[[], None]) -> int:
+    count = [0]
+
+    def trace(frame: FrameType, event: str, arg: object) -> "_Tracer | None":
+        frame.f_trace_opcodes = True
+        if event == "opcode":
+            count[0] += 1
+        return trace
+
+    previous = sys.gettrace()
+    gc.collect()
+    gc.disable()
+    sys.settrace(trace)
+    try:
+        work()
+    finally:
+        sys.settrace(previous)
+        gc.enable()
+    return count[0]
+
+
+def _fill(live: list[_Tracked], size: int) -> None:
+    while len(live) < size:
+        made = _Tracked()
+        _parked_records.track_live_config(made)
+        live.append(made)
+
+
+def _insert_many(count: int) -> Callable[[], None]:
+    def work() -> None:
+        held = [_Tracked() for _ in range(count)]
+        for item in held:
+            _parked_records.track_live_config(item)
+
+    return work
+
+
+@pytest.mark.parametrize("size", [1, 2000, 12000, 32000])
+def test_registering_a_known_config_costs_the_same_at_any_registry_size(
+    size: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    live: list[_Tracked] = []
+    others = len(_parked_records._LIVE_CONFIGS.entries)
+    _fill(live, size)
+    known = live[-1]
+
+    def refuse_the_lock(*_: object) -> None:
+        raise AssertionError("a known config took the registry lock")
+
+    class _NoLock:
+        __enter__ = refuse_the_lock
+        __exit__ = refuse_the_lock
+
+    monkeypatch.setattr(_parked_records, "_registry_lock", _NoLock())
+    entries = _parked_records._LIVE_CONFIGS.entries
+    again = _opcodes_of(lambda: _parked_records.track_live_config(known))
+
+    assert _parked_records._LIVE_CONFIGS.entries is entries
+    assert len(entries) == size + others
+    assert again < 60, again
+
+
+def test_registering_a_known_private_config_again_takes_no_lock(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    made = _config(log_client_ip="truncate")
+    _parked_records.track_live_config(made)
+    before = _parked_records._PRIVATE_MODE_CONFIGS.entries
+
+    class _NoLock:
+        def __enter__(self) -> None:
+            raise AssertionError("a known config took the registry lock")
+
+        def __exit__(self, *_: object) -> None:
+            raise AssertionError("a known config took the registry lock")
+
+    monkeypatch.setattr(_parked_records, "_registry_lock", _NoLock())
+    _parked_records.track_live_config(made)
+    made.log_client_ip = "truncate"
+    made.log_client_ip = "full"
+    made.log_client_ip = "truncate"
+
+    assert _parked_records._PRIVATE_MODE_CONFIGS.entries is before
+    assert [r() is made for r in before.values()].count(True) == 1
+
+
+def _opcodes_per_insert(live_size: int) -> float:
+    _parked_records._LIVE_CONFIGS = _parked_records._WeakIdentityIndex()
+    live: list[_Tracked] = []
+    _fill(live, live_size)
+    return _opcodes_of(_insert_many(live_size)) / live_size
+
+
+def test_a_new_config_costs_the_same_at_one_and_at_many_live_configs() -> None:
+    per_insert = {size: _opcodes_per_insert(size) for size in (500, 4000, 32000)}
+
+    assert max(per_insert.values()) <= min(per_insert.values()) * 1.5, per_insert
+
+
+def test_dead_references_are_dropped_within_the_threshold() -> None:
+    keep: list[_Tracked] = []
+    _fill(keep, 500)
+    for _ in range(20000):
+        _parked_records.track_live_config(_Tracked())
+    entries = _parked_records._LIVE_CONFIGS.entries
+
+    assert len(entries) <= 2 * len(keep) + _parked_records._PRUNE_FLOOR + 1
+    assert sum(isinstance(c, _Tracked) for c in _parked_records.live_configs()) == 500
+
+
+def test_a_prune_rebinds_the_registry_and_leaves_the_old_snapshot_whole() -> None:
+    index = _parked_records._LIVE_CONFIGS
+    held: list[_Tracked] = []
+    while len(index.entries) < index.prune_at:
+        held.append(_Tracked())
+        _parked_records.track_live_config(held[-1])
+    held.clear()
+    snapshot = index.entries
+    size_before = len(snapshot)
+    dead = [key for key, ref in tuple(snapshot.items()) if ref() is None]
+    fresh: list[_Tracked] = []
+    while index.entries is snapshot and len(fresh) < index.prune_at:
+        fresh.append(_Tracked())
+        _parked_records.track_live_config(fresh[-1])
+    newest = fresh[-1]
+
+    assert len(dead) >= _parked_records._PRUNE_FLOOR - 1, "the plant needs dead refs"
+    assert index.entries is not snapshot, "the prune edited the registry in place"
+    assert len(snapshot) <= size_before + len(fresh)
+    assert len(snapshot) > size_before
+    assert all(key in snapshot for key in dead)
+    assert all(ref() is not None for ref in index.entries.values())
+    assert any(c is newest for c in _parked_records.live_configs())
+
+
+def test_no_insert_is_lost_when_threads_register_while_the_registry_is_pruned() -> None:
+    kept: list[list[_Tracked]] = [[] for _ in range(4)]
+
+    def register(mine: list[_Tracked]) -> None:
+        for _ in range(400):
+            made = _Tracked()
+            _parked_records.track_live_config(made)
+            mine.append(made)
+            _parked_records.track_live_config(_Tracked())
+
+    threads = [threading.Thread(target=register, args=(mine,)) for mine in kept]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(_BOUND_SECONDS * 4)
+    alive = {id(c) for c in _parked_records.live_configs()}
+
+    assert [t.name for t in threads if t.is_alive()] == []
+    assert sum(1 for mine in kept for item in mine if id(item) in alive) == 1600
+
+
+def test_a_config_whose_identity_is_reused_is_registered_afresh() -> None:
+    first = _Tracked()
+    _parked_records.track_live_config(first)
+    index = _parked_records._LIVE_CONFIGS
+    stale: weakref.ref[object] = weakref.ref(_Tracked())
+    index.entries[id(first)] = stale
+
+    _parked_records.track_live_config(first)
+
+    assert index.entries[id(first)]() is first

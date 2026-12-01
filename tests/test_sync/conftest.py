@@ -1014,8 +1014,8 @@ def _isolate_live_config_registry() -> Iterator[None]:
     asking for it this early would delay its undo past the other fixtures'
     teardown.)"""
     saved = (_parked_records._LIVE_CONFIGS, _parked_records._PRIVATE_MODE_CONFIGS)
-    _parked_records._LIVE_CONFIGS = ()
-    _parked_records._PRIVATE_MODE_CONFIGS = ()
+    _parked_records._LIVE_CONFIGS = _parked_records._WeakIdentityIndex()
+    _parked_records._PRIVATE_MODE_CONFIGS = _parked_records._WeakIdentityIndex()
     yield
     _parked_records._LIVE_CONFIGS, _parked_records._PRIVATE_MODE_CONFIGS = saved
 

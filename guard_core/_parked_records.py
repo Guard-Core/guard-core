@@ -13,6 +13,7 @@ test-only switch that turns such a call into an AssertionError.
 
 import threading
 import weakref
+from collections.abc import Iterator
 
 APP_SCOPE_RECORD = "_guard_app_scope"
 APP_MANAGERS_RECORD = "_guard_app_managers"
@@ -44,46 +45,78 @@ def without_per_app_records(instance_dict: dict[str, object]) -> dict[str, objec
     return {key: value for key, value in instance_dict.items() if key not in names}
 
 
-# The configs alive in the process, for the log helpers' fallback: an immutable tuple
-# of weak references, replaced (never edited) under one lock when a config is built
-# or its log_client_ip changes. A reader reads the name once and dereferences
-# outside any lock, so nothing it iterates changes under it, and there is no weakref
-# callback: a callback that took the lock would deadlock a collector pass that runs
-# inside a locked section on the same thread. A SecurityConfig is unhashable, so the
-# references are compared by identity, never held in a set.
+# The configs alive in the process, for the log helpers' fallback. Each index maps
+# id(config) to a weak reference. A known config is found by identity
+# (``reference() is config``) without the lock, so registering it again costs one
+# lookup; a new one is appended in place under one lock, and dead references are
+# dropped by rebinding ``entries`` to a fresh dict once it has doubled since the
+# last prune, so an insert is O(1) amortized. A reader takes ``entries`` once and
+# copies it with one C-level call, so nothing it iterates is ever deleted from
+# under it. There is no weakref callback: one that took the lock would deadlock a
+# collector pass that runs inside a locked section on the same thread. A
+# SecurityConfig is unhashable, so the references are keyed by id, never held in a
+# set.
+_PRUNE_FLOOR = 64
 _registry_lock = threading.Lock()
-_LIVE_CONFIGS: "tuple[weakref.ref[object], ...]" = ()
-# The live configs whose log_client_ip is truncate or hash, kept apart so that the
-# common unscoped read (none of them) is one empty-tuple test.
-_PRIVATE_MODE_CONFIGS: "tuple[weakref.ref[object], ...]" = ()
+
+
+class _WeakIdentityIndex:
+    __slots__ = ("entries", "prune_at")
+
+    def __init__(self) -> None:
+        self.entries: dict[int, weakref.ref[object]] = {}
+        self.prune_at = _PRUNE_FLOOR
+
+    def add(self, config: object) -> None:
+        if self._holds(self.entries, config):
+            return
+        with _registry_lock:
+            entries = self.entries
+            if self._holds(entries, config):
+                return
+            entries[id(config)] = weakref.ref(config)
+            if len(entries) > self.prune_at:
+                self._prune()
+
+    def __iter__(self) -> Iterator[weakref.ref[object]]:
+        return iter(tuple(self.entries.values()))
+
+    def __len__(self) -> int:
+        return len(self.entries)
+
+    @staticmethod
+    def _holds(entries: dict[int, weakref.ref[object]], config: object) -> bool:
+        held = entries.get(id(config))
+        return held is not None and held() is config
+
+    def _prune(self) -> None:
+        alive = {
+            key: reference
+            for key, reference in tuple(self.entries.items())
+            if reference() is not None
+        }
+        self.entries = alive
+        self.prune_at = max(_PRUNE_FLOOR, 2 * len(alive))
+
+
+_LIVE_CONFIGS = _WeakIdentityIndex()
+# The live configs that ask, or once asked, for a truncated or hashed address, kept
+# apart so that the common unscoped read (none of them) is one empty test. A reader
+# re-reads each one's current mode, so a config switched back to full is skipped.
+_PRIVATE_MODE_CONFIGS = _WeakIdentityIndex()
 _PRIVATE_MODES = frozenset({"truncate", "hash"})
 _unscoped_helpers_raise = False
 
 
-def _alive_without(
-    references: "tuple[weakref.ref[object], ...]", config: object
-) -> "list[weakref.ref[object]]":
-    return [r for r in references if (held := r()) is not None and held is not config]
-
-
 def note_log_client_ip(config: object) -> None:
-    """Record whether ``config`` asks for a truncated or hashed address; called when
+    """Record that ``config`` asks for a truncated or hashed address; called when
     the config is built or copied and whenever ``log_client_ip`` is assigned."""
-    global _PRIVATE_MODE_CONFIGS
-    private = getattr(config, "log_client_ip", "full") in _PRIVATE_MODES
-    with _registry_lock:
-        kept = _alive_without(_PRIVATE_MODE_CONFIGS, config)
-        if private:
-            kept.append(weakref.ref(config))
-        _PRIVATE_MODE_CONFIGS = tuple(kept)
+    if getattr(config, "log_client_ip", "full") in _PRIVATE_MODES:
+        _PRIVATE_MODE_CONFIGS.add(config)
 
 
 def track_live_config(config: object) -> None:
-    global _LIVE_CONFIGS
-    with _registry_lock:
-        kept = _alive_without(_LIVE_CONFIGS, config)
-        kept.append(weakref.ref(config))
-        _LIVE_CONFIGS = tuple(kept)
+    _LIVE_CONFIGS.add(config)
     note_log_client_ip(config)
 
 

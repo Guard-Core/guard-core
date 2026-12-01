@@ -445,7 +445,7 @@ def _extract_request_context(
     if cached_ip:
         client_ip = cached_ip
     elif request.client_host:
-        client_ip = _canonicalize_ip(request.client_host)
+        client_ip = _canonicalize_ip(request.client_host, config=privacy)
     else:
         client_ip = UNKNOWN_CLIENT_IDENTITY
 
