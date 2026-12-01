@@ -34,7 +34,7 @@ When the config is built, when a field that decides a flip is assigned later, an
 guard-core 5.0.0 changed defaults that this configuration leaves unset: <entries>. Each default is logged once per configuration.
 ```
 
-Each flip is logged once per configuration. A later evaluation that finds new flips logs one more WARNING with only those. It is a log line only, no `warnings.warn`, and the staged 4.5.0 `DeprecationWarning`s are gone. The six defaults it can name are below.
+Each flip is logged once per configuration. A later evaluation that finds new flips logs one more WARNING with only those. It is a log line only, no `warnings.warn`, and the staged 4.5.0 `DeprecationWarning`s are gone. The nine defaults it can name are below.
 
 ___
 
@@ -94,6 +94,14 @@ Left unset, Redis is on exactly when one of `redis_url`, `redis_prefix`, `redis_
 The WARNING entry reads: `enable_redis is now off unless a Redis connection field (redis_url, redis_prefix and the other redis_* settings) is set, it was always on (restore: enable_redis=True)`. When one of those fields keeps Redis on, the entry reads instead: `enable_redis stays on because <field> is set; it is now off when no Redis connection field is set, it was always on (to state it: enable_redis=True)`.
 
 Keep 4.x behavior: `enable_redis=True`.
+
+### Log lines show no query value, header value or matched value
+
+Affected: every app that left `log_query_values`, `log_header_values` and `log_matched_values` unset. A suspicious or rate-limited request used to log its URL with every query value, a `Headers: {...}` dict with every header value and, for a pattern hit, the first 100 characters of the matched value. The lines now carry the parameter names, the sorted header names and the category and the field of the match. See the Privacy of Log Lines section of the logging page.
+
+The WARNING entries read: `log_query_values is now False, so a log line shows the names of the query parameters and not their values (restore: log_query_values=True)`, `log_header_values is now False, so a log line shows the names of the headers and not their values, and a blocked user agent or referrer shows [value omitted] (restore: log_header_values=True)` and `log_matched_values is now False, so a detection log line shows the category and the field of a match and not the matched value (restore: log_matched_values=True)`.
+
+Keep 4.x behavior: `log_query_values=True`, `log_header_values=True` and `log_matched_values=True`. Stating a field, even as `False`, silences its entry.
 
 ### The default `redis_prefix` warning
 
