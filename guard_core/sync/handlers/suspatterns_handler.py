@@ -134,6 +134,10 @@ from guard_core.sync.handlers._suspatterns_matchers import (
 from guard_core.sync.handlers._suspatterns_matchers import (
     _PATTERNS as _MATCHERS_PATTERNS,
 )
+from guard_core.sync.handlers._suspatterns_opaque_token import (
+    enter_scanned_value,
+    leave_scanned_value,
+)
 from guard_core.sync.handlers._suspatterns_pattern_table import (
     _PATTERN_DEFINITIONS,
     DETECTION_RECON_RAW_VIEW_PATTERN_SOURCES,
@@ -921,6 +925,29 @@ class SusPatternsManager(_SusPatternsViewsMixin):
         Raises ``BodyReadFailedError`` when a scan gets no regex worker within
         ``detection_compiler_timeout``: the content was not fully scanned.
         """
+        scanned_value = enter_scanned_value(content)
+        try:
+            return self._detect_in_scanned_value(
+                content,
+                ip_address,
+                context,
+                correlation_id,
+                enabled_categories,
+                content_preview=content_preview,
+            )
+        finally:
+            leave_scanned_value(scanned_value)
+
+    def _detect_in_scanned_value(
+        self,
+        content: str,
+        ip_address: str,
+        context: str,
+        correlation_id: str | None,
+        enabled_categories: set[str] | None,
+        *,
+        content_preview: "str | LazyPreview | None",
+    ) -> DetectionResult:
         execution_start = time.monotonic()
         state = self._resolve_state(None)
         _warn_if_legacy_detection(state.compiler)

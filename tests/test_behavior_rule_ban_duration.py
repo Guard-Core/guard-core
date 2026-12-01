@@ -1,6 +1,7 @@
 import pytest
 
 from guard_core.handlers.behavior_handler import BehaviorRule, BehaviorTracker
+from guard_core.handlers.ipban_handler import ip_ban_manager
 from guard_core.models import SecurityConfig
 
 
@@ -40,10 +41,7 @@ async def test_execute_ban_action_uses_rule_ban_duration(
         captured["duration"] = duration
         captured["reason"] = reason
 
-    monkeypatch.setattr(
-        "guard_core.handlers.ipban_handler.ip_ban_manager._ban_ip_escalating",
-        fake_ban,
-    )
+    monkeypatch.setitem(vars(ip_ban_manager), "_ban_ip_escalating", fake_ban)
     await tracker._execute_ban_action("1.2.3.4", "details", rule)
     assert captured["duration"] == 7200
 
@@ -60,10 +58,7 @@ async def test_execute_ban_action_defaults_to_3600_when_rule_has_none(
     ) -> None:
         captured["duration"] = duration
 
-    monkeypatch.setattr(
-        "guard_core.handlers.ipban_handler.ip_ban_manager._ban_ip_escalating",
-        fake_ban,
-    )
+    monkeypatch.setitem(vars(ip_ban_manager), "_ban_ip_escalating", fake_ban)
     await tracker._execute_ban_action("1.2.3.4", "details", rule)
     assert captured["duration"] == 3600
 
@@ -79,9 +74,6 @@ async def test_execute_ban_action_defaults_to_3600_when_no_rule_passed(
     ) -> None:
         captured["duration"] = duration
 
-    monkeypatch.setattr(
-        "guard_core.handlers.ipban_handler.ip_ban_manager._ban_ip_escalating",
-        fake_ban,
-    )
+    monkeypatch.setitem(vars(ip_ban_manager), "_ban_ip_escalating", fake_ban)
     await tracker._execute_ban_action("1.2.3.4", "details")
     assert captured["duration"] == 3600

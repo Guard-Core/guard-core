@@ -116,6 +116,77 @@ OPAQUE_VPN_CASES = [
         f"{_opaque('url-left', urlsafe=True)}adana-nab{_opaque('url-right', True)}",
     ),
 ]
+
+
+def _b64url_json(claims: dict[str, str]) -> str:
+    text = json.dumps(claims, separators=(",", ":"))
+    return base64.urlsafe_b64encode(text.encode()).decode().rstrip("=")
+
+
+def _signed_token(subject: str, signature: str) -> str:
+    header = _b64url_json({"alg": "RS256"})
+    return f"{header}.{_b64url_json({'sub': subject})}.{signature}"
+
+
+def _urlsafe(seed: str) -> str:
+    return _opaque(seed, urlsafe=True)
+
+
+OPAQUE_TOKEN_CASES = [
+    *(
+        (
+            f"opaque_token_holds_a_bordered_{word.lower().replace('-', '_')}",
+            "request_body" if index % 2 else "query_param",
+            f"{_urlsafe(f'token-left-{word}')}-{word}_{_urlsafe(f'token-right-{word}')}",
+        )
+        for index, word in enumerate(_PANEL_WORDS)
+    ),
+    (
+        "opaque_signed_token_holds_a_bordered_myvpn",
+        "request_body",
+        _signed_token("1", f"{_urlsafe('jwt-left')}-myvpn_{_urlsafe('jwt-right')}"),
+    ),
+    (
+        "opaque_token_with_a_dotted_probe_after_its_padding",
+        "query_param",
+        f"{_urlsafe('dot-left')}.myvpn",
+    ),
+    (
+        "opaque_signed_token_claims_hold_a_probe_word",
+        "request_body",
+        _signed_token("myvpn-user", _urlsafe("claims-sig")),
+    ),
+    (
+        "recon_vpn_encoded_in_base64url",
+        "request_body",
+        base64.urlsafe_b64encode(b"https://198.51.100.7/myvpn/").decode().rstrip("="),
+    ),
+    ("recon_vpn_short_dashed_hostname", "query_param", "sslvpn-gw.corp.example.com"),
+    ("recon_vpn_dotted_hostname", "query_param", "sslvpn.corp.example.com"),
+    ("recon_vpn_whole_value_with_a_dash", "query_param", "my-global-protect-gw"),
+    (
+        "recon_vpn_host_name_with_a_long_label",
+        "query_param",
+        "sslvpn-gateway-production-eu.example.com",
+    ),
+    (
+        "recon_vpn_host_name_with_a_punycode_top_label",
+        "request_body",
+        "sslvpn-gateway-production-eu.example.xn--p1ai",
+    ),
+    (
+        "recon_vpn_host_name_with_a_trailing_dot",
+        "query_param",
+        "myvpn-portal-gateway-eu-west-1.example.com.",
+    ),
+    ("recon_vpn_lowercase_dashed_slug", "request_body", "sslvpn-gateway-production-eu"),
+    (
+        "recon_vpn_mixed_case_host_name",
+        "query_param",
+        "SSLVPN-Gateway-Production-EU.example.com",
+    ),
+]
+
 OPAQUE_PICKLE_CASES = [
     (
         "deser_pickle_posix_global",
@@ -143,6 +214,29 @@ OPAQUE_PICKLE_CASES = [
             f"opaque_value_holds_{literal}_in_{context}",
             context,
             f"{_opaque(f'pickle-left-{literal}')}{literal}{_opaque(f'pickle-right-{literal}')}",
+        )
+        for literal in ("cposix", "csubprocess", "c__builtin__")
+        for context in ("request_body", "query_param", "header")
+    ),
+    ("deser_pickle_posix_delimited_on_both_sides", "request_body", "x/cposix/"),
+    ("deser_pickle_subprocess_after_a_slash", "query_param", "x/csubprocess"),
+    ("deser_pickle_builtin_after_a_dot", "request_body", "x.c__builtin__"),
+    ("deser_pickle_posix_after_a_hyphen", "query_param", "x-cposix"),
+    ("deser_pickle_posix_at_a_value_start", "query_param", "cposixy"),
+    ("deser_pickle_posix_after_a_slash_before_a_letter", "query_param", "x/cposixy"),
+    ("deser_pickle_posix_after_a_letter", "request_body", "xcposix/"),
+    ("deser_pickle_posix_after_a_plus_sign", "request_body", "x+cposix/"),
+    ("deser_pickle_posix_after_a_character_reference", "query_param", "x&#65;cposix"),
+    ("deser_pickle_posix_after_an_encoded_plus_sign", "request_body", "&#43;cposix"),
+    ("deser_pickle_posix_after_an_encoded_slash", "query_param", "x&#47;cposixy"),
+    ("deser_pickle_posix_before_a_space_after_a_letter", "request_body", "Acposix y"),
+    ("deser_pickle_posix_before_a_trailing_newline", "query_param", "Acposix\n"),
+    *(
+        (
+            f"opaque_token_holds_a_bordered_{literal}_in_{context}",
+            context,
+            f"{_urlsafe(f'token-left-{literal}')}-{literal}_"
+            f"{_urlsafe(f'token-right-{literal}')}",
         )
         for literal in ("cposix", "csubprocess", "c__builtin__")
         for context in ("request_body", "query_param", "header")
@@ -347,6 +441,7 @@ INCLUSION_SUITE = [
     ("recon_actuator", "url_path", "/actuator/env"),
     ("recon_django_debug", "url_path", "/admin/login/?next=/admin/"),
     *OPAQUE_VPN_CASES,
+    *OPAQUE_TOKEN_CASES,
 ]
 
 MISC_INJECTION_SUITE = [

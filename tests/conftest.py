@@ -67,7 +67,7 @@ from guard_core.sync.core.checks import _strike_forget as _sync_strike_forget_mo
 from guard_core.sync.handlers import ipban_handler as _sync_ipban_module
 from guard_core.sync.handlers import suspatterns_handler as _sync_suspatterns_module
 from guard_core.sync.protocols.request_protocol import SyncGuardRequest
-from tests import network_guard, thread_guard
+from tests import network_guard, singleton_shadow_guard, thread_guard
 from tests.engine_redis_commands import unwatch_all_engine_commands
 
 if TYPE_CHECKING:
@@ -1095,6 +1095,9 @@ def _enforce_test_duration_ceiling(session: pytest.Session) -> None:
         print(f"  {duration:.2f}s  {nodeid}")
 
 
+pytest_runtest_setup = singleton_shadow_guard.pytest_runtest_setup
+pytest_runtest_teardown = singleton_shadow_guard.pytest_runtest_teardown
+
 _ASYNC_CONFTEST = Path(__file__).resolve()
 _SYNC_CONFTEST = _ASYNC_CONFTEST.parent / "test_sync" / "conftest.py"
 
@@ -1177,6 +1180,7 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
         "models were never muted: " + ", ".join(unmuted)
     )
     _enforce_test_duration_ceiling(session)
+    singleton_shadow_guard.fail_the_session_on_leaks(session)
     thread_guard.stop_the_shared_regex_pools()
     leaked = thread_guard.leaked_threads()
     if leaked:
