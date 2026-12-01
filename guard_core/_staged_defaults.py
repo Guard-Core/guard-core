@@ -66,6 +66,20 @@ _REDIS_OFF_ENTRY = (
     "redis_prefix and the other redis_* settings) is set, it was always on "
     "(restore: enable_redis=True)"
 )
+_LOG_QUERY_VALUES_ENTRY = (
+    "log_query_values is now False, so a log line shows the names of the query "
+    "parameters and not their values (restore: log_query_values=True)"
+)
+_LOG_HEADER_VALUES_ENTRY = (
+    "log_header_values is now False, so a log line shows the names of the headers "
+    "and not their values, and a blocked user agent or referrer shows "
+    "[value omitted] (restore: log_header_values=True)"
+)
+_LOG_MATCHED_VALUES_ENTRY = (
+    "log_matched_values is now False, so a detection log line shows the category "
+    "and the field of a match and not the matched value "
+    "(restore: log_matched_values=True)"
+)
 _SLASH_EXCLUSION_ENTRY = (
     "exclude_paths entry '/' now covers only the root page, it covered the whole "
     "application (restore: exclude_all_paths=True)"
@@ -79,6 +93,9 @@ FLIP_IDS = (
     "whitelist_access_only",
     "slash_exclusion",
     "enable_redis",
+    "log_query_values",
+    "log_header_values",
+    "log_matched_values",
 )
 
 SIGNAL_TRIGGER_FIELDS = frozenset(
@@ -103,6 +120,8 @@ _CHANGED_DEFAULT_KINDS = {
     "slash_exclusion": K_CHANGED_DEFAULT_SLASH_EXCLUSION,
     "enable_redis": K_CHANGED_DEFAULT_ENABLE_REDIS,
 }
+# The three log-privacy defaults carry no kind: a kind is a wire name every port's
+# conformance run reports, and no port has these fields yet.
 
 
 def _redis_kept_on_entry(field: str) -> str:
@@ -118,6 +137,10 @@ def _redis_entry(config: StagedDefaultsConfig, stated: set[str]) -> str | None:
         return None
     field = redis_connection_field_set_explicitly(config)
     return _REDIS_OFF_ENTRY if field is None else _redis_kept_on_entry(field)
+
+
+def _unstated_log_value_entries(stated: set[str]) -> list[tuple[str, str]]:
+    return [pair for pair in _LOG_VALUE_ENTRIES if pair[0] not in stated]
 
 
 def _changed_default_entries(config: StagedDefaultsConfig) -> list[tuple[str, str]]:
@@ -136,12 +159,13 @@ def _changed_default_entries(config: StagedDefaultsConfig) -> list[tuple[str, st
     redis_entry = _redis_entry(config, stated)
     if redis_entry is not None:
         entries.append(("enable_redis", redis_entry))
+    entries.extend(_unstated_log_value_entries(stated))
     return entries
 
 
 # The entries of a configuration that states none of these fields and keeps rate
-# limiting on, no whitelist and no "/" in exclude_paths: the four flips below, in
-# the order _changed_default_entries lists them. Built once so the first
+# limiting on, no whitelist and no "/" in exclude_paths: the flips below, in the
+# order _changed_default_entries lists them. Built once so the first
 # SecurityConfig() of a process does not rebuild what every default config says.
 _UNSTATED_ENTRY_FIELDS = frozenset(
     {
@@ -149,19 +173,36 @@ _UNSTATED_ENTRY_FIELDS = frozenset(
         "fail_on_misconfiguration",
         "rate_limit",
         "enable_redis",
+        "log_query_values",
+        "log_header_values",
+        "log_matched_values",
         *REDIS_CONNECTION_FIELDS,
     }
+)
+_LOG_VALUE_ENTRIES = (
+    ("log_query_values", _LOG_QUERY_VALUES_ENTRY),
+    ("log_header_values", _LOG_HEADER_VALUES_ENTRY),
+    ("log_matched_values", _LOG_MATCHED_VALUES_ENTRY),
 )
 _DEFAULT_ENTRIES = (
     ("ban_on_hostile_signals", _BAN_ON_HOSTILE_SIGNALS_ENTRY),
     ("fail_on_misconfiguration", _FAIL_ON_MISCONFIGURATION_ENTRY),
     ("rate_limit", _RATE_LIMIT_ENTRY),
     ("enable_redis", _REDIS_OFF_ENTRY),
+    *_LOG_VALUE_ENTRIES,
 )
 # A configuration that states all of these lists nothing for them, and lists
 # nothing for the whitelist or the "/" entry when it has neither.
 _ALWAYS_LISTED_FIELDS = frozenset(
-    {"ban_on_hostile_signals", "fail_on_misconfiguration", "rate_limit", "enable_redis"}
+    {
+        "ban_on_hostile_signals",
+        "fail_on_misconfiguration",
+        "rate_limit",
+        "enable_redis",
+        "log_query_values",
+        "log_header_values",
+        "log_matched_values",
+    }
 )
 _DEFAULT_ENTRY_IDS = tuple(flip_id for flip_id, _ in _DEFAULT_ENTRIES)
 _DEFAULT_ENTRY_TEXT = "; ".join(entry for _, entry in _DEFAULT_ENTRIES)
@@ -214,7 +255,11 @@ def _log_changed_defaults(text: str, flips: tuple[str, ...]) -> None:
         "%s. Each default is logged once per configuration.",
         text,
         extra={
-            "problems": tuple((_CHANGED_DEFAULT_KINDS[flip], None) for flip in flips)
+            "problems": tuple(
+                (_CHANGED_DEFAULT_KINDS[flip], None)
+                for flip in flips
+                if flip in _CHANGED_DEFAULT_KINDS
+            )
         },
     )
 

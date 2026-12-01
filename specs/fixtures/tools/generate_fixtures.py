@@ -26,7 +26,12 @@ from misconfiguration_suites import (
 from pipeline_cases import PIPELINE_SUITES
 from pipeline_harness import run_case
 from redis_interop_cases import REDIS_SUITES, run_redis_case
-from run_fixtures import STAGED_FIELDS, canonical_threats, normalize
+from run_fixtures import (
+    STAGED_FIELDS,
+    STATED_LOG_FIELDS,
+    canonical_threats,
+    normalize,
+)
 from spec_version import SPEC_VERSION
 
 from guard_core import __version__ as engine_version
@@ -992,7 +997,7 @@ def main() -> None:
             "generating without it pins zero event envelopes."
         )
 
-    config = SecurityConfig(**STAGED_FIELDS)
+    config = SecurityConfig(**STAGED_FIELDS, **STATED_LOG_FIELDS)
     results = asyncio.run(run_corpus(config, only=only))
     write_corpus(results, config, write_index=only is None)
     total = sum(len(payload["cases"]) for payload in results.values())

@@ -16,6 +16,9 @@ STATED_EVERY_CHANGED_DEFAULT: dict[str, Any] = {
     "fail_on_misconfiguration": True,
     "rate_limit": 120,
     "enable_redis": False,
+    "log_query_values": False,
+    "log_header_values": False,
+    "log_matched_values": False,
 }
 
 

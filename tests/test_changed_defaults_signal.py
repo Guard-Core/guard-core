@@ -19,6 +19,9 @@ RESTORE_LINES = {
     "rate_limit": "rate_limit=10",
     "whitelist_access_only": "whitelist_access_only=False",
     "enable_redis": "enable_redis=True",
+    "log_query_values": "log_query_values=True",
+    "log_header_values": "log_header_values=True",
+    "log_matched_values": "log_matched_values=True",
 }
 
 EXPLICIT = {
@@ -27,6 +30,9 @@ EXPLICIT = {
     "rate_limit": 120,
     "whitelist_access_only": True,
     "enable_redis": False,
+    "log_query_values": False,
+    "log_header_values": False,
+    "log_matched_values": False,
 }
 
 
@@ -296,6 +302,9 @@ def test_a_config_that_states_every_changed_default_leaves_the_dedupe_table_alon
             fail_on_misconfiguration=True,
             rate_limit=120,
             enable_redis=False,
+            log_query_values=False,
+            log_header_values=False,
+            log_matched_values=False,
         )
 
     assert _signals(caplog) == []
@@ -320,8 +329,44 @@ def test_the_stated_fast_path_agrees_with_the_entry_builder(
         fail_on_misconfiguration=False,
         rate_limit=120,
         enable_redis=False,
+        log_query_values=False,
+        log_header_values=False,
+        log_matched_values=False,
         **extra,
     )
 
     if _staged_defaults._states_every_changed_default(config):
         assert _staged_defaults._changed_default_entries(config) == []
+
+
+LOG_FLIPS = ("log_query_values", "log_header_values", "log_matched_values")
+
+
+def test_the_flip_ids_list_the_three_minimised_log_defaults() -> None:
+    assert set(LOG_FLIPS) <= set(_staged_defaults.FLIP_IDS)
+    assert len(_staged_defaults.FLIP_IDS) == len(set(_staged_defaults.FLIP_IDS))
+    assert set(_staged_defaults.FLIP_IDS) == {
+        flip_id for flip_id, _ in _staged_defaults._DEFAULT_ENTRIES
+    } | {"whitelist_access_only", "slash_exclusion"}
+
+
+@pytest.mark.parametrize("flip", LOG_FLIPS)
+def test_a_default_config_names_each_minimised_log_default_and_how_to_undo_it(
+    flip: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    [signal] = _build(caplog)
+
+    assert f"{flip} is now False" in signal
+    assert f"(restore: {flip}=True)" in signal
+
+
+@pytest.mark.parametrize("flip", LOG_FLIPS)
+def test_stating_one_minimised_log_default_leaves_only_that_one_out(
+    flip: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    [signal] = _build(caplog, **{flip: True})
+
+    assert f"{flip} is now False" not in signal
+    for other in LOG_FLIPS:
+        if other != flip:
+            assert f"{other} is now False" in signal

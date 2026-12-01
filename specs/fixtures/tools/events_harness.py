@@ -69,6 +69,7 @@ from pipeline_harness import (
 from pipeline_harness import (
     DEFAULT_STATE,
     ROUTE_KEYS,
+    STATED_LOG_FIELDS,
     _HarnessResponseFactory,
     _NullMetrics,
     _PipelineRequest,
@@ -309,7 +310,7 @@ _CUSTOM_REQUEST_MARKERS = {"corpus_reject_all": corpus_reject_all}
 
 
 def _make_events_config(case: ConfigCarrier, geo: _StubGeoHandler) -> SecurityConfig:
-    overrides: dict[str, object] = dict(DEFAULT_STATE)
+    overrides: dict[str, object] = {**DEFAULT_STATE, **STATED_LOG_FIELDS}
     overrides.update(
         {
             key: value

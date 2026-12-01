@@ -16,6 +16,7 @@ from pipeline_harness import DEFAULT_STATE
 from run_fixtures import (
     CASES_DIR,
     STAGED_FIELDS,
+    STATED_LOG_FIELDS,
     load_index,
     safety_case_failure,
     suite_cases,
@@ -182,11 +183,11 @@ def test_every_tool_config_states_the_staged_fields() -> None:
     from redis_interop_cases import _rio_config
 
     configs = [
-        SecurityConfig(**STAGED_FIELDS),
+        SecurityConfig(**STAGED_FIELDS, **STATED_LOG_FIELDS),
         _make_config({"config": {"whitelist": ["203.0.113.9"]}}, _StubGeoHandler({})),
         _make_events_config({"config": {}}, _StubGeoHandler({})),
         _rio_config(),
     ]
     for config in configs:
-        assert set(STAGED_FIELDS) <= config.model_fields_set
+        assert set(STAGED_FIELDS) | set(STATED_LOG_FIELDS) <= config.model_fields_set
         assert _staged_defaults._changed_default_entries(config) == []
