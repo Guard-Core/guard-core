@@ -5,6 +5,7 @@ puts that bound method back on the instance, which then shadows every later patc
 class. The guard never repairs: it names the test, so the polluter is fixed."""
 
 import inspect
+import re
 import sys
 from collections.abc import Generator
 from types import BuiltinFunctionType, FunctionType, MethodType, ModuleType
@@ -12,6 +13,10 @@ from types import BuiltinFunctionType, FunctionType, MethodType, ModuleType
 import pytest
 
 _UNWATCHED = (ModuleType, type, FunctionType, BuiltinFunctionType)
+_PLAIN_TYPES = frozenset(
+    {str, int, float, bool, bytes, tuple, list, dict, set, frozenset, type(None)}
+    | {re.Pattern}
+)
 _METHOD_KINDS = (FunctionType, staticmethod, classmethod)
 
 Snapshot = dict[int, tuple[str, object, frozenset[str]]]
@@ -39,7 +44,11 @@ def watched() -> dict[int, tuple[str, object]]:
         ):
             continue
         for attr, obj in tuple(vars(module).items()):
-            if attr.startswith("__") or isinstance(obj, _UNWATCHED):
+            if (
+                type(obj) in _PLAIN_TYPES
+                or attr.startswith("__")
+                or isinstance(obj, _UNWATCHED)
+            ):
                 continue
             if _instance_dict(obj) is not None:
                 found.setdefault(id(obj), (f"{module_name}.{attr}", obj))
@@ -64,20 +73,17 @@ def _is_a_patched_method(obj: object, attr: str) -> bool:
 def method_shadows_since(before: Snapshot) -> list[str]:
     """The keys that are new in the instance dict of an object ``before`` held, whose
     class holds a function, staticmethod or classmethod under the name or whose value
-    is a bound method. A cached_property and a plain data attribute (config,
-    redis_handler, a switch) are product state and are not reported; an object that
-    was not in ``before`` is watched from the next snapshot on."""
-    leaks: list[str] = []
-    for key, (name, obj) in watched().items():
-        held = before.get(key)
-        if held is None:
-            continue
-        leaks.extend(
-            f"{name}.{attr}"
-            for attr in vars(obj).keys() - held[2]
-            if _is_a_patched_method(obj, attr)
-        )
-    return sorted(leaks)
+    is a bound method. The objects ``before`` holds are read directly, so one a
+    fixture swapped out of its module is still checked. A cached_property and a plain
+    data attribute (config, redis_handler, a switch) are product state and are not
+    reported; an object that was not in ``before`` is watched from the next snapshot
+    on."""
+    return sorted(
+        f"{name}.{attr}"
+        for name, obj, held in before.values()
+        for attr in vars(obj).keys() - held
+        if _is_a_patched_method(obj, attr)
+    )
 
 
 @pytest.hookimpl(tryfirst=True)
