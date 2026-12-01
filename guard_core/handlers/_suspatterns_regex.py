@@ -644,7 +644,8 @@ class _SusPatternsRegexMixin(_SusPatternsRegistryMixin, _SusPatternsEnhancedMixi
             logger.warning(
                 f"Regex timeout exceeded for pattern: "
                 f"{_redact_pattern_source(pattern.pattern, self)[:50]}... "
-                f"Potential ReDoS attack blocked. IP: {log_ip(ip_address)}"
+                f"Potential ReDoS attack blocked. IP: "
+                f"{log_ip(ip_address, self._scan_config())}"
             )
             future.cancel()
             report_scan_timeout()
@@ -696,7 +697,8 @@ class _SusPatternsRegexMixin(_SusPatternsRegistryMixin, _SusPatternsEnhancedMixi
             logger.warning(
                 f"Regex timeout exceeded for pattern: "
                 f"{_redact_pattern_source(pattern.pattern, self)[:50]}... "
-                f"Potential ReDoS attack blocked. IP: {log_ip(ip_address)}"
+                f"Potential ReDoS attack blocked. IP: "
+                f"{log_ip(ip_address, self._scan_config())}"
             )
             future.cancel()
             report_scan_timeout()

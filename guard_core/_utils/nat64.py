@@ -77,7 +77,9 @@ def _decoded_nat64_embedded_ipv4(
 
 
 def _warn_non_global_embedded_once_a_minute(
-    embedded: IPv4Address, table: Nat64Table = DEFAULT_NAT64_TABLE
+    embedded: IPv4Address,
+    table: Nat64Table = DEFAULT_NAT64_TABLE,
+    config: object | None = None,
 ) -> None:
     if observe_sampled_key(
         table.warned.entries,
@@ -90,17 +92,19 @@ def _warn_non_global_embedded_once_a_minute(
             "A NAT64 address embeds the non-global IPv4 address %s, so it stays "
             "an IPv6 identity instead of posing as that IPv4 address. Logged "
             "once a minute.",
-            log_ip(str(embedded)),
+            log_ip(str(embedded), config),
         )
 
 
 def _unwrap_nat64(
-    addr: IPv6Address, table: Nat64Table = DEFAULT_NAT64_TABLE
+    addr: IPv6Address,
+    table: Nat64Table = DEFAULT_NAT64_TABLE,
+    config: object | None = None,
 ) -> IPv4Address | None:
     embedded = _decoded_nat64_embedded_ipv4(addr, table)
     if embedded is None:
         return None
     if embedded.is_global:
         return embedded
-    _warn_non_global_embedded_once_a_minute(embedded, table)
+    _warn_non_global_embedded_once_a_minute(embedded, table, config)
     return None

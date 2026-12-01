@@ -37,6 +37,9 @@ from guard_core._misconfiguration import (
     report_config_misconfigurations,
 )
 from guard_core._parked_records import (
+    track_live_config,
+)
+from guard_core._parked_records import (
     without_per_app_records as _without_per_app_records,
 )
 from guard_core._security_config_field_validators import (
@@ -259,11 +262,13 @@ class SecurityConfig(_SecurityConfigFields[RequestT]):
         )
         state["__dict__"] = {**pickled_fields, "threat_ban_config": frozen}
         super().__setstate__(state)
+        track_live_config(self)
 
     def __copy__(self) -> Self:
         # A copy is another app: the records parked for this app stay with it.
         clone = super().__copy__()
         object.__setattr__(clone, "__dict__", _without_per_app_records(clone.__dict__))
+        track_live_config(clone)
         return clone
 
     def __deepcopy__(self, memo: dict[int, object] | None = None) -> Self:
@@ -668,6 +673,7 @@ def _start_private_state(self: SecurityConfig[RequestT], context: object, /) -> 
             "__pydantic_private__",
             {"_revision": 0, "_misconfigurations_checked": False},
         )
+    track_live_config(self)
 
 
 type.__setattr__(SecurityConfig, "model_post_init", _start_private_state)

@@ -16,6 +16,7 @@ from collections.abc import Callable, Iterable, Mapping
 from ipaddress import IPv4Network, ip_address, ip_network
 from typing import NamedTuple, Protocol
 
+from guard_core._parked_records import live_configs, unscoped_log_helpers_raise
 from guard_core.sync._utils.app_scope import _current_app_scope
 from guard_core.sync._utils.scan_config_scope import _scan_config_scope
 
@@ -44,12 +45,38 @@ class LogPrivacy(NamedTuple):
 DEFAULT_LOG_PRIVACY = LogPrivacy()
 
 
+_MODE_RANK = {"full": 0, "truncate": 1, "hash": 2}
+
+
 def _ambient_config() -> object | None:
     scope = _current_app_scope.get()
     if scope is not None:
         return scope.config
     scan = _scan_config_scope.get()
     return None if scan is None else scan.config
+
+
+def _unscoped_privacy() -> LogPrivacy:
+    """What a call with neither a config nor an app scope may show: the strictest
+    of the live configs' settings, read now (an assignment after construction
+    counts), the most private address mode first (hash, then truncate, then full)
+    and a value only when every live config shows it. No live config: the
+    defaults. A test-only switch makes such a call an AssertionError."""
+    if unscoped_log_helpers_raise():
+        raise AssertionError(
+            "a log helper ran with neither a config nor an app scope in reach"
+        )
+    policies = [_policy_of(config) for config in live_configs()]
+    if not policies:
+        return DEFAULT_LOG_PRIVACY
+    strictest = max(policies, key=lambda p: _MODE_RANK[p.client_ip])
+    return LogPrivacy(
+        strictest.client_ip,
+        strictest.ip_hash_key,
+        all(p.query_values for p in policies),
+        all(p.header_values for p in policies),
+        all(p.matched_values for p in policies),
+    )
 
 
 def _flag(config: object | None, name: str) -> bool:
@@ -60,19 +87,20 @@ def _flag(config: object | None, name: str) -> bool:
     if config is None:
         config = _ambient_config()
         if config is None:
-            return False
+            return bool(getattr(_unscoped_privacy(), name.removeprefix("log_")))
     return getattr(config, name, False) is True
 
 
 def _address_mode(config: object | None) -> str:
-    """``log_client_ip`` of the config in hand or in force; ``full`` when there is
-    none. The only read the common case (an address shown in full) pays for."""
+    """``log_client_ip`` of the config in hand or in force; with neither, the
+    strictest of the live configs. The only read the common case (an address shown
+    in full) pays for."""
     if isinstance(config, LogPrivacy):
         return config.client_ip
     if config is None:
         config = _ambient_config()
         if config is None:
-            return "full"
+            return _unscoped_privacy().client_ip
     mode = getattr(config, "log_client_ip", "full")
     return mode if mode in _IP_MODES else "full"
 
@@ -97,7 +125,7 @@ def log_privacy_of(config: object | None = None) -> LogPrivacy:
         return config
     if config is None:
         config = _ambient_config()
-    return DEFAULT_LOG_PRIVACY if config is None else _policy_of(config)
+    return _unscoped_privacy() if config is None else _policy_of(config)
 
 
 def _truncated(text: str) -> str:

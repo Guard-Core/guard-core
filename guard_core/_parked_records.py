@@ -5,7 +5,13 @@ the config is another app, so it must not carry the record: it would route its
 events and writes through the original app's handlers. The copy hooks of
 SecurityConfig drop every name registered here. An adapter that parks a per-app
 record of its own on the config registers its attribute name once.
+
+It also keeps the weak registry of live configs that the log helpers fall back on
+when a call has neither a config nor an app scope (``log_privacy``), and the
+test-only switch that turns such a call into an AssertionError.
 """
+
+import weakref
 
 APP_SCOPE_RECORD = "_guard_app_scope"
 APP_MANAGERS_RECORD = "_guard_app_managers"
@@ -35,3 +41,35 @@ def register_per_app_record(name: str) -> None:
 def without_per_app_records(instance_dict: dict[str, object]) -> dict[str, object]:
     names = _PER_APP_RECORDS
     return {key: value for key, value in instance_dict.items() if key not in names}
+
+
+# id(config) -> config, held weakly: a SecurityConfig is unhashable, so no WeakSet,
+# and a dropped config leaves the registry with no pass of the collector's.
+_LIVE_CONFIGS: "weakref.WeakValueDictionary[int, object]" = (
+    weakref.WeakValueDictionary()
+)
+_unscoped_helpers_raise = False
+
+
+def track_live_config(config: object) -> None:
+    _LIVE_CONFIGS[id(config)] = config
+
+
+def live_configs() -> list[object]:
+    return list(_LIVE_CONFIGS.values())
+
+
+def live_config_count() -> int:
+    return len(_LIVE_CONFIGS)
+
+
+def raise_on_unscoped_log_helpers(enabled: bool) -> bool:
+    """Test-only: with ``enabled`` a log helper that finds neither a config nor an
+    app scope raises AssertionError. Returns the previous setting."""
+    global _unscoped_helpers_raise
+    previous, _unscoped_helpers_raise = _unscoped_helpers_raise, enabled
+    return previous
+
+
+def unscoped_log_helpers_raise() -> bool:
+    return _unscoped_helpers_raise
