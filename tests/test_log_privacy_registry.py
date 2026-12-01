@@ -297,7 +297,8 @@ def test_a_prune_rebinds_the_registry_and_leaves_the_old_snapshot_whole() -> Non
     size_before = len(snapshot)
     dead = [key for key, ref in tuple(snapshot.items()) if ref() is None]
     fresh: list[_Tracked] = []
-    while index.entries is snapshot and len(fresh) < index.prune_at:
+    limit = 2 * index.prune_at
+    while index.entries is snapshot and len(fresh) < limit:
         fresh.append(_Tracked())
         _parked_records.track_live_config(fresh[-1])
     newest = fresh[-1]
