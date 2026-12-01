@@ -1182,12 +1182,22 @@ NAMED_DIRECTORY_PATH_SOURCES: frozenset[str] = frozenset(
 # so bare words stay innocent exactly as on the processed views. The file
 # exfiltration command row joins them: the base64 candidate decoder rewrites an
 # option such as "--data-binary" into junk on the processed views, and the
-# absolute path row joins them for the same reason ("D:\data" becomes "D:Úta").
+# absolute path row joins them for the same reason ("D:\data" becomes "D:Úta"). The
+# three pickle module literals join them because their neighbour rule reads the
+# characters beside the literal: a processed view that decodes "&#65;" or "%41" puts a
+# letter there ("x&#65;cposix"), and the raw view still holds the ";" or "%".
 DETECTION_RECON_RAW_VIEW_PATTERN_SOURCES: frozenset[str] = frozenset(
     source
     for source, _contexts, category in _PATTERN_DEFINITIONS
     if category == "recon"
-) | {_CMD_EXFILTRATION_RE, _ABSOLUTE_PATH_VALUE_RE, CREDENTIAL_FILES_WITH_DIRECTORY_ROW}
+) | {
+    _CMD_EXFILTRATION_RE,
+    _ABSOLUTE_PATH_VALUE_RE,
+    CREDENTIAL_FILES_WITH_DIRECTORY_ROW,
+    _PICKLE_LITERAL_BUILTIN_ROW,
+    _PICKLE_LITERAL_SUBPROCESS_ROW,
+    _PICKLE_LITERAL_POSIX_ROW,
+}
 
 # Named file rows whose trick suffix takes a NUL tail ("wp-config.php\x00.txt"). The
 # processed views delete the NUL, so the tail is only visible on the signal-preserving

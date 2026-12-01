@@ -133,9 +133,9 @@ def test_a_dot_or_a_tilde_beside_a_word_is_a_probe_inside_a_token(
     word: str,
 ) -> None:
     for value in (
-        "A" * 24 + "." + word,
-        "A" * 24 + "~" + word + "~",
-        "A" * 24 + "." + word + ".",
+        "Aa" * 12 + "." + word,
+        "Aa" * 12 + "~" + word + "~",
+        "Aa" * 12 + "." + word + ".",
     ):
         assert _verdicts(value) == FLAGGED, value
 
@@ -212,14 +212,16 @@ def test_a_word_in_the_decoded_claims_of_a_token_is_still_a_probe() -> None:
 def test_an_opaque_token_is_a_value_with_a_long_segment_of_the_token_grammar() -> None:
     from guard_core.sync.handlers._suspatterns_opaque_token import is_opaque_token
 
-    assert is_opaque_token("A" * 22)
-    assert is_opaque_token("A" * 3 + "." + "B" * 22 + "~" + "C")
-    assert not is_opaque_token("A" * 21)
-    assert not is_opaque_token("A" * 21 + "." + "B" * 21)
-    assert not is_opaque_token("A" * 22 + "=")
-    assert not is_opaque_token("A" * 22 + "/")
-    assert not is_opaque_token("." + "A" * 22)
-    assert not is_opaque_token("A" * 22 + " ")
+    long_run = "Ab" * 11
+    short_run = "Ab" * 10 + "A"
+    assert is_opaque_token(long_run)
+    assert is_opaque_token("A" * 3 + "." + long_run + "~" + "C")
+    assert not is_opaque_token(short_run)
+    assert not is_opaque_token(short_run + "." + short_run)
+    assert not is_opaque_token(long_run + "=")
+    assert not is_opaque_token(long_run + "/")
+    assert not is_opaque_token("." + long_run)
+    assert not is_opaque_token(long_run + " ")
 
 
 TOKEN = f"{'Qk1a' * 4}-myvpn_{'Qk1a' * 3}"
@@ -306,3 +308,41 @@ def test_the_token_inside_a_larger_text_keeps_the_neighbour_rule(
 ) -> None:
     assert callable(request_of)
     assert _categories(request_of()) == ["recon"]
+
+
+LONG_LABEL_HOSTS = (
+    "sslvpn-gateway-production-eu.example.com",
+    "myvpn-portal-gateway-eu-west-1.example.com",
+    "SSLVPN-Gateway-Production-EU.example.com",
+    "sslvpn-gateway-production-eu.example.xn--p1ai",
+    "sslvpn-gateway-production-eu.example.com.",
+    "internal_sslvpn-gateway-prod.corp.example.com",
+    "sslvpn-gateway-production-eu",
+    "myvpn-portal-gateway-eu-west-1",
+    "my-sslvpn-setup-guide-for-everyone",
+    "sslvpn-gw.corp.example.com",
+)
+
+
+@pytest.mark.parametrize("value", LONG_LABEL_HOSTS)
+def test_a_host_name_or_slug_with_a_long_label_keeps_the_neighbour_rule(
+    value: str,
+) -> None:
+    assert _verdicts(value) == FLAGGED
+
+
+def test_a_host_name_and_a_single_case_value_are_not_opaque_tokens() -> None:
+    from guard_core.sync.handlers._suspatterns_opaque_token import is_opaque_token
+
+    for host in LONG_LABEL_HOSTS:
+        assert not is_opaque_token(host), host
+    assert not is_opaque_token("a" * 30)
+    assert not is_opaque_token("A" * 30 + "." + "b" * 30 + "~" + "C" * 30)
+    assert is_opaque_token("Aa" * 12)
+    assert is_opaque_token("a" * 11 + "A" + "b" * 11)
+    # the longest segment, not any segment, holds both cases
+    assert not is_opaque_token("aB" + "." + "c" * 30)
+    # a segment of 64 characters is not a DNS label, so this is no host name
+    assert is_opaque_token("Aa" * 32 + ".example.com")
+    # one more dotted shape with a digit in the last segment is not a host name
+    assert is_opaque_token("Aa" * 12 + ".com1")

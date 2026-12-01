@@ -12,12 +12,23 @@ from guard_core.sync.handlers._suspatterns_pattern_table import (
 # A value that is one base64url run, or several joined by "." (JWS, JWT, JWE) or "~"
 # (SD-JWT disclosures), with a segment of at least this many characters is an opaque
 # token: its "-" and "_" are alphabet characters, not word boundaries. The pre-check on
-# the length is a necessary condition of the segment rule.
+# the length is a necessary condition of the segment rule. A host name is not a token,
+# and neither is a value whose longest segment is single-case: a random token segment
+# lacks one case with probability about 2e-5 at 22 characters and 2e-10 at 43, a
+# lowercase slug or host name nearly always does.
 OPAQUE_TOKEN_SEGMENT_LENGTH = 22
+_DNS_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
 _PATTERNS = LazyPatterns(
     {
         "TOKEN_RE": (r"[A-Za-z0-9_-]+(?:[.~][A-Za-z0-9_-]*)*", 0),
         "LONG_SEGMENT_RE": (rf"[A-Za-z0-9_-]{{{OPAQUE_TOKEN_SEGMENT_LENGTH}}}", 0),
+        "HOST_NAME_RE": (
+            rf"(?:{_DNS_LABEL}\.)+(?:[A-Za-z]{{2,63}}|[xX][nN]--[A-Za-z0-9-]{{1,59}})\.?",
+            0,
+        ),
+        "SEGMENT_SPLIT_RE": (r"[.~]", 0),
+        "UPPER_RE": (r"[A-Z]", 0),
+        "LOWER_RE": (r"[a-z]", 0),
     }
 )
 __getattr__ = module_attribute_lookup(_PATTERNS)
@@ -33,11 +44,25 @@ OPAQUE_TOKEN_WORD_SOURCES = frozenset(
 )
 
 
+def _is_dns_host_name(value: str) -> bool:
+    return "." in value and _PATTERNS["HOST_NAME_RE"].fullmatch(value) is not None
+
+
+def _longest_segment_holds_both_cases(value: str) -> bool:
+    longest = max(_PATTERNS["SEGMENT_SPLIT_RE"].split(value), key=len)
+    return (
+        _PATTERNS["UPPER_RE"].search(longest) is not None
+        and _PATTERNS["LOWER_RE"].search(longest) is not None
+    )
+
+
 def is_opaque_token(value: str) -> bool:
     return (
         len(value) >= OPAQUE_TOKEN_SEGMENT_LENGTH
         and _PATTERNS["TOKEN_RE"].fullmatch(value) is not None
         and _PATTERNS["LONG_SEGMENT_RE"].search(value) is not None
+        and not _is_dns_host_name(value)
+        and _longest_segment_holds_both_cases(value)
     )
 
 

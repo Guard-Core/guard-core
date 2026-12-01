@@ -70,6 +70,9 @@ def test_the_left_and_right_neighbours_together_decide_a_bare_literal(
     touched_by_a_letter_or_digit = right in LETTERS_AND_DIGITS
     clean = left in LETTERS_AND_DIGITS or left == "+"
     clean = clean or (left in "/-_." and touched_by_a_letter_or_digit)
+    # a whitespace after the name flags it, a trailing one included: the raw view
+    # keeps it where the processed views strip it
+    clean = clean and right not in string.whitespace
     assert _flagged(f"{left}{literal}{right}", carrier) is not clean
 
 

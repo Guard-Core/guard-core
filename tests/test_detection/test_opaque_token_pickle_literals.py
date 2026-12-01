@@ -90,9 +90,9 @@ async def test_a_dot_or_a_tilde_beside_a_pickle_literal_is_a_probe_inside_a_toke
     word: str,
 ) -> None:
     for value in (
-        "A" * 24 + "." + word,
-        "A" * 24 + "~" + word + "~",
-        "A" * 24 + "." + word + ".",
+        "Aa" * 12 + "." + word,
+        "Aa" * 12 + "~" + word + "~",
+        "Aa" * 12 + "." + word + ".",
     ):
         assert await _verdicts(value) == FLAGGED, value
 
@@ -151,7 +151,7 @@ async def test_a_dot_or_tilde_before_a_pickle_literal_follows_the_union_loss_set
 ) -> None:
     # the loss set: a left letter, digit or "+", or a left "/ _ . -" with a right
     # letter or digit; a "~" is none of those, a "." loses only before a letter
-    padding = "A" * 24
+    padding = "Aa" * 12
     assert await _verdicts(f"{padding}~{literal}Y") == FLAGGED
     assert await _verdicts(f"{padding}~{literal}") == FLAGGED
     assert await _verdicts(f"{padding}.{literal}") == FLAGGED
