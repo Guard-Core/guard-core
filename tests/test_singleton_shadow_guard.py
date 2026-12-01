@@ -220,6 +220,40 @@ def test_a_test_that_leaves_a_patched_method_fails_by_name(
     assert "ip_ban_manager._ban_ip_escalating" in result.stdout
 
 
+_SESSION_CONFTEST = (
+    _CONFTEST
+    + """\
+
+from guard_core.handlers.ipban_handler import ip_ban_manager
+
+
+def pytest_runtest_logfinish(nodeid, location):
+    vars(ip_ban_manager)["_ban_ip_escalating"] = ip_ban_manager._ban_ip_escalating
+
+
+def pytest_sessionfinish(session, exitstatus):
+    singleton_shadow_guard.fail_the_session_on_leaks(session)
+"""
+)
+
+
+def test_a_method_left_between_tests_fails_the_session(tmp_path: Path) -> None:
+    (tmp_path / "conftest.py").write_text(_SESSION_CONFTEST)
+    (tmp_path / "test_planted.py").write_text("def test_nothing():\n    pass\n")
+
+    result = subprocess.run(
+        [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "-q"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+
+    assert result.returncode != 0, result.stdout
+    assert "ip_ban_manager._ban_ip_escalating" in result.stdout + result.stderr
+
+
 @pytest.mark.parametrize("kind", list(_KEPT))
 def test_a_test_that_patches_without_a_shadow_passes(tmp_path: Path, kind: str) -> None:
     result = _run_planted(tmp_path, _KEPT[kind])
