@@ -90,14 +90,15 @@ class ReferrerCheck(SecurityCheck):
             self.config.log_sensitive_body_fields,
             self.config.log_sensitive_headers,
         )
+        logged_reason = (
+            f"Invalid referrer: {log_header_value(redacted_referrer, self.config)}"
+        )
         await log_activity(
             request,
             self.logger,
             log_type="suspicious",
             reason=f"Invalid referrer: {redacted_referrer}",
-            log_reason=(
-                f"Invalid referrer: {log_header_value(redacted_referrer, self.config)}"
-            ),
+            log_reason=logged_reason,
             level=self.config.log_suspicious_level,
             passive_mode=self.config.passive_mode,
             check_name=self.check_name,
@@ -121,7 +122,11 @@ class ReferrerCheck(SecurityCheck):
         )
 
         await report_hostile_signal(
-            self, request, "referrer", f"Invalid referrer: {redacted_referrer}"
+            self,
+            request,
+            "referrer",
+            f"Invalid referrer: {redacted_referrer}",
+            log_trigger_info=logged_reason,
         )
 
         if not self.config.passive_mode:

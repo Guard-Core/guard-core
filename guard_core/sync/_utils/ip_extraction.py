@@ -456,8 +456,9 @@ def _handle_untrusted_proxy(
         if log_this_request:
             (logger.warning if peer_is_public else logger.debug)(
                 f"Potential IP spoof attempt: X-Forwarded-For header "
-                f"({_sanitize_for_log(display_forwarded_for)}) received from "
-                f"untrusted IP {_sanitize_for_log(connecting_ip)}"
+                f"({_sanitize_for_log(log_ip_text(display_forwarded_for, config))}) "
+                f"received from untrusted IP "
+                f"{_sanitize_for_log(log_ip(connecting_ip, config))}"
             )
         if agent:
             from guard_core.sync.core.events.event_types import EVENT_SUSPICIOUS_REQUEST
@@ -515,7 +516,7 @@ def _warn_forwarded_header_selected_entry_trusted_proxy(entry: str) -> None:
         "but that address is itself listed in trusted_proxies; the chain "
         "likely has more proxy hops than trusted_proxy_depth accounts for. "
         "This warning is logged once.",
-        _sanitize_for_log(entry),
+        _sanitize_for_log(log_ip(entry)),
         extra=kinds_log_extra(
             K_TRUSTED_PROXY_DEPTH_SELECTS_TRUSTED_PROXY, "trusted_proxy_depth"
         ),

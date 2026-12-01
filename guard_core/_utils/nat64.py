@@ -3,6 +3,7 @@ from collections.abc import Iterable
 from ipaddress import IPv4Address, IPv6Address, IPv6Network
 
 from guard_core._utils.app_managers import _HELD_ATTRIBUTE, hold_for_app
+from guard_core._utils.log_privacy import log_ip
 from guard_core._utils.sampling import SampledKeys, observe_sampled_key
 from guard_core._utils.sensitive_names import masking_tracebacks
 
@@ -89,7 +90,7 @@ def _warn_non_global_embedded_once_a_minute(
             "A NAT64 address embeds the non-global IPv4 address %s, so it stays "
             "an IPv6 identity instead of posing as that IPv4 address. Logged "
             "once a minute.",
-            embedded,
+            log_ip(str(embedded)),
         )
 
 
