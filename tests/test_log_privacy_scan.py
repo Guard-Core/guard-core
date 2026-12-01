@@ -3,6 +3,7 @@ matched value goes through a ``log_privacy`` helper; the scan refuses a raw one.
 
 import ast
 import re
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -93,17 +94,36 @@ _NOT_REQUEST_DATA = {
     ("handlers/cloud_handler.py", "_warn_ranges_still_unknown", "url"): (
         "the public download address of a cloud range file"
     ),
+    ("core/checks/pipeline.py", "_handle_rebuild_error", "url_path"): (
+        "the URL path, which log_request_url shows too, with its credential runs "
+        "masked; the query is not in it"
+    ),
 }
 
 
+def _is_log_method(func: ast.expr) -> bool:
+    """A ``.debug`` to ``.log`` call on any receiver, or ``warnings.warn``."""
+    if not isinstance(func, ast.Attribute) or func.attr not in _LOG_METHODS:
+        return False
+    if func.attr == "warn":
+        return isinstance(func.value, ast.Name) and func.value.id == "warnings"
+    return True
+
+
 def _is_log_sink(call: ast.Call) -> list[ast.expr] | None:
+    """The arguments a log call prints: positional ones, ``msg=`` and the values of
+    ``extra=``; also a callee chosen between two log methods, as in
+    ``(logger.warning if public else logger.debug)(...)``."""
     func = call.func
-    if (
-        isinstance(func, ast.Attribute)
-        and func.attr in _LOG_METHODS
-        and re.search("log", ast.unparse(func.value), re.I)
+    if _is_log_method(func) or (
+        isinstance(func, ast.IfExp)
+        and _is_log_method(func.body)
+        and _is_log_method(func.orelse)
     ):
-        return [*call.args, *(k.value for k in call.keywords if k.arg == "msg")]
+        return [
+            *call.args,
+            *(k.value for k in call.keywords if k.arg in ("msg", "extra")),
+        ]
     if isinstance(func, ast.Name) and func.id == "_log_at_level":
         return call.args[2:]
     if isinstance(func, ast.Name) and func.id == "_log_exception_safely":
@@ -307,3 +327,354 @@ def test_the_detection_line_routes_the_address_and_the_match_through_helpers(
         _TREES[tree], "_utils/detection_scan.py", "_log_detected_component"
     )
     assert {"log_ip", "log_match"} <= _called_names(function)
+
+
+# ---- Layer (a): where a log argument comes from -------------------------------
+#
+# Rule: a log argument (or an argument of a wrapper such as ``_sanitize_for_log``)
+# that reads a value fed from a client address, a URL or query, or a header is
+# refused unless a ``log_privacy`` helper wraps it. A value is fed when its name
+# matches the client address, request URL or header dict names above, when a local
+# assignment (a tuple unpack or a loop target too) takes it from such a value, or
+# when a guard_core function called by name in the same tree is passed such a value
+# for that parameter (one hop). A call to len, int, bool and the like is clean.
+# Limit: attributes, containers, ``self`` methods, callbacks and a second hop
+# through parameters are not followed, so a value that reaches a log call only
+# that way is the business of the runtime marker test (test_log_privacy_markers).
+
+_FLOW_SEEDS = (
+    _CATEGORIES["client address"],
+    _CATEGORIES["request URL"],
+    _CATEGORIES["header dict"],
+)
+_CLEAN_CALLS = frozenset(
+    {"len", "bool", "int", "float", "isinstance", "id", "hash", "any", "all"}
+    | {"sum", "type", "range", "enumerate"}
+)
+
+# Log arguments the flow reaches that carry no client data. Each entry is
+# (file below guard_core, enclosing function, source text of the argument): why.
+# A new entry is a reviewed decision, never a way to quiet the scan.
+_REDACTED_EXCEPTION = (
+    "exception text through redact_header_value_for_display; the 'headers' in the "
+    "name it was fed from is log_sensitive_headers, a set of names in the config"
+)
+_FLOW_NOT_CLIENT_DATA = {
+    ("_utils/logging_utils.py", "_log_at_level", "msg"): (
+        "the sink itself: its callers build the message through the helpers"
+    ),
+    ("_utils/request_logging.py", "log_activity", "msg"): (
+        "the line log_activity built from the helpers"
+    ),
+    (
+        "_utils/ip_extraction.py",
+        "_warn_forwarded_header_depth_overcounts_hops",
+        "unlisted_right_entries",
+    ): "a count of entries",
+    (
+        "core/behavioral/_throttle.py",
+        "_throttle_check_failed",
+        'f"Error in behavior throttle ({type(error).__name__}): {safe_message}"',
+    ): _REDACTED_EXCEPTION,
+    (
+        "core/checks/pipeline.py",
+        "_handle_check_error",
+        'f"Error in security check {check.check_name} " '
+        'f"({type(error).__name__}): {safe_message}"',
+    ): _REDACTED_EXCEPTION,
+    (
+        "handlers/_behavior_action_dispatch.py",
+        "_execute_ban_action",
+        'f"IP {log_ip(client_ip, self.config)} banned for {applied} seconds " '
+        '"for behavioral " f"violation: {details}"',
+    ): "the address goes through log_ip; applied is the ban duration in seconds",
+    (
+        "handlers/_cloud_azure_fetch.py",
+        "_warn_if_service_tags_url_is_stale",
+        "age_days",
+    ): "a count of days since the date in a public download address",
+    (
+        "handlers/_dynamic_rule_application.py",
+        "_apply_ip_whitelist",
+        'f"Failed to whitelist ranges {ranges}: " '
+        'f"{redacted_exception_text(e, self.config)}"',
+    ): "network ranges from a dynamic rule payload, not an address of a request",
+    **{
+        (
+            "handlers/_dynamic_rule_purge.py",
+            "purge_dynamic_rules",
+            f'counts["{key}"]',
+        ): "a count of rules or bans"
+        for key in ("deleted", "rewritten", "kept", "gone", "failed")
+    },
+}
+
+
+def _reads(node: ast.AST, fed: set[str]) -> list[str]:
+    """Fed names and seed names ``node`` reads outside a helper or clean call."""
+    if isinstance(node, ast.Call):
+        callee = node.func
+        called = callee.id if isinstance(callee, ast.Name) else None
+        if called in _HELPERS or called in _CLEAN_CALLS:
+            return []
+        parts = [*node.args, *(k.value for k in node.keywords)]
+        if isinstance(callee, ast.Attribute):
+            parts.append(callee.value)
+        return [name for part in parts for name in _reads(part, fed)]
+    if isinstance(node, ast.Name):
+        return [node.id] if node.id in fed or _is_seed(node.id) else []
+    own = [node.attr] if isinstance(node, ast.Attribute) and _is_seed(node.attr) else []
+    return own + [n for c in ast.iter_child_nodes(node) for n in _reads(c, fed)]
+
+
+def _is_seed(name: str) -> bool:
+    return not name.isupper() and any(rx.search(name) for rx in _FLOW_SEEDS)
+
+
+def _own_nodes(function: ast.AST) -> Iterator[ast.AST]:
+    """The nodes of a function that are not inside a function nested in it."""
+    stack = list(ast.iter_child_nodes(function))
+    while stack:
+        node = stack.pop()
+        yield node
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            stack.extend(ast.iter_child_nodes(node))
+
+
+def _log_calls(
+    tree: ast.AST,
+) -> Iterator[tuple[ast.FunctionDef | ast.AsyncFunctionDef, ast.Call, list[ast.expr]]]:
+    for function in _functions(tree):
+        for node in _own_nodes(function):
+            if isinstance(node, ast.Call) and (args := _is_log_sink(node)) is not None:
+                yield function, node, args
+
+
+def _assignments(function: ast.AST) -> Iterator[tuple[list[ast.expr], ast.expr]]:
+    for node in _own_nodes(function):
+        if isinstance(node, ast.Assign):
+            yield node.targets, node.value
+        elif isinstance(node, (ast.AnnAssign, ast.AugAssign)) and node.value:
+            yield [node.target], node.value
+        elif isinstance(node, (ast.For, ast.AsyncFor)):
+            yield [node.target], node.iter
+        elif isinstance(node, ast.NamedExpr):
+            yield [node.target], node.value
+
+
+def _fed_names(function: ast.AST, fed: set[str]) -> set[str]:
+    fed = set(fed)
+    for _ in range(3):
+        for targets, value in _assignments(function):
+            if _reads(value, fed):
+                fed.update(
+                    n.id
+                    for t in targets
+                    for n in ast.walk(t)
+                    if isinstance(n, ast.Name)
+                )
+    return fed
+
+
+def _shown(source: str, node: ast.expr) -> str:
+    """The argument as written, on one line; the source text does not change with
+    the interpreter the way ``ast.unparse`` does."""
+    return " ".join((ast.get_source_segment(source, node) or ast.unparse(node)).split())
+
+
+def _functions(tree: ast.AST) -> list[ast.FunctionDef | ast.AsyncFunctionDef]:
+    return [
+        n
+        for n in ast.walk(tree)
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+    ]
+
+
+def _parameters_fed_by_callers(
+    trees: dict[str, ast.Module],
+) -> dict[tuple[str, str], set[str]]:
+    by_name: dict[str, list[tuple[str, ast.FunctionDef | ast.AsyncFunctionDef]]] = {}
+    for relative, tree in trees.items():
+        for function in _functions(tree):
+            by_name.setdefault(function.name, []).append((relative, function))
+    fed: dict[tuple[str, str], set[str]] = {}
+    for tree in trees.values():
+        for caller in _functions(tree):
+            local = _fed_names(caller, set())
+            for call in (n for n in ast.walk(caller) if isinstance(n, ast.Call)):
+                if not isinstance(call.func, ast.Name):
+                    continue
+                for relative, callee in by_name.get(call.func.id, ()):
+                    names = [
+                        a.arg for a in (*callee.args.posonlyargs, *callee.args.args)
+                    ]
+                    names = names[1:] if names[:1] in (["self"], ["cls"]) else names
+                    pairs = [*zip(names, call.args, strict=False)]
+                    pairs += [(k.arg, k.value) for k in call.keywords if k.arg]
+                    fed.setdefault((relative, callee.name), set()).update(
+                        name for name, arg in pairs if _reads(arg, local)
+                    )
+    return fed
+
+
+def flow_sites(sources: dict[str, str]) -> list[str]:
+    """Each log argument fed from client data outside a helper, as
+    ``file:line function 'argument'``."""
+    trees = {relative: ast.parse(text) for relative, text in sources.items()}
+    parameters = _parameters_fed_by_callers(trees)
+    found = []
+    for relative, tree in trees.items():
+        fed_of = {
+            f: _fed_names(f, parameters.get((relative, f.name), set()))
+            for f in _functions(tree)
+        }
+        for function, call, arguments in _log_calls(tree):
+            for argument in arguments:
+                shown = _shown(sources[relative], argument)
+                reads = [
+                    name
+                    for name in _reads(argument, fed_of[function])
+                    if (relative, function.name, name) not in _NOT_REQUEST_DATA
+                ]
+                if (
+                    reads
+                    and (relative, function.name, shown) not in _FLOW_NOT_CLIENT_DATA
+                ):
+                    found.append(f"{relative}:{call.lineno} {function.name} '{shown}'")
+    return found
+
+
+def _tree_sources(tree_root: Path) -> dict[str, str]:
+    return {
+        str(path.relative_to(tree_root)): path.read_text()
+        for path in _tree_files(tree_root)
+    }
+
+
+@pytest.mark.parametrize("tree", sorted(_TREES))
+def test_no_log_argument_is_fed_from_client_data_outside_a_helper(tree: str) -> None:
+    found = flow_sites(_tree_sources(_TREES[tree]))
+    assert not found, (
+        "log arguments fed from a client address, a URL or a header without "
+        "log_ip, log_ip_text, log_request_url, log_headers, log_header_value or "
+        "log_match:\n" + "\n".join(found)
+    )
+
+
+@pytest.mark.parametrize("tree", sorted(_TREES))
+def test_every_flow_exception_still_has_its_log_argument(tree: str) -> None:
+    seen = {
+        (relative, function.name, _shown(text, argument))
+        for relative, text in _tree_sources(_TREES[tree]).items()
+        for function, _, arguments in _log_calls(ast.parse(text))
+        for argument in arguments
+    }
+    assert sorted(set(_FLOW_NOT_CLIENT_DATA) - seen) == []
+
+
+_FLOW_PLANTS = {
+    "a name read directly": (
+        "def f(request):\n"
+        "    peer = request.client_host\n"
+        '    logger.warning("from %s", peer)\n'
+    ),
+    "a wrapper parameter fed by a caller": (
+        "def _warn(entry):\n"
+        '    logger.warning("x %s", _sanitize_for_log(entry))\n'
+        "def resolve(forwarded_for):\n"
+        '    _warn(forwarded_for.split(",")[0])\n'
+    ),
+    "a decoded NAT64 address": (
+        "def _warn(embedded):\n"
+        '    logger.warning("embeds %s", embedded)\n'
+        "def unwrap(addr):\n"
+        "    embedded = decode(addr)\n"
+        "    _warn(embedded)\n"
+    ),
+    "a value chosen between two log methods": (
+        "def f(connecting_ip, public):\n"
+        '    (logger.warning if public else logger.debug)(f"from {connecting_ip}")\n'
+    ),
+    "an extra value": (
+        'def f(request):\n    logger.info("x", extra={"peer": request.client_host})\n'
+    ),
+}
+
+
+@pytest.mark.parametrize("plant", sorted(_FLOW_PLANTS))
+def test_the_flow_scan_is_red_on_a_planted_site(plant: str) -> None:
+    assert flow_sites({"planted.py": _FLOW_PLANTS[plant]})
+
+
+def test_the_flow_scan_is_green_on_the_same_sites_routed_through_helpers() -> None:
+    routed = (
+        "def _warn(entry):\n"
+        '    logger.warning("x %s", _sanitize_for_log(log_ip(entry)))\n'
+        "def resolve(forwarded_for, request, addr):\n"
+        '    _warn(forwarded_for.split(",")[0])\n'
+        '    logger.warning("from %s", log_ip(request.client_host))\n'
+        '    logger.warning("n %d", len(forwarded_for))\n'
+    )
+    assert flow_sites({"routed.py": routed}) == []
+
+
+# ---- Layer (b): every other log argument, by exact key -------------------------
+#
+# Rule: each non-literal log argument that is not a bare helper call is one key,
+# ``file|enclosing function|source text of the argument``, and the keys of the async
+# tree are the lines of log_argument_keys.txt. A key not in the file fails the test
+# until someone reads the argument and adds it; a key in the file that no log call
+# has any more fails too, so swapping one argument for another is seen. A sink is every
+# ``.debug`` to ``.log`` call on any receiver, ``warnings.warn``, ``_log_at_level``
+# and ``_log_exception_safely``; the values of ``extra=`` count. Limit: a key whose
+# text is unchanged but whose callers start to feed it client data is not seen by
+# this layer; layer (a) and the runtime marker test cover that.
+
+_KEYS_FILE = Path(__file__).resolve().parent / "log_argument_keys.txt"
+
+
+def log_argument_keys(sources: dict[str, str]) -> set[str]:
+    return {
+        f"{relative}|{function.name}|{_shown(text, argument)}"
+        for relative, text in sources.items()
+        for function, _, arguments in _log_calls(ast.parse(text))
+        for argument in arguments
+        if not _is_literal(argument) and not _is_bare_helper(argument)
+    }
+
+
+def _is_literal(node: ast.expr) -> bool:
+    if isinstance(node, ast.JoinedStr):
+        return not any(isinstance(v, ast.FormattedValue) for v in node.values)
+    return isinstance(node, ast.Constant)
+
+
+def _is_bare_helper(node: ast.expr) -> bool:
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id in _HELPERS
+    )
+
+
+def test_every_log_argument_is_a_known_key() -> None:
+    keys = log_argument_keys(_tree_sources(_ROOT))
+    known = set(_KEYS_FILE.read_text().splitlines())
+    assert sorted(keys - known) == [], "log arguments no one has classified yet"
+    assert sorted(known - keys) == [], "keys that no log argument has any more"
+
+
+def test_a_swapped_log_argument_is_a_new_key() -> None:
+    before = "def f(a, b):\n    logger.warning('x %s', a)\n"
+    after = "def f(a, b):\n    logger.warning('x %s', b)\n"
+    assert log_argument_keys({"m.py": before}) != log_argument_keys({"m.py": after})
+
+
+def test_the_keys_see_extra_values_receivers_and_warnings_warn() -> None:
+    planted = (
+        "def f(x):\n"
+        "    self.report.error(x)\n"
+        "    warnings.warn(y)\n"
+        "    logger.info('y', extra={'k': x})\n"
+    )
+    assert len(log_argument_keys({"m.py": planted})) == 3

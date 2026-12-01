@@ -1,0 +1,382 @@
+_agent_init.py|_report_agent_init_failure|message
+_emergency_exemptions.py|warn_unexempted_probe_paths|", ".join(repr(path) for path in paths)
+_emergency_exemptions.py|warn_unexempted_probe_paths|kinds_log_extra(K_EXCLUDE_PATHS_UNEXEMPTED_PROBE, *paths)
+_misconfiguration.py|report_misconfigurations|f"{problem} {_FALSE_NOTE}"
+_misconfiguration.py|report_misconfigurations|problem_log_extra(problem)
+_misconfiguration.py|report_misconfiguration|f"{problem} {_FALSE_NOTE}"
+_misconfiguration.py|report_misconfiguration|problem_log_extra(problem)
+_misconfiguration_kinds.py|log_problem|problem
+_misconfiguration_kinds.py|log_problem|problem_log_extra(problem)
+_redis_abandoned_client.py|_drop_everything_pending_at_exit|still_open
+_security_config_blocked_user_agents.py|_drop_refused_blocked_user_agents|_redact_pattern_source(pattern, redaction_names)
+_security_config_blocked_user_agents.py|_drop_refused_blocked_user_agents|refused
+_security_config_blocked_user_agents.py|_drop_refused_blocked_user_agents|refused.kind
+_security_config_field_validators.py|_warn_empty_enabled_detection_categories|kinds_log_extra(K_ENABLED_DETECTION_CATEGORIES_EMPTY, None)
+_security_config_field_validators.py|_warn_exclude_all_paths|Problem( "exclude_all_paths=True excludes the entire application from all " "security checks (IP banning, rate limiting, penetration detection, " "everything). Confirm this is intentional.", kind=K_EXCLUDE_ALL_PATHS_ENABLED, )
+_security_config_field_validators.py|_warn_exclude_all_paths|UserWarning
+_security_config_field_validators.py|warn_agent_endpoint_in_clear|kinds_log_extra(K_AGENT_ENDPOINT_INSECURE_REMOTE_HTTP, None)
+_security_config_geo_validators.py|_warn_country_allowlist_shadows_blocklist|UserWarning
+_security_config_geo_validators.py|_warn_country_allowlist_shadows_blocklist|problem
+_staged_defaults.py|_log_changed_defaults|text
+_staged_defaults.py|_log_changed_defaults|{ "problems": tuple( (_CHANGED_DEFAULT_KINDS[flip], None) for flip in flips if flip in _CHANGED_DEFAULT_KINDS ) }
+_staged_defaults.py|_warn_default_redis_prefix|DEFAULT_REDIS_PREFIX
+_staged_defaults.py|_warn_default_redis_prefix|kinds_log_extra(K_REDIS_PREFIX_LEFT_DEFAULT, None)
+_utils/access_control.py|_log_country_debug_result|f"IP not geolocated {shown} - IP geolocation failed"
+_utils/access_control.py|_log_country_debug_result|f"Loopback IP exempt from country allowlist check {shown}"
+_utils/access_control.py|_log_country_debug_result|f"No countries blocked or whitelisted {shown} - " "No countries blocked or whitelisted"
+_utils/access_control.py|_log_country_verdict|message
+_utils/agent_events.py|invoke_error_hook|f"on_error hook raised while handling '{stage}': " f"{redacted_exception_text(hook_error)}"
+_utils/agent_events.py|send_agent_event|f"Failed to send agent event: {redacted_exception_text(e)}"
+_utils/app_managers.py|_warn_split_connection|_describe_connection( _redact_redis_url(first.redis_url), [pair[0] for pair in differences] )
+_utils/app_managers.py|_warn_split_connection|_describe_connection( _redact_redis_url(second.redis_url), [pair[1] for pair in differences] )
+_utils/app_managers.py|_warn_split_connection|first.redis_prefix
+_utils/app_managers.py|_warn_split_connection|kinds_log_extra(K_REDIS_PREFIX_SPLIT_CONNECTION, first.redis_prefix)
+_utils/block_events.py|invoke_block_hook|f"on_block hook raised: {redacted_exception_text(hook_error)}"
+_utils/body_reader.py|_body_read_slot|max_concurrent
+_utils/body_reader.py|_read_and_cache_body|accessor
+_utils/body_reader.py|_read_and_cache_body|type(prefix).__name__
+_utils/body_reader.py|_read_and_cache_body|type(request).__name__
+_utils/body_reader.py|_read_capped_body|redacted_exception_text(exc, config)
+_utils/body_reader.py|_warn_body_inspect_bytes_cap_reached_no_bounded_reader|inspect_limit_fix_hint(content_type)
+_utils/body_reader.py|_warn_body_inspect_bytes_cap_reached_no_bounded_reader|max_bytes
+_utils/body_reader.py|_warn_body_inspect_bytes_cap_reached|inspect_limit_fix_hint(content_type)
+_utils/body_reader.py|_warn_body_inspect_bytes_cap_reached|max_bytes
+_utils/body_reader.py|_warn_body_reader_fallback_once_per_app|adapter
+_utils/body_reader.py|_warn_body_reader_fallback_once_per_app|kinds_log_extra(K_BODY_READER_NO_BOUNDED_READER, None)
+_utils/body_reader.py|_warn_body_reader_fallback_once_per_app|kinds_log_extra(K_BODY_READER_NO_IDLE_DEADLINE, None)
+_utils/detection_scan.py|_check_value_enhanced|f"Enhanced detection failed: " f"{redacted_exception_text(e)}, falling back to basic check"
+_utils/detection_scan.py|_fallback_pattern_check|_redact_pattern_source(pattern.pattern)
+_utils/detection_scan.py|_log_detected_component|f"{message} {details} - {reason_message}"
+_utils/detection_scan.py|_scan_char_budget_exhausted|cap
+_utils/detection_scan.py|_scan_value_budget_exhausted|cap
+_utils/detection_scan.py|_warn_json_depth_cap_reached_once|_json_depth_cap.get()
+_utils/detection_scan.py|_warn_scan_time_cap_reached_once|_scan_time_cap.get()
+_utils/ip_extraction.py|_handle_untrusted_proxy|f"Potential IP spoof attempt: X-Forwarded-For header " f"({_sanitize_for_log(log_ip_text(display_forwarded_for, config))}) " f"received from untrusted IP " f"{_sanitize_for_log(log_ip(connecting_ip, config))}"
+_utils/ip_extraction.py|_malformed_forwarded_for_identity|MALFORMED_FORWARDED_FOR_PREFIX
+_utils/ip_extraction.py|_malformed_forwarded_for_identity|_sanitize_for_log(log_ip(peer, config))
+_utils/ip_extraction.py|_malformed_forwarded_for_identity|display
+_utils/ip_extraction.py|_resolve_client_ip_from_forwarded_chain|f"Error processing client IP: {redacted_exception_text(e)}"
+_utils/ip_extraction.py|_warn_forwarded_header_chain_too_short|_sanitize_for_log(log_ip_text(_display_forwarded_chain(forwarded_for)))
+_utils/ip_extraction.py|_warn_forwarded_header_chain_too_short|chain_length
+_utils/ip_extraction.py|_warn_forwarded_header_chain_too_short|kinds_log_extra( K_TRUSTED_PROXY_DEPTH_CHAIN_TOO_SHORT, "trusted_proxy_depth" )
+_utils/ip_extraction.py|_warn_forwarded_header_depth_overcounts_hops|_sanitize_for_log(log_ip_text(_display_forwarded_chain(forwarded_for)))
+_utils/ip_extraction.py|_warn_forwarded_header_depth_overcounts_hops|kinds_log_extra( K_TRUSTED_PROXY_DEPTH_OVERCOUNTS_HOPS, "trusted_proxy_depth" )
+_utils/ip_extraction.py|_warn_forwarded_header_depth_overcounts_hops|unlisted_right_entries
+_utils/ip_extraction.py|_warn_forwarded_header_preempted|_sanitize_for_log(log_ip(connecting_ip))
+_utils/ip_extraction.py|_warn_forwarded_header_preempted|kinds_log_extra(K_FORWARDED_HEADER_PREEMPTED, "trusted_proxy_depth")
+_utils/ip_extraction.py|_warn_forwarded_header_selected_entry_trusted_proxy|_sanitize_for_log(log_ip(entry))
+_utils/ip_extraction.py|_warn_forwarded_header_selected_entry_trusted_proxy|kinds_log_extra( K_TRUSTED_PROXY_DEPTH_SELECTS_TRUSTED_PROXY, "trusted_proxy_depth" )
+_utils/logging_utils.py|_log_at_level|msg
+_utils/logging_utils.py|setup_custom_logging|f"Failed to create log file {log_file}: {redacted_exception_text(e)}"
+_utils/request_logging.py|log_activity|msg
+_utils/scan_remainder.py|_scan_surface_remainder|component_name
+_utils/time_window.py|time_window_allows|f"Error checking time window: {detail}"
+_utils/user_agent_plan.py|build_plan_set|UnsupportedUserAgentSyntax.kind
+core/behavioral/_throttle.py|_throttle_check_failed|f"Error in behavior throttle ({type(error).__name__}): {safe_message}"
+core/behavioral/_throttle.py|warn_throttle_needs_middleware|f"{_NEEDS_MIDDLEWARE_WARNING} Rules: {names}. Missing capability: a " "middleware with create_error_response, passed to the BehavioralContext " "or reachable through the pipeline's checks."
+core/behavioral/_throttle.py|warn_throttle_needs_middleware|kinds_log_extra(K_THROTTLE_NEEDS_MIDDLEWARE, None)
+core/bypass/handler.py|_warn_no_client_address|outcome
+core/checks/_shared_strikes.py|forget_shared_detection_strikes|redacted_exception_text(error)
+core/checks/_shared_strikes.py|read_shared_detection_categories|redacted_exception_text(error)
+core/checks/_shared_strikes.py|record_shared_detection_strikes|redacted_exception_text(error)
+core/checks/helpers.py|_country_verdict_of_a_lookup_failure|"denied" if fail_secure else "let through"
+core/checks/helpers.py|_country_verdict_of_a_lookup_failure|type(failure).__name__
+core/checks/helpers.py|_log_exception_safely|*args
+core/checks/helpers.py|_log_exception_safely|message
+core/checks/helpers.py|count_hostile_signal_and_maybe_ban|category
+core/checks/implementations/authentication.py|_verify_credential|_describe_verifier_error(exc, credential, auth_type)
+core/checks/implementations/ip_security.py|_report_geo_failure|"the request is denied (fail_secure)" if denied and not self.config.passive_mode else "the request is let through"
+core/checks/implementations/ip_security.py|_report_geo_failure|access_result.geo_failure
+core/checks/implementations/rate_limit.py|_log_non_ip_ban_refusal|identity
+core/checks/implementations/rate_limit.py|_shared_violation_counts|redacted_exception_text(error, self.config)
+core/checks/pipeline.py|_blocked|f"Request blocked by {blocker.check_name}"
+core/checks/pipeline.py|_blocked|self._log_extra(blocker, request)
+core/checks/pipeline.py|_handle_check_error|f"Blocking request due to check error " f"in fail-secure mode: {check.check_name}"
+core/checks/pipeline.py|_handle_check_error|f"Error in security check {check.check_name} " f"({type(error).__name__}): {safe_message}"
+core/checks/pipeline.py|_handle_check_error|f"Skipping check {check.check_name}: Redis " f"unavailable, failing open (redis_fail_open=True)"
+core/checks/pipeline.py|_handle_check_error|self._log_extra(check, request)
+core/checks/pipeline.py|_handle_rebuild_error|f"Error rebuilding security checks: {redacted_exception_text(error)}"
+core/checks/pipeline.py|_handle_rebuild_error|{ "path": mask_credential_runs(str(request.url_path)), "method": request.method, }
+core/events/_handler_stop_bound.py|stop_within_its_bound|bound
+core/events/composite_handler.py|_log_send_failure|int(_BUFFER_FULL_WARNING_WINDOW_SECONDS)
+core/events/composite_handler.py|_log_send_failure|kind
+core/events/composite_handler.py|_log_send_failure|redacted_exception_text(error)
+core/events/composite_handler.py|start|handler_name
+core/events/composite_handler.py|start|redacted_exception_text(e)
+core/events/logfire_handler.py|send_metric|f"guard.metric.{metric_type}"
+core/events/logfire_handler.py|start|self._config.logfire_service_name
+core/events/metrics.py|send_metric|f"Failed to send metric to agent: " f"{redacted_exception_text(e, self.config)}"
+core/events/middleware_events.py|_lookup_country|f"GeoIP lookup failed for {log_ip(client_ip, self.config)}: " f"{redacted_exception_text(e, self.config)}"
+core/events/middleware_events.py|send_middleware_event|f"Failed to send security event to agent: " f"{redacted_exception_text(e, self.config)}"
+core/events/otel_handler.py|_claim_meter_provider|metrics_endpoint
+core/events/otel_handler.py|_claim_tracer_provider|traces_endpoint
+core/events/otel_handler.py|send_metric|metric_type
+core/initialization/_ban_threshold_report.py|log_unreachable_ban_thresholds_after_rule_change|problem
+core/initialization/_ban_threshold_report.py|log_unreachable_ban_thresholds_after_rule_change|problem_log_extra(problem)
+core/initialization/_handler_initializer_steps.py|_connect_redis|redacted_exception_text(e, self.config)
+core/initialization/_handler_initializer_steps.py|_warn_if_lazy_init_is_inert|kinds_log_extra(K_LAZY_INIT_WITHOUT_REDIS, None)
+core/initialization/_handler_initializer_steps.py|initialize_dynamic_rule_manager|kinds_log_extra(K_DYNAMIC_RULES_ENABLED_WITHOUT_AGENT, None)
+core/initialization/_handler_initializer_steps.py|run_lazy_start|redacted_exception_text(e)
+core/initialization/_redis_cold_start_recovery.py|_attempt_custom_initialize|redacted_exception_text(e, self.config)
+core/initialization/_redis_cold_start_recovery.py|_recover_redis_after_cold_start|redacted_exception_text(e, self.config)
+core/initialization/_route_limit_report.py|report_route_limits_with_global_switch_off|", ".join(limited)
+core/initialization/_whitelist_strikes.py|reset_strikes_for_changed_whitelist|redacted_exception_text(error, config)
+core/responses/factory.py|apply_modifier|redacted_exception_text(exc)
+core/responses/modifier_body.py|_call_on_view|_MODIFIER_RAISED
+core/responses/modifier_body.py|_call_on_view|redacted_exception_text(exc)
+core/responses/modifier_body.py|apply_modifier_with_bounded_body|_MODIFIER_RAISED
+core/responses/modifier_body.py|apply_modifier_with_bounded_body|redacted_exception_text(exc, config)
+core/responses/modifier_view.py|report_body_refused|reason
+decorators/access_control.py|decorator|kinds_log_extra( K_BYPASS_UNKNOWN_CHECK, ", ".join(sorted(map(str, invalid))), )
+decorators/access_control.py|decorator|sorted(invalid, key=str)
+decorators/advanced.py|_log_unparsable_json|redacted_exception_text(error)
+decorators/advanced.py|_warn_if_body_not_fully_inspected|max_bytes
+decorators/authentication.py|decorator|capitalized_scheme_note( getattr(func, "__qualname__", repr(func)), type, scheme )
+decorators/authentication.py|decorator|kinds_log_extra(K_REQUIRE_AUTH_CAPITALIZED_SCHEME, None)
+decorators/content_filtering.py|decorator|getattr(func, "__qualname__", repr(func))
+decorators/content_filtering.py|decorator|kinds_log_extra(K_MAX_REQUEST_SIZE_ZERO, None)
+detection_engine/_redos_cost_arbiter.py|_log_structural_disagreement|_redact_pattern_source(pattern, redaction_names)
+detection_engine/_redos_cost_arbiter.py|_log_structural_disagreement|reason
+detection_engine/_redos_cost_arbiter.py|_log_structural_disagreement|structural_violation
+detection_engine/_redos_cost_arbiter.py|_stride_sampled_probe_sets|len(sampled)
+detection_engine/_redos_cost_arbiter.py|_stride_sampled_probe_sets|stride
+detection_engine/_redos_cost_arbiter.py|_stride_sampled_probe_sets|total
+detection_engine/_validation_cache.py|__init__|self._path
+detection_engine/_validation_cache.py|_load|redacted_exception_text(e)
+detection_engine/_validation_cache.py|_save|redacted_exception_text(e)
+detection_engine/compiler.py|report_scan_timeout|stale_count
+detection_engine/monitor.py|_send_anomaly_event|redacted_exception_text(e)
+detection_engine/monitor.py|_send_callback_error_event|redacted_exception_text(e)
+detection_engine/preprocessor.py|_send_preprocessor_event|f"Failed to send preprocessor event to agent: " f"{redacted_exception_text(e)}"
+handlers/_behavior_action_dispatch.py|_execute_active_mode_action|f"ALERT - Behavioral anomaly: {details}"
+handlers/_behavior_action_dispatch.py|_execute_active_mode_action|f"Behavioral anomaly detected: {details}"
+handlers/_behavior_action_dispatch.py|_execute_active_mode_action|f"Throttling IP {log_ip(client_ip, self.config)}: {details}"
+handlers/_behavior_action_dispatch.py|_execute_ban_action|f"IP {log_ip(client_ip, self.config)} banned for {applied} seconds " "for behavioral " f"violation: {details}"
+handlers/_behavior_action_dispatch.py|_log_passive_mode_action|f"{prefix}ALERT - Behavioral anomaly: {details}"
+handlers/_behavior_action_dispatch.py|_log_passive_mode_action|f"{prefix}Behavioral anomaly detected: {details}"
+handlers/_behavior_action_dispatch.py|_log_passive_mode_action|f"{prefix}Would ban IP {log_ip(client_ip, self.config)} for " f"behavioral violation: {details}"
+handlers/_behavior_action_dispatch.py|_log_passive_mode_action|f"{prefix}Would throttle IP " f"{log_ip(client_ip, self.config)}: {details}"
+handlers/_behavior_action_dispatch.py|_run_custom_action|endpoint_id
+handlers/_behavior_action_dispatch.py|_run_custom_action|redacted_exception_text(exc, self.config)
+handlers/_behavior_action_dispatch.py|_send_behavior_event|f"Failed to send behavior event to agent: " f"{redacted_exception_text(e, self.config)}"
+handlers/_behavior_evictions.py|_report_eviction|"refusals" if refused else "evictions"
+handlers/_behavior_evictions.py|_report_eviction|_CAP_FIELD_BY_KIND[kind]
+handlers/_behavior_evictions.py|_report_eviction|cap
+handlers/_behavior_evictions.py|_report_eviction|kind
+handlers/_behavior_evictions.py|_report_eviction|outcome
+handlers/_behavior_evictions.py|_report_eviction|store
+handlers/_behavior_evictions.py|_report_eviction|suppressed
+handlers/_behavior_response_pattern.py|_check_response_pattern|f"Error checking response pattern: " f"{redacted_exception_text(e, self.config)}"
+handlers/_behavior_response_pattern.py|_log_body_unavailable|_redact_pattern_source_of_app(pattern, self.config)
+handlers/_behavior_throttle.py|_log_the_throttle_fail_open_warning|"Redis unavailable for behavior throttle rules; using the in-memory " "window (redis_fail_open=True); with several workers the effective " f"limit is workers x threshold (outage {outage_id})"
+handlers/_behavior_throttle.py|_log_the_throttle_recovery|"Redis behavior throttling recovered; the shared window is back " f"(outage {outage_id})"
+handlers/_cloud_azure_fetch.py|_select_azure_cloud_prefixes|f"Azure ServiceTags document has no {_AZURE_CLOUD_SERVICE_TAG_NAME!r} tag"
+handlers/_cloud_azure_fetch.py|_warn_if_service_tags_url_is_stale|age_days
+handlers/_cloud_azure_fetch.py|_warn_if_service_tags_url_is_stale|url
+handlers/_cloud_azure_fetch.py|fetch_azure_ip_ranges|f"Failed to fetch Azure IP ranges: {redacted_exception_text(e)}"
+handlers/_cloud_followers.py|tell_the_followers_of_the_move|f"A cloud follower failed to follow its app: {shown}"
+handlers/_cloud_prefix_parse.py|log_rejected_prefixes|f"{provider} IP ranges: skipped {len(rejected)} invalid prefix(es), " f"the first is {rejected[0]!r}; the valid ones were kept"
+handlers/_cloud_provider_fetchers.py|fetch_aws_ip_ranges|f"Failed to fetch AWS IP ranges: {redacted_exception_text(e)}"
+handlers/_cloud_provider_fetchers.py|fetch_digitalocean_ip_ranges|f"Failed to fetch DigitalOcean IP ranges: {redacted_exception_text(e)}"
+handlers/_cloud_provider_fetchers.py|fetch_gcp_ip_ranges|f"Failed to fetch GCP IP ranges: {redacted_exception_text(e)}"
+handlers/_cloud_provider_fetchers.py|fetch_linode_ip_ranges|f"Failed to fetch Linode IP ranges: {redacted_exception_text(e)}"
+handlers/_cloud_provider_fetchers.py|fetch_vultr_ip_ranges|f"Failed to fetch Vultr IP ranges: {redacted_exception_text(e)}"
+handlers/_cloud_switched_read.py|_note_switched_read_failure|f"Failed to read the switched cloud IP store: " f"{redacted_exception_text(error)} ({outage})"
+handlers/_cloud_switched_read.py|_note_switched_read_recovered|"The switched cloud IP store was read again after " f"{failed_attempts} failed attempts ({outage})"
+handlers/_dynamic_rule_application.py|_announce_plan|level
+handlers/_dynamic_rule_application.py|_apply_ip_bans|f"Failed to ban IP {log_ip(ip, self.config)}: " f"{redacted_exception_text(e, self.config)}"
+handlers/_dynamic_rule_application.py|_apply_ip_whitelist|f"Dynamic rule: Whitelisted IP {log_ip(ip, self.config)}"
+handlers/_dynamic_rule_application.py|_apply_ip_whitelist|f"Failed to whitelist IP {log_ip(ip, self.config)}: " f"{redacted_exception_text(e, self.config)}"
+handlers/_dynamic_rule_application.py|_apply_ip_whitelist|f"Failed to whitelist ranges {ranges}: " f"{redacted_exception_text(e, self.config)}"
+handlers/_dynamic_rule_application.py|_apply_pattern_rules|f"Dynamic rule: Added suspicious patterns {shown}"
+handlers/_dynamic_rule_application.py|_apply_pattern_rules|f"Dynamic rule: rejected patterns {redacted}"
+handlers/_dynamic_rule_application.py|_ban_rule_ip|f"Dynamic rule: Banned IP {log_ip(ip, self.config)} for {duration}s"
+handlers/_dynamic_rule_application.py|_revoke_owned|"Dynamic rule: Revoked suspicious pattern " f"{_redact_pattern_source_of_app(pattern, targets.config)}"
+handlers/_dynamic_rule_application.py|_revoke_owned|f"Dynamic rule: IP ban {log_ip(ip, self.config)} left at the " "shorter ban it hid"
+handlers/_dynamic_rule_application.py|_revoke_owned|f"Dynamic rule: IP ban {log_ip(ip, self.config)} left in place " "(gone, or a longer ban replaced it)"
+handlers/_dynamic_rule_application.py|_revoke_owned|f"Dynamic rule: Revoked IP ban {log_ip(ip, self.config)}"
+handlers/_dynamic_rule_application.py|_revoke_owned|f"Failed to revoke IP ban {log_ip(ip, self.config)}: " f"{redacted_exception_text(e, self.config)}"
+handlers/_dynamic_rule_application.py|_revoke_owned|f"Failed to revoke suspicious pattern: " f"{redacted_exception_text(e, self.config)}"
+handlers/_dynamic_rule_application.py|_stale_rule_bans|f"Failed to list the bans a dynamic rule owns: " f"{redacted_exception_text(e, self.config)}"
+handlers/_dynamic_rule_events.py|_send_emergency_event|f"Failed to send emergency event: {redacted_exception_text(e)}"
+handlers/_dynamic_rule_events.py|_send_rule_applied_event|f"Failed to send rule applied event: {redacted_exception_text(e)}"
+handlers/_dynamic_rule_events.py|_send_rule_received_event|f"Failed to send rule updated event: {redacted_exception_text(e)}"
+handlers/_dynamic_rule_events.py|_send_rule_rejected_event|f"Failed to send rule rejected event: {redacted_exception_text(e)}"
+handlers/_dynamic_rule_intake.py|_ignore_platform_default|f"Dynamic rule {rules.rule_id} v{rules.version} is a platform " "default, not an operator rule; ignoring"
+handlers/_dynamic_rule_intake.py|_reject_if_already_expired|f"Dynamic rule {rules.rule_id} v{rules.version} already " "expired on receipt; ignoring"
+handlers/_dynamic_rule_intake.py|_reject_if_malformed|f"Dynamic rule {rules.rule_id} v{rules.version} rejected, " f"keeping the last-known rules: {problems}"
+handlers/_dynamic_rule_intake.py|_reject_if_malformed|listed_problems_log_extra(problems)
+handlers/_dynamic_rule_intake.py|_update_rules_in_cycle|f"Applying dynamic rules: {rules.rule_id} v{rules.version}"
+handlers/_dynamic_rule_intake.py|_update_rules_in_cycle|f"Failed to update dynamic rules: " f"{redacted_exception_text(e, self.config)}"
+handlers/_dynamic_rule_purge.py|_agent_status_with_rules_check_time|f"Failed to read the agent status: " f"{redacted_exception_text(error, self.config)}"
+handlers/_dynamic_rule_purge.py|_clear_purge_marker|f"Failed to clear the dynamic rules purge marker: " f"{redacted_exception_text(error, self.config)}"
+handlers/_dynamic_rule_purge.py|_parse_if_holding|f"Unusable last-known snapshot while purging: " f"{redacted_exception_text(error, self.config)}"
+handlers/_dynamic_rule_purge.py|_read_purge_marker|f"Unusable dynamic rules purge marker, ignored: " f"{redacted_exception_text(error, self.config)}"
+handlers/_dynamic_rule_purge.py|_remove_purged_patterns|f"Failed to remove a purged pattern: " f"{redacted_exception_text(error, self.config)}"
+handlers/_dynamic_rule_purge.py|_revert_if_purged|f"Dynamic rule {marker.rule_id} v{marker.version} was purged; " "this worker restored its base config"
+handlers/_dynamic_rule_purge.py|_revert_if_purged|f"Failed to remove a purged pattern: " f"{redacted_exception_text(error, self.config)}"
+handlers/_dynamic_rule_purge.py|_write_purge_marker|f"Failed to write the dynamic rules purge marker: " f"{redacted_exception_text(error, self.config)}"
+handlers/_dynamic_rule_purge.py|purge_configured_dynamic_rules|"matched the last-known snapshot and was purged" if matched else "did not match the last-known snapshot, nothing was purged"
+handlers/_dynamic_rule_purge.py|purge_configured_dynamic_rules|kinds_log_extra(K_PURGE_DYNAMIC_RULES_LEFT_SET, str(target))
+handlers/_dynamic_rule_purge.py|purge_configured_dynamic_rules|target
+handlers/_dynamic_rule_purge.py|purge_dynamic_rules|_NESTED_AUTO_BANS_NOTE
+handlers/_dynamic_rule_purge.py|purge_dynamic_rules|counts["deleted"]
+handlers/_dynamic_rule_purge.py|purge_dynamic_rules|counts["failed"]
+handlers/_dynamic_rule_purge.py|purge_dynamic_rules|counts["gone"]
+handlers/_dynamic_rule_purge.py|purge_dynamic_rules|counts["kept"]
+handlers/_dynamic_rule_purge.py|purge_dynamic_rules|counts["rewritten"]
+handlers/_dynamic_rule_purge.py|purge_dynamic_rules|removed
+handlers/_dynamic_rule_purge.py|purge_dynamic_rules|rule_id
+handlers/_dynamic_rule_purge.py|purge_dynamic_rules|version
+handlers/_dynamic_rule_snapshot.py|_clear_last_known_rules|f"Failed to clear dynamic rules cache file {path}: " f"{redacted_exception_text(e, self.config)}"
+handlers/_dynamic_rule_snapshot.py|_clear_last_known_rules|f"Failed to clear last-known dynamic rules in Redis: " f"{redacted_exception_text(e, self.config)}"
+handlers/_dynamic_rule_snapshot.py|_hydrate_last_known_rules|f"Failed to hydrate last-known dynamic rules: " f"{redacted_exception_text(e, self.config)}"
+handlers/_dynamic_rule_snapshot.py|_hydrate_last_known_rules|f"Hydrated last-known dynamic rules {rules.rule_id} " f"v{rules.version} before the update loop started"
+handlers/_dynamic_rule_snapshot.py|_load_last_known_rules|f"Discarding expired last-known dynamic rules " f"{rules.rule_id} v{rules.version}; trying the next store"
+handlers/_dynamic_rule_snapshot.py|_load_last_known_rules|f"Discarding last-known dynamic rules {rules.rule_id} " f"v{rules.version}: they were purged"
+handlers/_dynamic_rule_snapshot.py|_parse_last_known_rules|f"Discarding unusable last-known dynamic rules payload: " f"{redacted_exception_text(e, self.config)}"
+handlers/_dynamic_rule_snapshot.py|_persist_last_known_rules|f"Failed to build last-known dynamic rules snapshot: " f"{redacted_exception_text(e, self.config)}"
+handlers/_dynamic_rule_snapshot.py|_persist_last_known_rules|f"Failed to persist dynamic rules to cache file {cache_path}: " f"{redacted_exception_text(e, self.config)}"
+handlers/_dynamic_rule_snapshot.py|_persist_snapshot_to_redis|f"Failed to persist dynamic rules to Redis: " f"{redacted_exception_text(e, self.config)}"
+handlers/_dynamic_rule_snapshot.py|_read_cache_file|f"Failed to read dynamic rules cache file {path}: " f"{redacted_exception_text(e, self.config)}"
+handlers/_dynamic_rule_snapshot.py|_read_redis_key|f"Failed to read last-known dynamic rules from Redis: " f"{redacted_exception_text(e, self.config)}"
+handlers/_dynamic_rule_snapshot.py|_reconcile_snapshot|f"Ignoring the full last-known dynamic rules snapshot: it {reason}; " "using the legacy snapshot"
+handlers/_ipban_bans.py|_log_refused_ban|space
+handlers/_ipban_bans.py|_store_ban|duration
+handlers/_ipban_bans.py|_store_ban|recidive_count
+handlers/_ipban_bans.py|_warn_kept_in_this_process|cause
+handlers/_ipban_bans.py|purge_rule_owned_bans|redacted_exception_text(error, self.config)
+handlers/_ipban_events.py|_send_ban_event|redacted_exception_text(e)
+handlers/_ipban_events.py|_send_ban_evicted_event|redacted_exception_text(e)
+handlers/_ipban_events.py|_send_ban_refused_event|redacted_exception_text(e)
+handlers/_ipban_events.py|_send_unban_event|redacted_exception_text(e)
+handlers/_ipban_migration.py|_migrate_legacy_ban_keys|redacted_exception_text(e, self.config)
+handlers/_ipban_prefix_contract.py|_recorded_prefix_length|redacted_exception_text(error)
+handlers/_ipban_queries.py|_forget_all_strikes|redacted_exception_text(e, self.config)
+handlers/_ipban_queries.py|_forget_strikes|redacted_exception_text(e, self.config)
+handlers/_ipban_queries.py|_unban_redis_inside|redacted_exception_text(e, self.config)
+handlers/_ipban_queries.py|forget_strikes_inside|redacted_exception_text(e, self.config)
+handlers/_ipban_recidive.py|_claim_ban_key|redacted_exception_text(error, self.config)
+handlers/_ipban_recidive.py|_recidive_prior_bans|redacted_exception_text(error, self.config)
+handlers/_ipban_recidive.py|_record_recidive_ban|redacted_exception_text(error, self.config)
+handlers/_ipban_rule_revoke.py|rule_owns_live_ban|redacted_exception_text(error, self.config)
+handlers/_ipban_sharing.py|_across_apps_scopes|_UNSCOPED_WARNING
+handlers/_ipban_sharing.py|_across_apps_scopes|_redacted_apps_of(apps)
+handlers/_ipban_sharing.py|_across_apps_scopes|method
+handlers/_ipban_sharing.py|_ban_stands_for|_UNENFORCED_BAN_WARNING
+handlers/_ipban_sharing.py|_ban_stands_for|_redact_redis_url(config.redis_url)
+handlers/_ipban_sharing.py|_ban_stands_for|config.redis_prefix
+handlers/_ipban_sharing.py|_ban_stands_for|kinds_log_extra(K_BAN_UNENFORCED_FOR_APP, None)
+handlers/_ipban_version.py|_bump_ban_version|redacted_exception_text(error)
+handlers/_ipban_version.py|_positive_survives_recheck|redacted_exception_text(error)
+handlers/_ipinfo_database_file.py|_open_database_or_none|f"IPInfo database at {self.db_path} is corrupted, removing: " f"{redacted_exception_text(e)}"
+handlers/_ipinfo_download_cap.py|_reject|_RAISE_HINT
+handlers/_ipinfo_download_cap.py|_reject|message
+handlers/_ipinfo_events.py|_send_geo_event|f"Failed to send geo event to agent: {redacted_exception_text(e)}"
+handlers/_ipinfo_redis_copy.py|_adopt_redis_pieces|redacted_exception_text(e)
+handlers/_ipinfo_redis_copy.py|_adopt_whole_redis_copy|redacted_exception_text(e)
+handlers/_ipinfo_redis_copy.py|_cache_database_in_redis|redacted_exception_text(e)
+handlers/_ipinfo_redis_copy.py|_claim_download_lock|redacted_exception_text(e)
+handlers/_ipinfo_redis_copy.py|_drop_cached_database|redacted_exception_text(e)
+handlers/_ipinfo_redis_copy.py|_release_download_lock|redacted_exception_text(e)
+handlers/_security_headers_cache.py|_cache_configuration|f"Failed to cache header configuration: " f"{redacted_exception_text(e)}"
+handlers/_security_headers_cache.py|_load_cached_config|f"Failed to load cached header config: " f"{_sanitize_for_log(redacted_exception_text(e))}"
+handlers/_security_headers_cache.py|_validated_cached_record|_sanitize_for_log(redacted_exception_text(error))
+handlers/_security_headers_cache.py|_validated_cached_record|name
+handlers/_security_headers_cache.py|reset|f"Failed to clear Redis cache: {redacted_exception_text(e)}"
+handlers/_security_headers_config.py|_compute_cors_config|WILDCARD_CORS_CREDENTIALS_PROBLEM
+handlers/_security_headers_config.py|_compute_cors_config|kinds_log_extra(K_CORS_WILDCARD_CREDENTIALS_DROPPED, None)
+handlers/_security_headers_config.py|_compute_csp_config|f"CSP directive '{directive}' contains unsafe sources"
+handlers/_security_headers_config.py|_compute_csp_config|kinds_log_extra(K_CSP_UNSAFE_SOURCE, str(directive))
+handlers/_security_headers_config.py|_compute_hsts_config|kinds_log_extra( K_HSTS_PRELOAD_WITHOUT_INCLUDE_SUBDOMAINS, None )
+handlers/_security_headers_config.py|_compute_hsts_config|kinds_log_extra(K_HSTS_PRELOAD_MAX_AGE_TOO_LOW, None)
+handlers/_security_headers_cors.py|_is_wildcard_with_credentials|kinds_log_extra(K_CORS_WILDCARD_CREDENTIALS_BLOCKED, None)
+handlers/_security_headers_cors.py|get_cors_headers|kinds_log_extra(K_CORS_HEADER_VALUE_INVALID, None)
+handlers/_security_headers_events.py|_send_csp_violation_event|f"Failed to send CSP violation event to agent: " f"{redacted_exception_text(e)}"
+handlers/_security_headers_events.py|_send_headers_applied_event|f"Failed to send headers event to agent: {redacted_exception_text(e)}"
+handlers/_security_headers_events.py|validate_csp_report|f"CSP Violation: {safe_directive} " f"blocked {log_request_url(safe_blocked_uri)} " f"on {log_request_url(safe_document_uri)}"
+handlers/_security_headers_override_state.py|_apply_shared_own_state|_safe(redacted_exception_text(e))
+handlers/_security_headers_override_state.py|_log_cors_override|", ".join(merged.origins) or "none"
+handlers/_security_headers_override_state.py|_log_cors_override|"; the app was built without CORS and may run its own CORS layer" if not base.enabled else ""
+handlers/_security_headers_override_state.py|_log_cors_override|kinds_log_extra(K_CORS_OVERRIDE_FIELDS_REFUSED, None)
+handlers/_security_headers_override_state.py|_log_cors_override|kinds_log_extra(K_CORS_OVERRIDE_REFUSED, None)
+handlers/_security_headers_override_state.py|_log_cors_override|kinds_log_extra(K_CORS_OVERRIDE_WIDENS, None)
+handlers/_security_headers_override_state.py|_log_cors_override|merged.credentials
+handlers/_security_headers_override_state.py|_log_cors_override|merged.enabled
+handlers/_security_headers_override_state.py|_log_cors_override|reason
+handlers/_security_headers_override_state.py|_log_override_change|", ".join(sorted(dropped))
+handlers/_security_headers_override_state.py|_log_override_change|", ".join(sorted(passed))
+handlers/_security_headers_override_state.py|_log_override_change|", ".join(sorted(passed)) or "nothing"
+handlers/_security_headers_override_state.py|_log_override_change|_safe(shown)
+handlers/_security_headers_override_state.py|_log_override_change|_safe(shown_dropped)
+handlers/_security_headers_override_state.py|_pull_override|", ".join(sorted(record.keys)) or "nothing"
+handlers/_security_headers_override_state.py|_pull_override|_safe(_redacted(dict(record.keys)))
+handlers/_security_headers_override_state.py|_pull_override|_safe(redacted_exception_text(e))
+handlers/_security_headers_override_state.py|_save_override_record|_safe(redacted_exception_text(e))
+handlers/_security_headers_override_state.py|_send_override_event_for|redacted_exception_text(e)
+handlers/_suspatterns_regex.py|_check_pattern_with_timeout|"Pattern timeout: " f"{_redact_pattern_source(pattern.pattern, self)[:50]}..."
+handlers/_suspatterns_regex.py|_check_pattern_with_timeout|f"Error in regex search for pattern " f"{_redact_pattern_source(pattern.pattern, self)[:50]}...: " f"{redacted_exception_text(e)}"
+handlers/_suspatterns_regex.py|_check_pattern_with_timeout|f"Regex timeout exceeded for pattern: " f"{_redact_pattern_source(pattern.pattern, self)[:50]}... " f"Potential ReDoS attack blocked. IP: {log_ip(ip_address)}"
+handlers/_suspatterns_regex.py|_check_regex_pattern_with_retry|"Pattern timeout: " f"{_redact_pattern_source(pattern.pattern, self)[:50]}..."
+handlers/_suspatterns_regex.py|_check_regex_pattern|"Pattern timeout: " f"{_redact_pattern_source(pattern.pattern, self)[:50]}..."
+handlers/_suspatterns_regex.py|_check_windowed_pattern|"Pattern timeout: " f"{_redact_pattern_source(pattern.pattern, self)[:50]}..."
+handlers/_suspatterns_regex.py|_check_windowed_pattern|f"Error in windowed regex search for pattern " f"{_redact_pattern_source(pattern.pattern, self)[:50]}...: " f"{redacted_exception_text(e)}"
+handlers/_suspatterns_regex.py|_matches_in_one_regex_call|f"Error in regex search for pattern " f"{_redact_pattern_source(pattern.pattern, self)[:50]}...: " f"{redacted_exception_text(e)}"
+handlers/_suspatterns_regex.py|_matches_in_one_regex_call|f"Regex timeout exceeded for pattern: " f"{_redact_pattern_source(pattern.pattern, self)[:50]}... " f"Potential ReDoS attack blocked. IP: {log_ip(ip_address)}"
+handlers/_suspatterns_registry.py|_send_pattern_event|f"Failed to send pattern event to agent: {redacted_exception_text(e)}"
+handlers/_suspatterns_registry.py|add_pattern|f"Rejected unsafe pattern ({reason}): " f"{_redact_pattern_source(pattern, self)[:50]}..."
+handlers/_suspatterns_registry.py|initialize_redis|f"Skipped restoring persisted pattern: " f"{_redact_pattern_source(pattern, self)[:50]}..."
+handlers/_suspatterns_registry.py|initialize_redis|redacted_exception_text(e)
+handlers/cloud_handler.py|_log_range_changes|f"Cloud IP range update for {provider}: " f"+{len(added)} added, -{len(removed)} removed"
+handlers/cloud_handler.py|_refresh_from_store_or_providers|f"Failed to refresh {provider} IP ranges: " f"{redacted_exception_text(e)}"
+handlers/cloud_handler.py|_refresh_providers_via_redis_handler|f"Failed to refresh {provider} IP ranges: " f"{redacted_exception_text(e)}"
+handlers/cloud_handler.py|_refresh_providers|f"Failed to fetch {provider} IP ranges: " f"{redacted_exception_text(e)}"
+handlers/cloud_handler.py|_send_cloud_event|f"Failed to send cloud event to agent: {redacted_exception_text(e)}"
+handlers/cloud_handler.py|_warn_empty_ranges|provider
+handlers/cloud_handler.py|_warn_ranges_still_unknown|_RETRY_CADENCE
+handlers/cloud_handler.py|_warn_ranges_still_unknown|int(self._EMPTY_RANGES_WARNING_COOLDOWN)
+handlers/cloud_handler.py|_warn_ranges_still_unknown|int(self._FIRST_FETCH_GRACE_SECONDS)
+handlers/cloud_handler.py|_warn_ranges_still_unknown|provider
+handlers/cloud_handler.py|_warn_ranges_still_unknown|url
+handlers/cloud_handler.py|_warn_unusable_cache|problem
+handlers/cloud_handler.py|_warn_unusable_cache|provider
+handlers/cloud_handler.py|get_cloud_provider_details|f"Invalid IP address: {log_ip(ip)}"
+handlers/cloud_handler.py|is_cloud_ip|f"Invalid IP address: {log_ip(ip)}"
+handlers/dynamic_rule_handler.py|_apply_rules_from_entry|f"Failed to apply dynamic rules: " f"{redacted_exception_text(e, self.config)}"
+handlers/dynamic_rule_handler.py|_expire_from_entry|f"Dynamic rule {rules.rule_id} v{rules.version} expired; " "restored base config"
+handlers/dynamic_rule_handler.py|_revoke_from_entry|f"Dynamic rule {rules.rule_id} v{rules.version} revoked by the " f"version-0 answer {answer.rule_id}; restored base config"
+handlers/dynamic_rule_handler.py|_rule_update_loop|f"Error in dynamic rule update loop: " f"{redacted_exception_text(e, self.config)}"
+handlers/dynamic_rule_handler.py|_withdraw_the_applied_rules|f"Withdrawing the applied dynamic rules failed: " f"{redacted_exception_text(e, self.config)}"
+handlers/ipban_handler.py|_on_eviction|self.evictions_count
+handlers/ipinfo_handler.py|_initialize_database|"IPInfo database download failed, using the file on disk if " f"there is one: {_describe_download_error(e)}"
+handlers/ipinfo_handler.py|_refresh_database|f"IPInfo refresh failed: {_describe_download_error(e)}"
+handlers/ipinfo_handler.py|_warn_country_rules_without_database|self._unavailable_remedy()
+handlers/ipinfo_handler.py|_warn_once_if_download_url_ignored|download_url
+handlers/ipinfo_handler.py|_warn_once_if_download_url_ignored|key
+handlers/ipinfo_handler.py|_warn_once_if_download_url_ignored|kinds_log_extra(K_IPINFO_DOWNLOAD_URL_IGNORED, download_url)
+handlers/ipinfo_handler.py|_warn_once_if_download_url_ignored|manager._download_url
+handlers/ipinfo_handler.py|_warn_reader_unavailable|self._unavailable_remedy()
+handlers/ratelimit_handler.py|_clear_redis_state|f"Failed to reset Redis rate limits: {_error_text(e)}"
+handlers/ratelimit_handler.py|_emit_script_reloaded_event|f"Failed to send script-reload event: {_error_text(e)}"
+handlers/ratelimit_handler.py|_guarded_apps_to_reset|", ".join(f"config {id(manager.config):#x}" for manager in equal)
+handlers/ratelimit_handler.py|_guarded_apps_to_reset|len(equal)
+handlers/ratelimit_handler.py|_log_the_fail_open_warning|"Redis unavailable for rate limiting; using the in-memory window " "(redis_fail_open=True); with several workers the effective limit " f"is workers x rate_limit (outage {outage_id})"
+handlers/ratelimit_handler.py|_log_the_recovery|"Redis rate limiting recovered; the shared window is in use again " f"(outage {outage_id})"
+handlers/ratelimit_handler.py|_report_by_ip_block|getattr(logging, config.log_suspicious_level)
+handlers/ratelimit_handler.py|_resolve_redis_rate_limit_failure|f"{context}: {_error_text(error)}"
+handlers/ratelimit_handler.py|_send_by_ip_event|f"Failed to send rate limit event to agent: {_error_text(e)}"
+handlers/ratelimit_handler.py|_send_rate_limit_event|f"Failed to send rate limit event to agent: {_error_text(e)}"
+handlers/ratelimit_handler.py|_shared_primitive_counts|_error_text(error)
+handlers/ratelimit_handler.py|_warn_unbound_reset|", ".join(cleared)
+handlers/ratelimit_handler.py|initialize_redis|f"Failed to load rate limiting Lua script: {_error_text(e)}"
+handlers/redis_handler.py|_fail_on_connection_error|f"Redis operation failed: {error_text}"
+handlers/redis_handler.py|_open_connection|f"Redis connection failed: {error_text}"
+handlers/redis_handler.py|_raise_operation_failure|f"Redis operation failed: {error_text}"
+handlers/redis_handler.py|_safe_aclose|f"Failed to close a Redis client: " f"{redacted_exception_text(e, self.config)}"
+handlers/redis_handler.py|_send_redis_event|f"Failed to send Redis event to agent: " f"{redacted_exception_text(e, self.config)}"
+handlers/redis_handler.py|initialize|kinds_log_extra(K_REDIS_URL_NONE_WITH_ENABLE_REDIS, None)
+handlers/suspatterns_handler.py|_warn_if_legacy_detection|DeprecationWarning
+handlers/suspatterns_handler.py|_warn_if_legacy_detection|_LEGACY_DETECTION_WARNING
+models.py|warn_unknown_fields|hint
+models.py|warn_unknown_fields|key
+models.py|warn_unknown_fields|kinds_log_extra(K_CONFIG_UNKNOWN_FIELD, str(key))
