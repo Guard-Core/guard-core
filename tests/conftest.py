@@ -1210,12 +1210,17 @@ def raw_log_values(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
-def _isolate_live_config_registry(monkeypatch: pytest.MonkeyPatch) -> None:
+def _isolate_live_config_registry() -> Iterator[None]:
     """The log helpers' unscoped fallback reads the configs alive in the process, so
     a config another test left behind must not change what this test's unscoped
-    call shows: each test starts with an empty registry."""
-    monkeypatch.setattr(_parked_records, "_LIVE_CONFIGS", weakref.WeakValueDictionary())
-    monkeypatch.setattr(_parked_records, "_PRIVATE_MODE_CONFIGS", {})
+    call shows: each test starts with an empty registry. (No ``monkeypatch`` here:
+    asking for it this early would delay its undo past the other fixtures'
+    teardown.)"""
+    saved = (_parked_records._LIVE_CONFIGS, _parked_records._PRIVATE_MODE_CONFIGS)
+    _parked_records._LIVE_CONFIGS = weakref.WeakValueDictionary()
+    _parked_records._PRIVATE_MODE_CONFIGS = {}
+    yield
+    _parked_records._LIVE_CONFIGS, _parked_records._PRIVATE_MODE_CONFIGS = saved
 
 
 @pytest.fixture
