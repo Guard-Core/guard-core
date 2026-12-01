@@ -289,7 +289,7 @@ def test_dead_references_are_dropped_within_the_threshold() -> None:
 def test_a_prune_rebinds_the_registry_and_leaves_the_old_snapshot_whole() -> None:
     index = _parked_records._LIVE_CONFIGS
     held: list[_Tracked] = []
-    while len(index.entries) < index.prune_at:
+    while len(index.entries) < index.prune_at and len(held) < 10_000:
         held.append(_Tracked())
         _parked_records.track_live_config(held[-1])
     held.clear()
