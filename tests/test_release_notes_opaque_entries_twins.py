@@ -1,6 +1,10 @@
 from pathlib import Path
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent
+_REPO_ROOT = next(
+    parent
+    for parent in Path(__file__).resolve().parents
+    if (parent / "CHANGELOG.md").is_file()
+)
 _PHRASES = (
     "A signature, token or other opaque value is no longer flagged",
     "A word inside an opaque token, bordered by a hyphen or an underscore",
