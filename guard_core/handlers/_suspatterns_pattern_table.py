@@ -237,18 +237,26 @@ _RECON_VPN_PANEL_ROW = (
     r"|/owa/|/ecp/|ssl-vpn/|svpn/|/remote/login|versa/login)"
 )
 
-# A pickle global opcode (a "c" and a module name) is not the start of a token inside an
-# opaque value: a letter, a digit, "+", "/", "-", "_" or "." on its left is that value's
-# alphabet. A pickle text starts it at the edge, after a newline, a quote or a bracket.
-# The module's newline follows every pickle's opcode (the engine's text view holds it as
-# a space, a JSON text as a backslash and an "n"), and an opaque value holds neither, so
-# the opcode flags wherever that follows it, as in "Rcposix\nsystem\n".
+# A pickle global opcode (a "c" and a module name) is not the start of a token inside
+# an opaque value, where a letter, a digit, "+", "/", "-", "_" or "." on its left is
+# that value's alphabet. It flags in two shapes: no such character on its left, or
+# delimited on both sides (no letter or digit touches it and no "+" on its left), so a
+# path such as "x/cposix/" flags as it did in v4.4.0. The module's newline follows
+# every real pickle's opcode (the engine's text view holds it as a space, a JSON text
+# as a backslash and an "n"), so the opcode flags wherever that follows it, as in
+# "Rcposix\nsystem\n".
 _PICKLE_LITERAL_LEFT = r"(?<![A-Za-z0-9+/_.-])"
+_PICKLE_LITERAL_DELIMITED_LEFT = r"(?<![A-Za-z0-9+])"
+_PICKLE_LITERAL_RIGHT = r"(?![A-Za-z0-9])"
 _PICKLE_LITERAL_NEWLINE = r"(?=\s|\\n)"
 
 
 def _pickle_literal_row(module: str) -> str:
-    return rf"(?:{_PICKLE_LITERAL_LEFT}c{module}|c{module}{_PICKLE_LITERAL_NEWLINE})"
+    return (
+        rf"(?:{_PICKLE_LITERAL_LEFT}c{module}"
+        rf"|{_PICKLE_LITERAL_DELIMITED_LEFT}c{module}{_PICKLE_LITERAL_RIGHT}"
+        rf"|c{module}{_PICKLE_LITERAL_NEWLINE})"
+    )
 
 
 _PICKLE_LITERAL_BUILTIN_ROW = _pickle_literal_row("__builtin__")
@@ -1174,12 +1182,22 @@ NAMED_DIRECTORY_PATH_SOURCES: frozenset[str] = frozenset(
 # so bare words stay innocent exactly as on the processed views. The file
 # exfiltration command row joins them: the base64 candidate decoder rewrites an
 # option such as "--data-binary" into junk on the processed views, and the
-# absolute path row joins them for the same reason ("D:\data" becomes "D:Úta").
+# absolute path row joins them for the same reason ("D:\data" becomes "D:Úta"). The
+# three pickle module literals join them because their neighbour rule reads the
+# characters beside the literal: a processed view that decodes "&#65;" or "%41" puts a
+# letter there ("x&#65;cposix"), and the raw view still holds the ";" or "%".
 DETECTION_RECON_RAW_VIEW_PATTERN_SOURCES: frozenset[str] = frozenset(
     source
     for source, _contexts, category in _PATTERN_DEFINITIONS
     if category == "recon"
-) | {_CMD_EXFILTRATION_RE, _ABSOLUTE_PATH_VALUE_RE, CREDENTIAL_FILES_WITH_DIRECTORY_ROW}
+) | {
+    _CMD_EXFILTRATION_RE,
+    _ABSOLUTE_PATH_VALUE_RE,
+    CREDENTIAL_FILES_WITH_DIRECTORY_ROW,
+    _PICKLE_LITERAL_BUILTIN_ROW,
+    _PICKLE_LITERAL_SUBPROCESS_ROW,
+    _PICKLE_LITERAL_POSIX_ROW,
+}
 
 # Named file rows whose trick suffix takes a NUL tail ("wp-config.php\x00.txt"). The
 # processed views delete the NUL, so the tail is only visible on the signal-preserving
