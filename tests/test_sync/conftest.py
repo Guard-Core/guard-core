@@ -18,6 +18,7 @@ import pytest
 from guard_agent.models import AgentConfig, SecurityEvent, SecurityMetric
 from pytest import TempPathFactory
 
+from guard_core import _parked_records
 from guard_core.models import SyncSecurityConfig
 from guard_core.protocols.request_protocol import RequestState
 from guard_core.sync._utils import body_reader
@@ -65,6 +66,14 @@ from guard_core.sync.handlers.suspatterns_handler import (
 from tests.test_sync.engine_redis_commands import unwatch_all_engine_commands
 
 _suspatterns_module._legacy_detection_warned = True
+
+# A log helper that finds neither a config nor an app scope is an entry point that
+# runs outside both. With GUARD_CORE_STRICT_UNSCOPED_LOG_HELPERS=1 it raises, so
+# such a path is found instead of logged by the fallback; the marker and fallback
+# tests turn the switch on (or off) for themselves.
+_parked_records.raise_on_unscoped_log_helpers(
+    os.environ.get("GUARD_CORE_STRICT_UNSCOPED_LOG_HELPERS") == "1"
+)
 
 IPINFO_TOKEN = os.getenv("IPINFO_TOKEN") or "test_token"
 REDIS_URL = os.getenv("REDIS_URL") or "redis://localhost:6538"
@@ -995,3 +1004,17 @@ def raw_log_values(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         _log_privacy_module, "_flag", lambda config, name: name.endswith("_values")
     )
+
+
+@pytest.fixture
+def strict_unscoped_log_helpers() -> Iterator[None]:
+    previous = _parked_records.raise_on_unscoped_log_helpers(True)
+    yield
+    _parked_records.raise_on_unscoped_log_helpers(previous)
+
+
+@pytest.fixture
+def lenient_unscoped_log_helpers() -> Iterator[None]:
+    previous = _parked_records.raise_on_unscoped_log_helpers(False)
+    yield
+    _parked_records.raise_on_unscoped_log_helpers(previous)

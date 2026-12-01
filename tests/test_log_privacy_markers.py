@@ -19,6 +19,8 @@ from guard_core.utils import extract_client_ip
 from tests.conftest import MockGuardRequest
 from tests.test_core.conftest import build_route_pipeline
 
+pytestmark = pytest.mark.usefixtures("strict_unscoped_log_helpers")
+
 PROXY = "203.0.113.77"
 NAT64_CLIENT = "64:ff9b::a00:1"
 NAT64_EMBEDDED = "10.0.0.1"
@@ -191,6 +193,24 @@ def _warn_again(monkeypatch: pytest.MonkeyPatch) -> None:
     ip_extraction._canonical_ip_text_and_nat64_warning.cache_clear()
 
 
+# Positive controls: each case proves the lines it judges were logged, so a line
+# held back by a once-a-window table or a level cannot pass the case in silence.
+_ENGINE_LINES = (
+    "IP banned due to user_agent threshold",
+    "IP banned due to referrer threshold",
+    "Rate limit exceeded for IP",
+    "Potential attack detected",
+)
+_EXTRACTION_LINES = (
+    "A NAT64 address embeds the non-global",
+    "The X-Forwarded-For chain has only",
+    "that address is itself listed in trusted_proxies",
+    "over-counts the real proxy hops",
+    "Potential IP spoof attempt",
+    "already appears inside its own",
+)
+
+
 async def _record_everything(
     caplog: pytest.LogCaptureFixture, mode: str
 ) -> tuple[str, str]:
@@ -204,6 +224,10 @@ async def _record_everything(
         await _forwarded_chain_warnings(mode)
         await _nat64_client(mode)
         extraction_said = _everything_said(caplog.records)
+    for phrase in _ENGINE_LINES:
+        assert phrase in engine_said, f"the engine line was not logged: {phrase}"
+    for phrase in _EXTRACTION_LINES:
+        assert phrase in extraction_said, f"the warning was not logged: {phrase}"
     return engine_said, extraction_said
 
 

@@ -618,29 +618,106 @@ def test_the_flow_scan_is_green_on_the_same_sites_routed_through_helpers() -> No
     assert flow_sites({"routed.py": routed}) == []
 
 
-# ---- Layer (b): every other log argument, by exact key -------------------------
+# ---- Layer (b): where every other log argument gets its data, by key ------------
 #
 # Rule: each non-literal log argument that is not a bare helper call is one key,
-# ``file|enclosing function|source text of the argument``, and the keys of the async
-# tree are the lines of log_argument_keys.txt. A key not in the file fails the test
-# until someone reads the argument and adds it; a key in the file that no log call
-# has any more fails too, so swapping one argument for another is seen. A sink is every
-# ``.debug`` to ``.log`` call on any receiver, ``warnings.warn``, ``_log_at_level``
-# and ``_log_exception_safely``; the values of ``extra=`` count. Limit: a key whose
-# text is unchanged but whose callers start to feed it client data is not seen by
-# this layer; layer (a) and the runtime marker test cover that.
+# ``file|enclosing function|its data leaves``. The leaves are the sorted set of
+# Names, Attributes, Calls and Subscripts the argument is built from, written by
+# ``_render`` (the same on every interpreter), with the literal parts of an f-string
+# dropped and a Name replaced by the leaves of what the function assigns to it,
+# transitively. Rewording a message keeps its key; adding a data source to the
+# message, or swapping the argument, changes it. The keys of the async tree are the
+# lines of log_argument_keys.txt: a key not in the file fails the test until someone
+# reads where its data comes from and adds it; a key no log argument has any more
+# fails too. A sink is every ``.debug`` to ``.log`` call on any receiver,
+# ``warnings.warn``, ``_log_at_level`` and ``_log_exception_safely``; the values of
+# ``extra=`` count. Limit: a parameter is a leaf named after itself, so data a
+# caller feeds into it, and what a helper function returns, are not followed (one
+# call is one leaf), nor a second hop; the runtime marker test and the test-only
+# strict mode (a helper that finds neither config nor scope raises) cover that.
 
 _KEYS_FILE = Path(__file__).resolve().parent / "log_argument_keys.txt"
+_NOT_DATA = frozenset({"self", "cls"})
+
+
+def _render(node: ast.AST) -> str:
+    """One node as text, the same on every interpreter (``ast.unparse`` is not)."""
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Constant):
+        return repr(node.value)
+    if isinstance(node, ast.Attribute):
+        return f"{_render(node.value)}.{node.attr}"
+    if isinstance(node, ast.Subscript):
+        return f"{_render(node.value)}[{_render(node.slice)}]"
+    if isinstance(node, ast.Call):
+        given = [_render(a) for a in node.args]
+        given += [f"{k.arg}={_render(k.value)}" for k in node.keywords]
+        return f"{_render(node.func)}({', '.join(given)})"
+    if isinstance(node, ast.JoinedStr):
+        parts = (
+            _render(v.value) for v in node.values if isinstance(v, ast.FormattedValue)
+        )
+        return f"f({', '.join(parts)})"
+    children = (
+        _render(c)
+        for c in ast.iter_child_nodes(node)
+        if not isinstance(c, ast.expr_context)
+    )
+    return f"{type(node).__name__}({', '.join(children)})"
+
+
+def _local_values(function: ast.AST) -> dict[str, list[ast.expr]]:
+    values: dict[str, list[ast.expr]] = {}
+    for targets, value in _assignments(function):
+        for target in targets:
+            for name in ast.walk(target):
+                if isinstance(name, ast.Name):
+                    values.setdefault(name.id, []).append(value)
+    return values
+
+
+def _leaves(
+    node: ast.AST, values: dict[str, list[ast.expr]], resolving: frozenset[str]
+) -> set[str]:
+    if isinstance(node, ast.Constant):
+        return set()
+    if isinstance(node, ast.Name):
+        if node.id in values and node.id not in resolving:
+            return {
+                leaf
+                for value in values[node.id]
+                for leaf in _leaves(value, values, resolving | {node.id})
+            }
+        return set() if node.id in _NOT_DATA else {node.id}
+    own = (
+        set()
+        if isinstance(node, (ast.JoinedStr, ast.FormattedValue))
+        else {_render(node)}
+    )
+    return own.union(
+        *(
+            _leaves(child, values, resolving)
+            for child in ast.iter_child_nodes(node)
+            if not isinstance(child, ast.expr_context)
+        )
+    )
 
 
 def log_argument_keys(sources: dict[str, str]) -> set[str]:
-    return {
-        f"{relative}|{function.name}|{_shown(text, argument)}"
-        for relative, text in sources.items()
-        for function, _, arguments in _log_calls(ast.parse(text))
-        for argument in arguments
-        if not _is_literal(argument) and not _is_bare_helper(argument)
-    }
+    keys = set()
+    for relative, text in sources.items():
+        values_of: dict[int, dict[str, list[ast.expr]]] = {}
+        for function, _, arguments in _log_calls(ast.parse(text)):
+            values = values_of.setdefault(id(function), _local_values(function))
+            for argument in arguments:
+                if _is_literal(argument) or _is_bare_helper(argument):
+                    continue
+                leaves = sorted(_leaves(argument, values, frozenset()))
+                keys.add(
+                    f"{relative}|{function.name}|{'; '.join(leaves) or '<constant>'}"
+                )
+    return keys
 
 
 def _is_literal(node: ast.expr) -> bool:
@@ -668,6 +745,33 @@ def test_a_swapped_log_argument_is_a_new_key() -> None:
     before = "def f(a, b):\n    logger.warning('x %s', a)\n"
     after = "def f(a, b):\n    logger.warning('x %s', b)\n"
     assert log_argument_keys({"m.py": before}) != log_argument_keys({"m.py": after})
+
+
+def test_rewording_a_message_keeps_its_key() -> None:
+    shape = "def f(x):\n    message = f'{}'\n    logger.warning(message)\n"
+    before = shape.format("bad value {x}")
+    after = shape.format("a different {x} text")
+    assert log_argument_keys({"m.py": before}) == log_argument_keys({"m.py": after})
+
+
+def test_adding_a_data_source_to_a_bare_name_message_is_a_new_key() -> None:
+    before = (
+        "def f(x, request):\n    message = f'bad {x}'\n    logger.warning(message)\n"
+    )
+    after = (
+        "def f(x, request):\n"
+        "    message = f'bad {x} {request.headers[\"x-secret\"]}'\n"
+        "    logger.warning(message)\n"
+    )
+    assert log_argument_keys({"m.py": before}) != log_argument_keys({"m.py": after})
+
+
+def test_a_source_reached_through_two_locals_is_followed() -> None:
+    before = "def f(x):\n    a = x\n    b = a\n    logger.warning('%s', b)\n"
+    after = "def f(x, h):\n    a = h.value\n    b = a\n    logger.warning('%s', b)\n"
+    assert log_argument_keys({"m.py": before}) != log_argument_keys({"m.py": after})
+    (key,) = log_argument_keys({"m.py": after})
+    assert key == "m.py|f|h; h.value"
 
 
 def test_the_keys_see_extra_values_receivers_and_warnings_warn() -> None:
