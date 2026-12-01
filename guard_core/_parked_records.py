@@ -50,14 +50,23 @@ def without_per_app_records(instance_dict: dict[str, object]) -> dict[str, objec
 # (``reference() is config``) without the lock, so registering it again costs one
 # lookup; a new one is appended in place under one lock, and dead references are
 # dropped by rebinding ``entries`` to a fresh dict once it has doubled since the
-# last prune, so an insert is O(1) amortized. A reader takes ``entries`` once and
-# copies it with one C-level call, so nothing it iterates is ever deleted from
-# under it. There is no weakref callback: one that took the lock would deadlock a
-# collector pass that runs inside a locked section on the same thread. A
-# SecurityConfig is unhashable, so the references are keyed by id, never held in a
-# set.
+# last prune, so an insert is O(1) amortized (the one that prunes costs O(live)).
+# A reader takes ``entries`` once and copies it with one C-level call, so nothing it
+# iterates is ever deleted from under it; that copy is atomic on a GIL build only.
+# There is no weakref callback. A SecurityConfig is unhashable, so the references
+# are keyed by id, never held in a set.
+#
+# A collector pass can run inside the locked section (the allocation of a weak
+# reference or of the pruned dict) and run a ``gc.callbacks`` entry or a finalizer
+# that builds a SecurityConfig on the same thread. That nested add would wait for a
+# lock its own thread holds, so it defers its config to a pending list of the
+# thread and returns; the outer add drains the list after it released the lock, in a
+# loop until it is empty, each config through the normal path. Never skipped (an
+# unregistered config is the fallback gap) and never an RLock (a nested insert
+# would be overwritten by the outer prune).
 _PRUNE_FLOOR = 64
 _registry_lock = threading.Lock()
+_inside_add = threading.local()
 
 
 class _WeakIdentityIndex:
@@ -70,6 +79,20 @@ class _WeakIdentityIndex:
     def add(self, config: object) -> None:
         if self._holds(self.entries, config):
             return
+        pending: list[tuple[_WeakIdentityIndex, object]] | None
+        pending = getattr(_inside_add, "pending", None)
+        if pending is not None:
+            pending.append((self, config))
+            return
+        _inside_add.pending = pending = [(self, config)]
+        try:
+            while pending:
+                index, deferred = pending.pop()
+                index._insert(deferred)
+        finally:
+            _inside_add.pending = None
+
+    def _insert(self, config: object) -> None:
         with _registry_lock:
             entries = self.entries
             if self._holds(entries, config):

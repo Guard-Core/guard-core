@@ -3,11 +3,13 @@ never raises or hangs while another thread builds a config or the collector runs
 and every way a config is made is registered."""
 
 import copy
+import faulthandler
 import gc
 import pickle
 import sys
 import threading
 import time
+import types
 import weakref
 from collections.abc import Callable
 from types import FrameType
@@ -343,3 +345,150 @@ def test_a_config_whose_identity_is_reused_is_registered_afresh() -> None:
     _parked_records.track_live_config(first)
 
     assert index.entries[id(first)]() is first
+
+
+# ---- a collector pass inside add runs code that registers a config (round 5) ------
+
+
+class _Builds:
+    """What a ``gc.callbacks`` entry or a finalizer does inside a collector pass: it
+    builds a SecurityConfig, which registers it on the thread that is in ``add``."""
+
+    def __init__(self) -> None:
+        self.made: list[SyncSecurityConfig] = []
+        self.armed = True
+
+    def build_once(self) -> None:
+        if self.armed:
+            self.armed = False
+            self.made.append(_config(log_client_ip="truncate"))
+
+
+class _FinalizerBuilds:
+    def __init__(self, builds: _Builds) -> None:
+        self.builds = builds
+        self.me = self
+
+    def __del__(self) -> None:
+        self.builds.build_once()
+
+
+def _collect_inside_the_weak_reference_allocation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    done: list[bool] = []
+
+    def reference(target: object) -> "weakref.ref[object]":
+        if not done:
+            done.append(True)
+            gc.collect()
+        return weakref.ref(target)
+
+    monkeypatch.setattr(
+        _parked_records, "weakref", types.SimpleNamespace(ref=reference)
+    )
+
+
+def _collect_inside_the_prune(monkeypatch: pytest.MonkeyPatch) -> None:
+    original = _parked_records._WeakIdentityIndex._prune
+
+    def prune(self: _parked_records._WeakIdentityIndex) -> None:
+        gc.collect()
+        original(self)
+
+    monkeypatch.setattr(_parked_records._WeakIdentityIndex, "_prune", prune)
+
+
+def _the_outer_add_and_the_one_in_the_pass_both_register(
+    monkeypatch: pytest.MonkeyPatch,
+    force: Callable[[pytest.MonkeyPatch], None],
+    start_pass_work: Callable[[_Builds], Callable[[], None]],
+    fill_to_the_threshold: bool,
+) -> None:
+    monkeypatch.setattr(_parked_records, "_registry_lock", threading.Lock())
+    builds = _Builds()
+    live: list[_Tracked] = []
+    if fill_to_the_threshold:
+        index = _parked_records._LIVE_CONFIGS
+        _fill(live, _parked_records._PRUNE_FLOOR)
+        index.prune_at = len(index.entries)
+    outer = _Tracked()
+    cleanup = start_pass_work(builds)
+    force(monkeypatch)
+    worker = threading.Thread(
+        target=_parked_records._LIVE_CONFIGS.add, args=(outer,), daemon=True
+    )
+    faulthandler.dump_traceback_later(_BOUND_SECONDS, exit=False)
+    try:
+        worker.start()
+        worker.join(_BOUND_SECONDS)
+    finally:
+        faulthandler.cancel_dump_traceback_later()
+        cleanup()
+
+    assert not worker.is_alive(), "add hung on a config built inside its own pass"
+    registered = _parked_records.live_configs()
+    assert any(c is outer for c in registered), "the outer config was not registered"
+    assert len(builds.made) == 1
+    assert any(c is builds.made[0] for c in registered), "the nested config was skipped"
+    assert getattr(_parked_records._inside_add, "pending", None) is None
+
+
+def _gc_callback(builds: _Builds) -> Callable[[], None]:
+    def callback(phase: str, info: dict[str, int]) -> None:
+        if phase == "start":
+            builds.build_once()
+
+    gc.callbacks.append(callback)
+    return lambda: gc.callbacks.remove(callback)
+
+
+def _finalizer(builds: _Builds) -> Callable[[], None]:
+    _FinalizerBuilds(builds)
+    return lambda: None
+
+
+@pytest.mark.parametrize("fill", [False, True], ids=["in add", "in _prune"])
+@pytest.mark.parametrize(
+    "work", [_gc_callback, _finalizer], ids=["gc.callbacks", "__del__"]
+)
+def test_a_config_built_inside_a_collector_pass_in_add_is_deferred_not_lost(
+    monkeypatch: pytest.MonkeyPatch,
+    work: Callable[[_Builds], Callable[[], None]],
+    fill: bool,
+) -> None:
+    force = (
+        _collect_inside_the_prune
+        if fill
+        else _collect_inside_the_weak_reference_allocation
+    )
+    _the_outer_add_and_the_one_in_the_pass_both_register(monkeypatch, force, work, fill)
+
+
+def test_every_config_deferred_in_one_add_is_drained(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Two configs are built inside one collector pass: both wait on the pending
+    list and the outer add registers both, in a loop."""
+    monkeypatch.setattr(_parked_records, "_registry_lock", threading.Lock())
+    made: list[SyncSecurityConfig] = []
+
+    def callback(phase: str, info: dict[str, int]) -> None:
+        if phase == "start" and not made:
+            made.extend(_config(log_client_ip="truncate") for _ in range(2))
+
+    gc.callbacks.append(callback)
+    _collect_inside_the_weak_reference_allocation(monkeypatch)
+    worker = threading.Thread(
+        target=_parked_records._LIVE_CONFIGS.add, args=(_Tracked(),), daemon=True
+    )
+    try:
+        worker.start()
+        worker.join(_BOUND_SECONDS)
+    finally:
+        gc.callbacks.remove(callback)
+    registered = _parked_records.live_configs()
+
+    assert not worker.is_alive(), "add hung on configs built inside its own pass"
+    assert len(made) == 2
+    assert all(any(c is one for c in registered) for one in made)
