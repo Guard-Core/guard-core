@@ -18,7 +18,12 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from run_fixtures import STAGED_FIELDS, canonical_threats, normalize
+from run_fixtures import (
+    STAGED_FIELDS,
+    STATED_LOG_FIELDS,
+    canonical_threats,
+    normalize,
+)
 from spec_version import SPEC_VERSION
 
 from guard_core import __version__ as engine_version
@@ -133,7 +138,7 @@ def build_workloads() -> list[dict]:
 
 
 async def main_async() -> int:
-    config = SecurityConfig(**STAGED_FIELDS)
+    config = SecurityConfig(**STAGED_FIELDS, **STATED_LOG_FIELDS)
     sus_patterns_handler.configure(config)
     manager = sus_patterns_handler
 

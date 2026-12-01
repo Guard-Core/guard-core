@@ -592,6 +592,19 @@ def get_cached_detection_result(
     return result
 
 
+# The text of the line a ban writes. ``trigger_info`` is what the check observed and
+# goes, as ``reason``, to the on_block hook; ``log_trigger_info`` is the same text
+# without a header value, and only the log line shows it (log_activity's log_reason).
+def _ban_line_reason(
+    client_ip: str, category: str | None, trigger_info: str, duration: int
+) -> str:
+    subject = f"{category} threshold" if category is not None else "suspicious activity"
+    return (
+        f"IP banned due to {subject}: {client_ip} - {trigger_info}"
+        f" (ban duration {duration}s)"
+    )
+
+
 def _try_threshold_ban(
     request: SyncGuardRequest,
     config: SyncSecurityConfig,
@@ -607,6 +620,7 @@ def _try_threshold_ban(
     default_entries: Mapping[str, ThreatBanConfig] | None = None,
     ip_counts: Mapping[str, int] | None = None,
     strikes: StrikeReport | None = None,
+    log_trigger_info: str | None = None,
 ) -> bool:
     shared: SharedStrikes | None = None
     strike_key = _strike_identity(config, client_ip)
@@ -647,16 +661,16 @@ def _try_threshold_ban(
     if shared is not None:
         forget_shared_detection_strikes(middleware, strike_key)
     duration, _, category = result
-    log_reason = (
-        f"IP banned due to {category} threshold: {client_ip} - {trigger_info}"
-        if category is not None
-        else f"IP banned due to suspicious activity: {client_ip} - {trigger_info}"
-    ) + f" (ban duration {duration}s)"
     log_activity(
         request,
         logger,
         log_type="suspicious",
-        reason=log_reason,
+        reason=_ban_line_reason(client_ip, category, trigger_info, duration),
+        log_reason=(
+            None
+            if log_trigger_info is None
+            else _ban_line_reason(client_ip, category, log_trigger_info, duration)
+        ),
         level=config.log_suspicious_level,
         check_name=check_name,
         muted_check_logs=muted_check_logs,
@@ -664,6 +678,7 @@ def _try_threshold_ban(
         sensitive_headers=config.log_sensitive_headers,
         sensitive_params=config.log_sensitive_params,
         sensitive_body_fields=config.log_sensitive_body_fields,
+        config=config,
     )
     return True
 
@@ -697,6 +712,7 @@ def count_hostile_signal_and_maybe_ban(
     category: str,
     trigger_info: str,
     default_threshold: int | None = None,
+    log_trigger_info: str | None = None,
 ) -> bool:
     """Count one hostile failure under ``category`` and ban at the threshold.
 
@@ -738,6 +754,7 @@ def count_hostile_signal_and_maybe_ban(
                     duration=config.auto_ban_duration,
                 )
             },
+            log_trigger_info=log_trigger_info,
         )
     except Exception as exc:
         _log_exception_safely(
@@ -763,6 +780,7 @@ def escalate_identity_violation(
     muted_check_logs: frozenset[str],
     violation_category: str,
     trigger_info: str,
+    log_trigger_info: str | None = None,
 ) -> None:
     if not client_ip:
         return
@@ -797,6 +815,7 @@ def escalate_identity_violation(
             muted_check_logs,
             threat_categories,
             strikes=strikes,
+            log_trigger_info=log_trigger_info,
         )
 
         middleware.event_bus.send_middleware_event(
@@ -832,6 +851,7 @@ def report_hostile_signal(
     category: str | None,
     trigger_info: str,
     legacy_violation: str | None = None,
+    log_trigger_info: str | None = None,
 ) -> None:
     """Feed a denial into the ban policy that ``ban_on_hostile_signals`` selects.
 
@@ -842,7 +862,13 @@ def report_hostile_signal(
     """
     if check.config.ban_on_hostile_signals:
         if category is not None:
-            count_hostile_signal_and_maybe_ban(check, request, category, trigger_info)
+            count_hostile_signal_and_maybe_ban(
+                check,
+                request,
+                category,
+                trigger_info,
+                log_trigger_info=log_trigger_info,
+            )
         return
     client_ip = getattr(request.state, "client_ip", None)
     if legacy_violation is None or check.config.passive_mode or not client_ip:
@@ -858,4 +884,5 @@ def report_hostile_signal(
         check.config.muted_check_logs,
         legacy_violation,
         trigger_info,
+        log_trigger_info,
     )

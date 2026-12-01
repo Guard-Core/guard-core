@@ -37,6 +37,12 @@ from guard_core._misconfiguration import (
     report_config_misconfigurations,
 )
 from guard_core._parked_records import (
+    note_log_client_ip as _note_log_client_ip,
+)
+from guard_core._parked_records import (
+    track_live_config as _track_live_config,
+)
+from guard_core._parked_records import (
     without_per_app_records as _without_per_app_records,
 )
 from guard_core._security_config_field_validators import (
@@ -199,6 +205,9 @@ class SecurityConfig(_SecurityConfigFields[RequestT]):
             self._assign_held_to_construction_rules(name, value)
         if name != "_revision":
             object.__setattr__(self, "_revision", self._current_revision() + 1)
+        if name == "log_client_ip":
+            # the log helpers' unscoped fallback reads the mode of the live configs
+            _note_log_client_ip(self)
         if should_warn:
             _warn_country_allowlist_shadows_blocklist(stacklevel=3)
 
@@ -259,11 +268,15 @@ class SecurityConfig(_SecurityConfigFields[RequestT]):
         )
         state["__dict__"] = {**pickled_fields, "threat_ban_config": frozen}
         super().__setstate__(state)
+        # an unpickled or deep-copied config is live: register it for the log helpers
+        _track_live_config(self)
 
     def __copy__(self) -> Self:
         # A copy is another app: the records parked for this app stay with it.
         clone = super().__copy__()
         object.__setattr__(clone, "__dict__", _without_per_app_records(clone.__dict__))
+        # a copy is another app, and a live config the log helpers' fallback must see
+        _track_live_config(clone)
         return clone
 
     def __deepcopy__(self, memo: dict[int, object] | None = None) -> Self:
@@ -275,6 +288,8 @@ class SecurityConfig(_SecurityConfigFields[RequestT]):
         self, *, update: Mapping[str, object] | None = None, deep: bool = False
     ) -> Self:
         copied = super().model_copy(update=update, deep=deep)
+        # the update may have set log_client_ip on the copy without an assignment
+        _note_log_client_ip(copied)
         if update:
             from guard_core._security_config_assignment_checks import (
                 changed_copy_fields,
@@ -668,6 +683,8 @@ def _start_private_state(self: SecurityConfig[RequestT], context: object, /) -> 
             "__pydantic_private__",
             {"_revision": 0, "_misconfigurations_checked": False},
         )
+    # every new config is registered (weakly) for the log helpers' unscoped fallback
+    _track_live_config(self)
 
 
 type.__setattr__(SecurityConfig, "model_post_init", _start_private_state)

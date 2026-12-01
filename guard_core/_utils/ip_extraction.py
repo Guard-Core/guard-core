@@ -53,7 +53,9 @@ _SIX_TO_FOUR_IDENTITY_PREFIX_LENGTH = 48
 
 
 def _peer_address_for_matching(
-    value: str, nat64: Nat64Table = DEFAULT_NAT64_TABLE
+    value: str,
+    nat64: Nat64Table = DEFAULT_NAT64_TABLE,
+    config: object | None = None,
 ) -> IPv4Address | IPv6Address | None:
     candidate = value.strip()
     if candidate.startswith("[") and candidate.endswith("]"):
@@ -65,7 +67,7 @@ def _peer_address_for_matching(
     if isinstance(addr, IPv6Address) and addr.ipv4_mapped is not None:
         return addr.ipv4_mapped
     if isinstance(addr, IPv6Address):
-        return _unwrap_nat64(addr, nat64) or addr
+        return _unwrap_nat64(addr, nat64, config) or addr
     return addr
 
 
@@ -73,8 +75,9 @@ def _is_trusted_proxy(
     connecting_ip: str,
     trusted_proxies: Sequence[str],
     nat64: Nat64Table = DEFAULT_NAT64_TABLE,
+    config: object | None = None,
 ) -> bool:
-    peer_address = _peer_address_for_matching(connecting_ip, nat64)
+    peer_address = _peer_address_for_matching(connecting_ip, nat64, config)
     if peer_address is None:
         return False
     try:
@@ -84,19 +87,24 @@ def _is_trusted_proxy(
 
 
 def _canonical_ip_address(
-    addr: IPv4Address | IPv6Address, nat64: Nat64Table = DEFAULT_NAT64_TABLE
+    addr: IPv4Address | IPv6Address,
+    nat64: Nat64Table = DEFAULT_NAT64_TABLE,
+    config: object | None = None,
+    warn: bool = True,
 ) -> IPv4Address | IPv6Address:
     if isinstance(addr, IPv6Address) and addr.scope_id is None:
         if addr.ipv4_mapped is not None:
             return addr.ipv4_mapped
-        return _unwrap_nat64(addr, nat64) or addr
+        return _unwrap_nat64(addr, nat64, config, warn) or addr
     return addr
 
 
 def _canonical_ip_text(
-    addr: IPv4Address | IPv6Address, nat64: Nat64Table = DEFAULT_NAT64_TABLE
+    addr: IPv4Address | IPv6Address,
+    nat64: Nat64Table = DEFAULT_NAT64_TABLE,
+    config: object | None = None,
 ) -> str:
-    return str(_canonical_ip_address(addr, nat64))
+    return str(_canonical_ip_address(addr, nat64, config))
 
 
 def _strip_ip_brackets(value: str) -> str:
@@ -155,10 +163,14 @@ def _parsed_ip_or_none(text: str) -> IPv4Address | IPv6Address | None:
         return None
 
 
-def _canonicalize_ip(value: str, nat64: Nat64Table = DEFAULT_NAT64_TABLE) -> str:
+def _canonicalize_ip(
+    value: str,
+    nat64: Nat64Table = DEFAULT_NAT64_TABLE,
+    config: object | None = None,
+) -> str:
     text, non_global_embedded = _canonical_ip_text_and_nat64_warning(value, nat64)
     if non_global_embedded is not None:
-        _warn_non_global_embedded_once_a_minute(non_global_embedded, nat64)
+        _warn_non_global_embedded_once_a_minute(non_global_embedded, nat64, config)
     return text
 
 
@@ -199,7 +211,9 @@ def _client_identity(
         parsed = ip_address(_strip_zone_id(_strip_ip_brackets(address)))
     except ValueError:
         return address
-    addr = _canonical_ip_address(parsed, nat64)
+    # cached by its arguments, so it never takes a config; the extraction of the
+    # same address (with the app's config) is what warns of a non-global NAT64 address
+    addr = _canonical_ip_address(parsed, nat64, None, False)
     canonical = str(addr)
     if prefix_length == 128:
         return canonical
@@ -233,7 +247,10 @@ def _forwarded_header_candidate_addr(
 
 
 def _extract_from_forwarded_header(
-    forwarded_for: str, proxy_depth: int, nat64: Nat64Table = DEFAULT_NAT64_TABLE
+    forwarded_for: str,
+    proxy_depth: int,
+    nat64: Nat64Table = DEFAULT_NAT64_TABLE,
+    config: object | None = None,
 ) -> str | None:
     if not forwarded_for:
         return None
@@ -249,7 +266,7 @@ def _extract_from_forwarded_header(
     if _forwarded_header_candidate_has_metachar(candidate):
         return None
 
-    return _canonical_ip_text(addr, nat64)
+    return _canonical_ip_text(addr, nat64, config)
 
 
 def _forwarded_header_ips(forwarded_for: str) -> list[str]:
@@ -257,13 +274,19 @@ def _forwarded_header_ips(forwarded_for: str) -> list[str]:
 
 
 def _forwarded_header_right_side_unlisted_count(
-    ips: list[str], proxy_depth: int, trusted_proxies: Sequence[str], nat64: Nat64Table
+    ips: list[str],
+    proxy_depth: int,
+    trusted_proxies: Sequence[str],
+    nat64: Nat64Table,
+    config: object | None = None,
 ) -> int:
     right_side = ips[len(ips) - proxy_depth + 1 :]
     return sum(
         1
         for entry in right_side
-        if not _is_trusted_proxy(_canonicalize_ip(entry, nat64), trusted_proxies, nat64)
+        if not _is_trusted_proxy(
+            _canonicalize_ip(entry, nat64, config), trusted_proxies, nat64, config
+        )
     )
 
 
@@ -272,15 +295,20 @@ class _MalformedForwardedEntry(Exception):
 
 
 def _resolve_forwarded_chain_right_to_left(
-    ips: list[str], trusted_proxies: Sequence[str], nat64: Nat64Table
+    ips: list[str],
+    trusted_proxies: Sequence[str],
+    nat64: Nat64Table,
+    config: object | None = None,
 ) -> str | None:
     for entry in reversed(ips):
-        if _is_trusted_proxy(_canonicalize_ip(entry, nat64), trusted_proxies, nat64):
+        if _is_trusted_proxy(
+            _canonicalize_ip(entry, nat64, config), trusted_proxies, nat64, config
+        ):
             continue
         addr = _forwarded_header_candidate_addr(entry)
         if addr is None or _forwarded_header_candidate_has_metachar(entry):
             raise _MalformedForwardedEntry
-        return _canonical_ip_text(addr, nat64)
+        return _canonical_ip_text(addr, nat64, config)
     return None
 
 
@@ -296,7 +324,7 @@ _forwarded_header_preemption_warned = False
 
 
 def _warn_forwarded_header_preempted(
-    connecting_ip: str, forwarded_for: str | None
+    connecting_ip: str, forwarded_for: str | None, config: object | None = None
 ) -> None:
     global _forwarded_header_preemption_warned
     if _forwarded_header_preemption_warned or not forwarded_for:
@@ -326,7 +354,7 @@ def _warn_forwarded_header_preempted(
         "scheme and HTTPS detection breaks (infinite redirect loop) on "
         "TLS-terminating hosts such as Render or Heroku. This warning is "
         "logged once.",
-        _sanitize_for_log(log_ip(connecting_ip)),
+        _sanitize_for_log(log_ip(connecting_ip, config)),
         extra=kinds_log_extra(K_FORWARDED_HEADER_PREEMPTED, "trusted_proxy_depth"),
     )
 
@@ -396,12 +424,14 @@ def _take_evicted_suppressed_count(config: object) -> int:
 
 
 def forwarded_for_addresses(
-    forwarded_for: str, nat64: Nat64Table = DEFAULT_NAT64_TABLE
+    forwarded_for: str,
+    nat64: Nat64Table = DEFAULT_NAT64_TABLE,
+    config: object | None = None,
 ) -> list[IPv4Address | IPv6Address]:
     addresses = []
     for entry in _bounded_forwarded_entries(forwarded_for)[0]:
         address = _peer_address_for_matching(
-            _strip_forwarded_entry_port(entry.strip()), nat64
+            _strip_forwarded_entry_port(entry.strip()), nat64, config
         )
         if address is not None:
             addresses.append(address)
@@ -430,7 +460,7 @@ async def _handle_untrusted_proxy(
     config: ForwardedForConfig,
 ) -> str:
     if forwarded_for:
-        _warn_forwarded_header_preempted(connecting_ip, forwarded_for)
+        _warn_forwarded_header_preempted(connecting_ip, forwarded_for, config)
         peer_is_public = not _is_private_or_loopback(connecting_ip)
         # one sample per identity, not per address: a client rotating inside its
         # IPv6 /64 is one peer
@@ -456,8 +486,9 @@ async def _handle_untrusted_proxy(
         if log_this_request:
             (logger.warning if peer_is_public else logger.debug)(
                 f"Potential IP spoof attempt: X-Forwarded-For header "
-                f"({_sanitize_for_log(display_forwarded_for)}) received from "
-                f"untrusted IP {_sanitize_for_log(connecting_ip)}"
+                f"({_sanitize_for_log(log_ip_text(display_forwarded_for, config))}) "
+                f"received from untrusted IP "
+                f"{_sanitize_for_log(log_ip(connecting_ip, config))}"
             )
         if agent:
             from guard_core.core.events.event_types import EVENT_SUSPICIOUS_REQUEST
@@ -484,7 +515,7 @@ _forwarded_header_chain_too_short_warned = False
 
 
 def _warn_forwarded_header_chain_too_short(
-    forwarded_for: str, chain_length: int
+    forwarded_for: str, chain_length: int, config: object | None = None
 ) -> None:
     global _forwarded_header_chain_too_short_warned
     if _forwarded_header_chain_too_short_warned:
@@ -495,7 +526,7 @@ def _warn_forwarded_header_chain_too_short(
         "configured trusted_proxy_depth; chain was %s; falling back to the "
         "connecting peer as the client. This warning is logged once.",
         chain_length,
-        _sanitize_for_log(log_ip_text(_display_forwarded_chain(forwarded_for))),
+        _sanitize_for_log(log_ip_text(_display_forwarded_chain(forwarded_for), config)),
         extra=kinds_log_extra(
             K_TRUSTED_PROXY_DEPTH_CHAIN_TOO_SHORT, "trusted_proxy_depth"
         ),
@@ -505,7 +536,9 @@ def _warn_forwarded_header_chain_too_short(
 _forwarded_header_selected_entry_trusted_proxy_warned = False
 
 
-def _warn_forwarded_header_selected_entry_trusted_proxy(entry: str) -> None:
+def _warn_forwarded_header_selected_entry_trusted_proxy(
+    entry: str, config: object | None = None
+) -> None:
     global _forwarded_header_selected_entry_trusted_proxy_warned
     if _forwarded_header_selected_entry_trusted_proxy_warned:
         return
@@ -515,7 +548,7 @@ def _warn_forwarded_header_selected_entry_trusted_proxy(entry: str) -> None:
         "but that address is itself listed in trusted_proxies; the chain "
         "likely has more proxy hops than trusted_proxy_depth accounts for. "
         "This warning is logged once.",
-        _sanitize_for_log(entry),
+        _sanitize_for_log(log_ip(entry, config)),
         extra=kinds_log_extra(
             K_TRUSTED_PROXY_DEPTH_SELECTS_TRUSTED_PROXY, "trusted_proxy_depth"
         ),
@@ -526,7 +559,7 @@ _forwarded_header_depth_overcounts_hops_warned = False
 
 
 def _warn_forwarded_header_depth_overcounts_hops(
-    unlisted_right_entries: int, forwarded_for: str
+    unlisted_right_entries: int, forwarded_for: str, config: object | None = None
 ) -> None:
     global _forwarded_header_depth_overcounts_hops_warned
     if _forwarded_header_depth_overcounts_hops_warned:
@@ -539,7 +572,7 @@ def _warn_forwarded_header_depth_overcounts_hops(
         "real proxy hops. Set trusted_proxy_depth to the number of proxies "
         "that append to X-Forwarded-For. This warning is logged once.",
         unlisted_right_entries,
-        _sanitize_for_log(log_ip_text(_display_forwarded_chain(forwarded_for))),
+        _sanitize_for_log(log_ip_text(_display_forwarded_chain(forwarded_for), config)),
         extra=kinds_log_extra(
             K_TRUSTED_PROXY_DEPTH_OVERCOUNTS_HOPS, "trusted_proxy_depth"
         ),
@@ -552,6 +585,7 @@ def _resolve_client_ip_from_forwarded_chain(
     proxy_depth: int,
     trusted_proxies: Sequence[str],
     nat64: Nat64Table,
+    config: object | None = None,
 ) -> str:
     try:
         if not forwarded_for:
@@ -561,27 +595,29 @@ def _resolve_client_ip_from_forwarded_chain(
         chain_length = len(ips)
 
         if chain_length < proxy_depth:
-            _warn_forwarded_header_chain_too_short(forwarded_for, chain_length)
+            _warn_forwarded_header_chain_too_short(forwarded_for, chain_length, config)
             return canonical_connecting_ip
 
         if trusted_proxies:
             unlisted_right_entries = _forwarded_header_right_side_unlisted_count(
-                ips, proxy_depth, trusted_proxies, nat64
+                ips, proxy_depth, trusted_proxies, nat64, config
             )
             if unlisted_right_entries:
                 _warn_forwarded_header_depth_overcounts_hops(
-                    unlisted_right_entries, forwarded_for
+                    unlisted_right_entries, forwarded_for, config
                 )
                 resolved = _resolve_forwarded_chain_right_to_left(
-                    ips, trusted_proxies, nat64
+                    ips, trusted_proxies, nat64, config
                 )
                 return resolved if resolved is not None else canonical_connecting_ip
 
-        client_ip = _extract_from_forwarded_header(forwarded_for, proxy_depth, nat64)
+        client_ip = _extract_from_forwarded_header(
+            forwarded_for, proxy_depth, nat64, config
+        )
         if not client_ip:
             raise _MalformedForwardedEntry
-        if _is_trusted_proxy(client_ip, trusted_proxies, nat64):
-            _warn_forwarded_header_selected_entry_trusted_proxy(client_ip)
+        if _is_trusted_proxy(client_ip, trusted_proxies, nat64, config):
+            _warn_forwarded_header_selected_entry_trusted_proxy(client_ip, config)
         return client_ip
     except (ValueError, IndexError) as e:
         logger.warning(f"Error processing client IP: {redacted_exception_text(e)}")
@@ -649,6 +685,7 @@ async def extract_client_ip(
                     config.trusted_proxy_depth,
                     config.trusted_proxies,
                     nat64,
+                    config,
                 )
             except _MalformedForwardedEntry:
                 return await _malformed_forwarded_for_identity(
@@ -661,14 +698,14 @@ async def extract_client_ip(
         return UNKNOWN_CLIENT_IDENTITY
 
     connecting_ip = request.client_host
-    canonical_connecting_ip = _canonicalize_ip(connecting_ip, nat64)
+    canonical_connecting_ip = _canonicalize_ip(connecting_ip, nat64, config)
     forwarded_for = request.headers.get("X-Forwarded-For")
 
     if not config.trusted_proxies:
-        _warn_forwarded_header_preempted(connecting_ip, forwarded_for)
+        _warn_forwarded_header_preempted(connecting_ip, forwarded_for, config)
         return canonical_connecting_ip
 
-    is_trusted = _is_trusted_proxy(connecting_ip, config.trusted_proxies, nat64)
+    is_trusted = _is_trusted_proxy(connecting_ip, config.trusted_proxies, nat64, config)
 
     if not is_trusted:
         return await _handle_untrusted_proxy(
@@ -687,6 +724,7 @@ async def extract_client_ip(
             config.trusted_proxy_depth,
             config.trusted_proxies,
             nat64,
+            config,
         )
     except _MalformedForwardedEntry:
         return await _malformed_forwarded_for_identity(

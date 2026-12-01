@@ -553,9 +553,9 @@ async def check_rate_limit_by_ip(
         return True
 
     nat64 = nat64_table_of(config)
-    ip = _canonicalize_ip(ip, nat64)
+    ip = _canonicalize_ip(ip, nat64, config)
     if config.exempt_ips and _ip_in_list(
-        ipaddress.ip_address(ip), ip, config.exempt_ips, nat64
+        ipaddress.ip_address(ip), ip, config.exempt_ips, nat64, config
     ):
         return True
 
@@ -709,6 +709,7 @@ class RateLimitManager:
             sensitive_headers=display_config.log_sensitive_headers,
             sensitive_params=display_config.log_sensitive_params,
             sensitive_body_fields=display_config.log_sensitive_body_fields,
+            config=display_config,
         )
 
         response = await create_error_response(

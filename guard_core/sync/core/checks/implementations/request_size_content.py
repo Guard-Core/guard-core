@@ -118,6 +118,7 @@ class RequestSizeContentCheck(SecurityCheck):
             sensitive_headers=self.config.log_sensitive_headers,
             sensitive_params=self.config.log_sensitive_params,
             sensitive_body_fields=self.config.log_sensitive_body_fields,
+            config=self.config,
         )
 
     def _oversize_response(
@@ -188,6 +189,7 @@ class RequestSizeContentCheck(SecurityCheck):
             sensitive_headers=self.config.log_sensitive_headers,
             sensitive_params=self.config.log_sensitive_params,
             sensitive_body_fields=self.config.log_sensitive_body_fields,
+            config=self.config,
         )
 
         allowed_types = route_config.allowed_content_types

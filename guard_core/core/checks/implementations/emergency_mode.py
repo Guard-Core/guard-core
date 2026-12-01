@@ -69,7 +69,7 @@ async def enforce_emergency_mode(
         client_ip_addr = None
 
     is_whitelisted = client_ip_addr is not None and any(
-        _ip_in_list(client_ip_addr, client_ip, entries, nat64_table_of(config))
+        _ip_in_list(client_ip_addr, client_ip, entries, nat64_table_of(config), config)
         for entries in _admitted_lists(config)
     )
 
@@ -106,6 +106,7 @@ async def _deny(
         sensitive_headers=config.log_sensitive_headers,
         sensitive_params=config.log_sensitive_params,
         sensitive_body_fields=config.log_sensitive_body_fields,
+        config=config,
     )
 
     if sampled:
@@ -154,6 +155,7 @@ async def _log_allowed(
         sensitive_headers=config.log_sensitive_headers,
         sensitive_params=config.log_sensitive_params,
         sensitive_body_fields=config.log_sensitive_body_fields,
+        config=config,
     )
 
 

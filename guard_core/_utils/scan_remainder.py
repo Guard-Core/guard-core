@@ -8,6 +8,7 @@ from guard_core._utils.detection_scan import (
     _SCAN_TIME_BUDGET_EXHAUSTED_PATTERN,
     LazyPreview,
     _check_request_component,
+    _config_of,
     _fresh_value_budget,
     _joined_remainder_scan,
     _scan_skips,
@@ -281,7 +282,7 @@ async def _scan_surface_remainder(
         "%s skipped past the scan budget for client %s; scanning them once "
         "more as one block",
         component_name,
-        log_ip(client_ip),
+        log_ip(client_ip, _config_of(patterns)),
     )
     with reusing_attack_regions(), reusing_literal_presence():
         for (categories, semantic_excluded), skipped in remainder.groups():

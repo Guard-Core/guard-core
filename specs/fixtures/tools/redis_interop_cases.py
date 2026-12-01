@@ -44,7 +44,7 @@ from fixture_types import (
 )
 from pipeline_harness import _PipelineRequest, _StubResponse, replace_member
 from redis.asyncio import Redis
-from run_fixtures import STAGED_FIELDS
+from run_fixtures import STAGED_FIELDS, STATED_LOG_FIELDS
 
 from guard_core.handlers._cloud_provider_registry import (
     _decode_cached,
@@ -433,6 +433,7 @@ def _rio_config(**overrides: object) -> SecurityConfig:
     return SecurityConfig.model_validate(
         {
             **STAGED_FIELDS,
+            **STATED_LOG_FIELDS,
             "enable_redis": True,
             "redis_url": REDIS_URL,
             "redis_prefix": REDIS_PREFIX,

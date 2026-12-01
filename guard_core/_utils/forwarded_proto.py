@@ -12,11 +12,14 @@ _UNIX_PEER_NAME = "unix"
 
 
 def _peer_is_trusted(
-    client_host: str | None, trusted_proxies: Sequence[str], nat64: Nat64Table
+    client_host: str | None,
+    trusted_proxies: Sequence[str],
+    nat64: Nat64Table,
+    config: object | None = None,
 ) -> bool:
     if not client_host:
         return _UNIX_PEER_NAME in trusted_proxies
-    return _is_trusted_proxy(client_host, trusted_proxies, nat64)
+    return _is_trusted_proxy(client_host, trusted_proxies, nat64, config)
 
 
 def forwarded_proto_is_https(header_value: str | None, proxy_depth: int) -> bool:
@@ -33,7 +36,7 @@ def request_is_https(request: GuardRequest, config: "SecurityConfig") -> bool:
     if not (config.trust_x_forwarded_proto and config.trusted_proxies):
         return False
     if not _peer_is_trusted(
-        request.client_host, config.trusted_proxies, nat64_table_of(config)
+        request.client_host, config.trusted_proxies, nat64_table_of(config), config
     ):
         return False
     return forwarded_proto_is_https(

@@ -110,6 +110,7 @@ class AuthenticationCheck(SecurityCheck):
             sensitive_headers=self.config.log_sensitive_headers,
             sensitive_params=self.config.log_sensitive_params,
             sensitive_body_fields=self.config.log_sensitive_body_fields,
+            config=self.config,
         )
         emit_authentication_failed_event(
             self.middleware,

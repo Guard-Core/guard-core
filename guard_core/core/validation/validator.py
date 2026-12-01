@@ -35,6 +35,7 @@ class RequestValidator:
             connecting_ip,
             self.context.config.trusted_proxies,
             nat64_table_of(self.context.config),
+            self.context.config,
         )
 
     async def check_time_window(self, time_restrictions: dict[str, str]) -> bool:

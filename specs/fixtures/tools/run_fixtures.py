@@ -43,6 +43,14 @@ STAGED_FIELDS: dict[str, bool | int | str] = {
     "fail_on_misconfiguration": False,
 }
 
+# The three log-text defaults 5.0.0 flipped. A log line is no corpus case's output,
+# so the tools state them without publishing them in the index's pipeline_defaults.
+STATED_LOG_FIELDS: dict[str, bool] = {
+    "log_query_values": False,
+    "log_header_values": False,
+    "log_matched_values": False,
+}
+
 # The classes whose verdict comes from a clock: a loaded host may turn them into
 # probe_subprocess_timeout, which no case ever pins (D-84 item 2).
 TIMED_SAFETY_CLASSES = frozenset(
@@ -295,7 +303,7 @@ async def check_detect_case(suite: str, case: DetectCase) -> str | None:
 
 
 async def replay_corpus(*, safety: bool) -> tuple[list[str], int]:
-    sus_patterns_handler.configure(SecurityConfig(**STAGED_FIELDS))
+    sus_patterns_handler.configure(SecurityConfig(**STAGED_FIELDS, **STATED_LOG_FIELDS))
     suites = load_index()["suites"]
     checkers: dict[str, Callable[..., Awaitable[str | None]]] = {
         "detect": check_detect_case,

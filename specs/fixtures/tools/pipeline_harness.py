@@ -60,7 +60,7 @@ from fixture_types import (
     RequestStep,
     RouterEntry,
 )
-from run_fixtures import STAGED_FIELDS
+from run_fixtures import STAGED_FIELDS, STATED_LOG_FIELDS
 
 from guard_core.core.behavioral.context import BehavioralContext
 from guard_core.core.behavioral.processor import BehavioralProcessor
@@ -548,7 +548,7 @@ def endpoint_limit_windows(limits: JsonObject) -> dict[str, tuple[int, int]]:
 
 
 def _make_config(case: ConfigCarrier, geo: _StubGeoHandler) -> SecurityConfig:
-    overrides: dict[str, object] = dict(DEFAULT_STATE)
+    overrides: dict[str, object] = {**DEFAULT_STATE, **STATED_LOG_FIELDS}
     overrides.update(
         {
             key: value

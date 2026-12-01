@@ -123,15 +123,15 @@ class UserAgentCheck(SecurityCheck):
         redacted_user_agent, kind_metadata = self._displayed_user_agent(
             route_config, user_agent, empty_user_agent
         )
+        logged_reason = (
+            f"Blocked user agent: {log_header_value(redacted_user_agent, self.config)}"
+        )
         log_activity(
             request,
             self.logger,
             log_type="suspicious",
             reason=f"Blocked user agent: {redacted_user_agent}",
-            log_reason=(
-                f"Blocked user agent: "
-                f"{log_header_value(redacted_user_agent, self.config)}"
-            ),
+            log_reason=logged_reason,
             level=self.config.log_suspicious_level,
             passive_mode=self.config.passive_mode,
             check_name=self.check_name,
@@ -140,6 +140,7 @@ class UserAgentCheck(SecurityCheck):
             sensitive_headers=self.config.log_sensitive_headers,
             sensitive_params=self.config.log_sensitive_params,
             sensitive_body_fields=self.config.log_sensitive_body_fields,
+            config=self.config,
         )
 
         if route_config and route_config.blocked_user_agents:
@@ -178,6 +179,7 @@ class UserAgentCheck(SecurityCheck):
             "user_agent",
             f"Blocked user agent: {redacted_user_agent}",
             "user_agent",
+            log_trigger_info=logged_reason,
         )
         return self.middleware.create_error_response(
             status_code=403,

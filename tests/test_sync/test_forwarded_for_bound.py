@@ -104,9 +104,11 @@ def test_a_long_header_parses_at_most_the_bound(
     calls: list[str] = []
     original = ip_extraction._peer_address_for_matching
 
-    def counting(value: str, nat64: Nat64Table) -> IPv4Address | IPv6Address | None:
+    def counting(
+        value: str, nat64: Nat64Table, config: object | None = None
+    ) -> IPv4Address | IPv6Address | None:
         calls.append(value)
-        return original(value, nat64)
+        return original(value, nat64, config)
 
     monkeypatch.setattr(ip_extraction, "_peer_address_for_matching", counting)
 

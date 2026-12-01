@@ -365,28 +365,34 @@ def inspect_limit_fix_hint(content_type: str | None) -> str:
 
 
 def _warn_body_inspect_bytes_cap_reached(
-    max_bytes: int, client_ip: str, content_type: str | None
+    max_bytes: int,
+    client_ip: str,
+    content_type: str | None,
+    config: "SecurityConfig | None" = None,
 ) -> None:
     logger.warning(
         "detection_max_body_inspect_bytes (%d) reached for client %s; only the "
         "first %d bytes of the request body are scanned and the request gets "
         "the body-read failure outcome (%s)",
         max_bytes,
-        log_ip(client_ip),
+        log_ip(client_ip, config),
         max_bytes,
         inspect_limit_fix_hint(content_type),
     )
 
 
 def _warn_body_inspect_bytes_cap_reached_no_bounded_reader(
-    max_bytes: int, client_ip: str, content_type: str | None
+    max_bytes: int,
+    client_ip: str,
+    content_type: str | None,
+    config: "SecurityConfig | None" = None,
 ) -> None:
     logger.warning(
         "detection_max_body_inspect_bytes (%d) reached for client %s; the "
         "request body is not read because the adapter does not implement a "
         "bounded reader (read_body_prefix) (%s)",
         max_bytes,
-        log_ip(client_ip),
+        log_ip(client_ip, config),
         inspect_limit_fix_hint(content_type),
     )
 
@@ -405,7 +411,7 @@ async def _read_oversized_declared_body(
     content_type = request.headers.get("content-type")
     if kind == _FULL_BODY:
         _warn_body_inspect_bytes_cap_reached_no_bounded_reader(
-            max_bytes, client_ip, content_type
+            max_bytes, client_ip, content_type, config
         )
         raise BodyReadFailedError(
             f"the body is past detection_max_body_inspect_bytes ({max_bytes}) "
@@ -413,7 +419,7 @@ async def _read_oversized_declared_body(
             f"({inspect_limit_fix_hint(content_type)})"
         )
 
-    _warn_body_inspect_bytes_cap_reached(max_bytes, client_ip, content_type)
+    _warn_body_inspect_bytes_cap_reached(max_bytes, client_ip, content_type, config)
     return await _read_bounded_prefix(
         request, kind, max_bytes, timeout, max_concurrent, patterns=patterns
     )

@@ -438,7 +438,9 @@ def detect_penetration_attempt(
         client_ip = extract_client_ip(request, config)
     else:
         client_ip = (
-            _canonicalize_ip(request.client_host)
+            _canonicalize_ip(
+                request.client_host, config=patterns_manager._scan_config()
+            )
             if request.client_host
             else UNKNOWN_CLIENT_IDENTITY
         )

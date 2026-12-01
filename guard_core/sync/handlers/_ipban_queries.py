@@ -147,7 +147,9 @@ class IpBanQueryMixin(
             )
 
     def forget_strikes_of_ip(self, ip: str, strict: bool = False) -> None:
-        self._forget_strikes(_canonicalize_ip(ip, nat64_table_of(self.config)), strict)
+        self._forget_strikes(
+            _canonicalize_ip(ip, nat64_table_of(self.config), self.config), strict
+        )
 
     def forget_strikes_inside(
         self, entries: Iterable[str], strict: bool = False
@@ -299,7 +301,7 @@ class IpBanQueryMixin(
         if network is not None:
             self._unban_cidr(network, reason)
             return
-        ip = _canonicalize_ip(ip, nat64_table_of(self.config))
+        ip = _canonicalize_ip(ip, nat64_table_of(self.config), self.config)
         identity = self._grouped_identity_of(ip, self.config)
         self._purge_banned_ip(ip)
         deletes = [("banned_ips", ip)]

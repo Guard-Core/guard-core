@@ -208,7 +208,7 @@ class IpBanLookupMixin(IpBanVersionMixin, IpBanEventMixin, IpBanRuleExemptionMix
         read from what this process holds, in the order the lookup tries it:
         the address, its grouped identity, a local network, then an operator
         network read back from Redis. ``None`` when nothing live covers it."""
-        ip = _canonicalize_ip(ip, nat64_table_of(self.config))
+        ip = _canonicalize_ip(ip, nat64_table_of(self.config), self.config)
         now = time.time()
         identity = self._grouped_identity_of(ip, self.config) if ":" in ip else None
         held = self._deciding_keyed_entry(ip, identity, now)
@@ -299,9 +299,8 @@ class IpBanLookupMixin(IpBanVersionMixin, IpBanEventMixin, IpBanRuleExemptionMix
     async def _ban_outcome_before_keys(
         self, ip: str, config: "SecurityConfig | None"
     ) -> bool | PendingKeysRead:
-        ip = _canonicalize_ip(
-            ip, nat64_table_of(self.config if config is None else config)
-        )
+        held = self.config if config is None else config
+        ip = _canonicalize_ip(ip, nat64_table_of(held), held)
         now = time.time()
         identity, verdict = self._local_lookup(ip, config, now)
         if verdict is False:

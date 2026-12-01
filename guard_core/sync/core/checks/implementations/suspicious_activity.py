@@ -94,6 +94,7 @@ def body_read_outcome(
         sensitive_headers=config.log_sensitive_headers,
         sensitive_params=config.log_sensitive_params,
         sensitive_body_fields=config.log_sensitive_body_fields,
+        config=config,
     )
     check.middleware.event_bus.send_middleware_event(
         event_type=EVENT_SUSPICIOUS_REQUEST,
@@ -135,6 +136,7 @@ def _queue_wait_outcome(
         sensitive_headers=config.log_sensitive_headers,
         sensitive_params=config.log_sensitive_params,
         sensitive_body_fields=config.log_sensitive_body_fields,
+        config=config,
     )
     check.middleware.event_bus.send_middleware_event(
         event_type=EVENT_SUSPICIOUS_REQUEST,
@@ -223,6 +225,7 @@ class SuspiciousActivityCheck(SecurityCheck):
             sensitive_headers=self.config.log_sensitive_headers,
             sensitive_params=self.config.log_sensitive_params,
             sensitive_body_fields=self.config.log_sensitive_body_fields,
+            config=self.config,
         )
 
         message = "Suspicious pattern detected (passive mode)"
@@ -290,6 +293,7 @@ class SuspiciousActivityCheck(SecurityCheck):
             sensitive_headers=self.config.log_sensitive_headers,
             sensitive_params=self.config.log_sensitive_params,
             sensitive_body_fields=self.config.log_sensitive_body_fields,
+            config=self.config,
         )
 
         self.middleware.event_bus.send_middleware_event(

@@ -160,7 +160,11 @@ class RuleAttribution:
             return self._stamp(False)
         return self._stamp(
             _ip_in_list(
-                address, client_ip, self.config.blacklist, nat64_table_of(self.config)
+                address,
+                client_ip,
+                self.config.blacklist,
+                nat64_table_of(self.config),
+                self.config,
             )
         )
 
