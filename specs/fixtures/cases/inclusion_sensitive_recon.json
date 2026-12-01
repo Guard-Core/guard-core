@@ -1180,6 +1180,126 @@
         "processed_length": 20,
         "detection_method": "enhanced"
       }
+    },
+    {
+      "id": "recon_vpn_host_name_with_a_long_label",
+      "input": {
+        "content": "sslvpn-gateway-production-eu.example.com",
+        "context": "query_param"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "(?=[cCdDsSrR/gGmMvV])(?:(?<![A-Za-z0-9+])(?:dana-(?:na|cached)|sslvpn|RDWeb|global-protect|sonicui|myvpn|vpntunnel)(?![A-Za-z0-9])|(?<![A-Za-z0-9])CSCOE(?![A-Za-z0-9])|/owa/|/ecp/|ssl-vpn/|svpn/|/remote/login|versa/login)",
+            "match": "sslvpn",
+            "position": 0,
+            "category": "recon",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 40,
+        "processed_length": 40,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "recon_vpn_host_name_with_a_punycode_top_label",
+      "input": {
+        "content": "sslvpn-gateway-production-eu.example.xn--p1ai",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "(?=[cCdDsSrR/gGmMvV])(?:(?<![A-Za-z0-9+])(?:dana-(?:na|cached)|sslvpn|RDWeb|global-protect|sonicui|myvpn|vpntunnel)(?![A-Za-z0-9])|(?<![A-Za-z0-9])CSCOE(?![A-Za-z0-9])|/owa/|/ecp/|ssl-vpn/|svpn/|/remote/login|versa/login)",
+            "match": "sslvpn",
+            "position": 0,
+            "category": "recon",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 45,
+        "processed_length": 44,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "recon_vpn_host_name_with_a_trailing_dot",
+      "input": {
+        "content": "myvpn-portal-gateway-eu-west-1.example.com.",
+        "context": "query_param"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "(?=[cCdDsSrR/gGmMvV])(?:(?<![A-Za-z0-9+])(?:dana-(?:na|cached)|sslvpn|RDWeb|global-protect|sonicui|myvpn|vpntunnel)(?![A-Za-z0-9])|(?<![A-Za-z0-9])CSCOE(?![A-Za-z0-9])|/owa/|/ecp/|ssl-vpn/|svpn/|/remote/login|versa/login)",
+            "match": "myvpn",
+            "position": 0,
+            "category": "recon",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 43,
+        "processed_length": 43,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "recon_vpn_lowercase_dashed_slug",
+      "input": {
+        "content": "sslvpn-gateway-production-eu",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "(?=[cCdDsSrR/gGmMvV])(?:(?<![A-Za-z0-9+])(?:dana-(?:na|cached)|sslvpn|RDWeb|global-protect|sonicui|myvpn|vpntunnel)(?![A-Za-z0-9])|(?<![A-Za-z0-9])CSCOE(?![A-Za-z0-9])|/owa/|/ecp/|ssl-vpn/|svpn/|/remote/login|versa/login)",
+            "match": "sslvpn",
+            "position": 0,
+            "category": "recon",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 28,
+        "processed_length": 28,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "recon_vpn_mixed_case_host_name",
+      "input": {
+        "content": "SSLVPN-Gateway-Production-EU.example.com",
+        "context": "query_param"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "(?=[cCdDsSrR/gGmMvV])(?:(?<![A-Za-z0-9+])(?:dana-(?:na|cached)|sslvpn|RDWeb|global-protect|sonicui|myvpn|vpntunnel)(?![A-Za-z0-9])|(?<![A-Za-z0-9])CSCOE(?![A-Za-z0-9])|/owa/|/ecp/|ssl-vpn/|svpn/|/remote/login|versa/login)",
+            "match": "SSLVPN",
+            "position": 0,
+            "category": "recon",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 40,
+        "processed_length": 40,
+        "detection_method": "enhanced"
+      }
     }
   ]
 }

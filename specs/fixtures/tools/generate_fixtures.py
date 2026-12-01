@@ -159,6 +159,27 @@ OPAQUE_TOKEN_CASES = [
     ("recon_vpn_short_dashed_hostname", "query_param", "sslvpn-gw.corp.example.com"),
     ("recon_vpn_dotted_hostname", "query_param", "sslvpn.corp.example.com"),
     ("recon_vpn_whole_value_with_a_dash", "query_param", "my-global-protect-gw"),
+    (
+        "recon_vpn_host_name_with_a_long_label",
+        "query_param",
+        "sslvpn-gateway-production-eu.example.com",
+    ),
+    (
+        "recon_vpn_host_name_with_a_punycode_top_label",
+        "request_body",
+        "sslvpn-gateway-production-eu.example.xn--p1ai",
+    ),
+    (
+        "recon_vpn_host_name_with_a_trailing_dot",
+        "query_param",
+        "myvpn-portal-gateway-eu-west-1.example.com.",
+    ),
+    ("recon_vpn_lowercase_dashed_slug", "request_body", "sslvpn-gateway-production-eu"),
+    (
+        "recon_vpn_mixed_case_host_name",
+        "query_param",
+        "SSLVPN-Gateway-Production-EU.example.com",
+    ),
 ]
 
 OPAQUE_PICKLE_CASES = [
@@ -200,6 +221,11 @@ OPAQUE_PICKLE_CASES = [
     ("deser_pickle_posix_after_a_slash_before_a_letter", "query_param", "x/cposixy"),
     ("deser_pickle_posix_after_a_letter", "request_body", "xcposix/"),
     ("deser_pickle_posix_after_a_plus_sign", "request_body", "x+cposix/"),
+    ("deser_pickle_posix_after_a_character_reference", "query_param", "x&#65;cposix"),
+    ("deser_pickle_posix_after_an_encoded_plus_sign", "request_body", "&#43;cposix"),
+    ("deser_pickle_posix_after_an_encoded_slash", "query_param", "x&#47;cposixy"),
+    ("deser_pickle_posix_before_a_space_after_a_letter", "request_body", "Acposix y"),
+    ("deser_pickle_posix_before_a_trailing_newline", "query_param", "Acposix\n"),
     *(
         (
             f"opaque_token_holds_a_bordered_{literal}_in_{context}",

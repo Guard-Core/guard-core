@@ -3115,6 +3115,126 @@
       }
     },
     {
+      "id": "deser_pickle_posix_after_a_character_reference",
+      "input": {
+        "content": "x&#65;cposix",
+        "context": "query_param"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "(?:(?<![A-Za-z0-9+/_.-])cposix|(?<![A-Za-z0-9+])cposix(?![A-Za-z0-9])|cposix(?=\\s|\\\\n))",
+            "match": "cposix",
+            "position": 6,
+            "category": "deserialization",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 12,
+        "processed_length": 8,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "deser_pickle_posix_after_an_encoded_plus_sign",
+      "input": {
+        "content": "&#43;cposix",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "(?:(?<![A-Za-z0-9+/_.-])cposix|(?<![A-Za-z0-9+])cposix(?![A-Za-z0-9])|cposix(?=\\s|\\\\n))",
+            "match": "cposix",
+            "position": 5,
+            "category": "deserialization",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 11,
+        "processed_length": 7,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "deser_pickle_posix_after_an_encoded_slash",
+      "input": {
+        "content": "x&#47;cposixy",
+        "context": "query_param"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "(?:(?<![A-Za-z0-9+/_.-])cposix|(?<![A-Za-z0-9+])cposix(?![A-Za-z0-9])|cposix(?=\\s|\\\\n))",
+            "match": "cposix",
+            "position": 6,
+            "category": "deserialization",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 13,
+        "processed_length": 9,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "deser_pickle_posix_before_a_space_after_a_letter",
+      "input": {
+        "content": "Acposix y",
+        "context": "request_body"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "(?:(?<![A-Za-z0-9+/_.-])cposix|(?<![A-Za-z0-9+])cposix(?![A-Za-z0-9])|cposix(?=\\s|\\\\n))",
+            "match": "cposix",
+            "position": 1,
+            "category": "deserialization",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 9,
+        "processed_length": 9,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "deser_pickle_posix_before_a_trailing_newline",
+      "input": {
+        "content": "Acposix\n",
+        "context": "query_param"
+      },
+      "expected": {
+        "is_threat": true,
+        "threat_score": 1.0,
+        "threats": [
+          {
+            "type": "regex",
+            "pattern": "(?:(?<![A-Za-z0-9+/_.-])cposix|(?<![A-Za-z0-9+])cposix(?![A-Za-z0-9])|cposix(?=\\s|\\\\n))",
+            "match": "cposix",
+            "position": 1,
+            "category": "deserialization",
+            "weight": 1.0
+          }
+        ],
+        "original_length": 8,
+        "processed_length": 7,
+        "detection_method": "enhanced"
+      }
+    },
+    {
       "id": "opaque_token_holds_a_bordered_cposix_in_request_body",
       "input": {
         "content": "P3wQ8I-edvuG9rbU9ie6rlD9E2GXb1WwqNu3zpas4qYOp6147oHRoM2VLIzWaDObYTShLj1sX4YzPMKS-cposix_hOrGIdhosGR0Y2fxAq3PGs_btOWhqy9Y92KAJNlS4K1Rqgvc1np7gb_QTsL62DMAFY_gbpOqepJ52hoz",
