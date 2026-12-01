@@ -6,9 +6,8 @@ where it has not."""
 import copy
 import gc
 import logging
-import weakref
 from collections import OrderedDict
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 import pytest
 
@@ -43,18 +42,15 @@ def _config(mode: str = "full", **fields: object) -> SyncSecurityConfig:
 
 
 @pytest.fixture
-def registry(
-    monkeypatch: pytest.MonkeyPatch,
-) -> "weakref.WeakValueDictionary[int, object]":
-    fresh: weakref.WeakValueDictionary[int, object] = weakref.WeakValueDictionary()
-    monkeypatch.setattr(_parked_records, "_LIVE_CONFIGS", fresh)
-    monkeypatch.setattr(_parked_records, "_PRIVATE_MODE_CONFIGS", {})
-    return fresh
+def registry(monkeypatch: pytest.MonkeyPatch) -> Callable[[], int]:
+    monkeypatch.setattr(_parked_records, "_LIVE_CONFIGS", ())
+    monkeypatch.setattr(_parked_records, "_PRIVATE_MODE_CONFIGS", ())
+    return _parked_records.live_config_count
 
 
 @pytest.mark.usefixtures("lenient_unscoped_log_helpers")
 def test_a_dropped_config_leaves_the_registry_without_a_pass_of_the_collector(
-    registry: "weakref.WeakValueDictionary[int, object]",
+    registry: Callable[[], int],
 ) -> None:
     kept = [_config() for _ in range(3)]
     gc.collect()
@@ -63,12 +59,12 @@ def test_a_dropped_config_leaves_the_registry_without_a_pass_of_the_collector(
         SyncSecurityConfig(enable_redis=False)
     gc.collect()
 
-    assert _parked_records.live_config_count() == before == len(kept) == len(registry)
+    assert _parked_records.live_config_count() == before == len(kept) == registry()
 
 
 @pytest.mark.usefixtures("lenient_unscoped_log_helpers")
 def test_a_copy_of_a_config_is_registered_too(
-    registry: "weakref.WeakValueDictionary[int, object]",
+    registry: Callable[[], int],
 ) -> None:
     original = _config("truncate")
     clones = [
@@ -78,12 +74,12 @@ def test_a_copy_of_a_config_is_registered_too(
         original.model_copy(update={"rate_limit": 7}),
     ]
 
-    assert len(registry) == 1 + len(clones)
+    assert registry() == 1 + len(clones)
 
 
 @pytest.mark.usefixtures("lenient_unscoped_log_helpers")
 def test_an_unscoped_helper_follows_a_mode_assigned_after_construction(
-    registry: "weakref.WeakValueDictionary[int, object]",
+    registry: Callable[[], int],
 ) -> None:
     config = _config()
     assert privacy.log_ip("203.0.113.9") == "203.0.113.9"
@@ -99,7 +95,7 @@ def test_an_unscoped_helper_follows_a_mode_assigned_after_construction(
 
 @pytest.mark.usefixtures("lenient_unscoped_log_helpers")
 def test_the_strictest_live_config_wins_hash_over_truncate_over_full(
-    registry: "weakref.WeakValueDictionary[int, object]",
+    registry: Callable[[], int],
 ) -> None:
     live = [_config("full"), _config("truncate")]
     assert privacy.log_ip("203.0.113.9") == "203.0.113.0/24"
@@ -108,12 +104,12 @@ def test_the_strictest_live_config_wins_hash_over_truncate_over_full(
     shown = privacy.log_ip("203.0.113.9")
     assert shown.startswith("ip-")
     assert shown == privacy.log_ip("203.0.113.9", live[2])
-    assert len(registry) == len(live)
+    assert registry() == len(live)
 
 
 @pytest.mark.usefixtures("lenient_unscoped_log_helpers")
 def test_an_unscoped_value_is_shown_only_when_every_live_config_shows_it(
-    registry: "weakref.WeakValueDictionary[int, object]",
+    registry: Callable[[], int],
 ) -> None:
     live = [_config(log_header_values=True, log_query_values=True)]
     assert privacy.log_header_value("secret") == "secret"
@@ -122,12 +118,12 @@ def test_an_unscoped_value_is_shown_only_when_every_live_config_shows_it(
     live.append(_config())
     assert privacy.log_header_value("secret") == privacy.VALUE_OMITTED
     assert privacy.log_request_url("http://t/p?q=1") == "http://t/p?q"
-    assert len(registry) == len(live)
+    assert registry() == len(live)
 
 
 @pytest.mark.usefixtures("lenient_unscoped_log_helpers")
 def test_with_no_live_config_the_defaults_apply(
-    registry: "weakref.WeakValueDictionary[int, object]",
+    registry: Callable[[], int],
 ) -> None:
     assert privacy.log_ip("203.0.113.9") == "203.0.113.9"
     assert privacy.log_header_value("v") == privacy.VALUE_OMITTED
@@ -135,7 +131,7 @@ def test_with_no_live_config_the_defaults_apply(
 
 @pytest.mark.usefixtures("strict_unscoped_log_helpers")
 def test_under_the_test_switch_a_helper_with_neither_config_nor_scope_raises(
-    registry: "weakref.WeakValueDictionary[int, object]",
+    registry: Callable[[], int],
 ) -> None:
     config = _config("truncate")
 
@@ -226,7 +222,9 @@ def warn_again(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     yield
 
 
-@pytest.mark.usefixtures("warn_again", "strict_unscoped_log_helpers")
+@pytest.mark.usefixtures(
+    "warn_again", "strict_unscoped_log_helpers", "both_fallback_states"
+)
 @pytest.mark.parametrize("mode", ["truncate", "hash"])
 @pytest.mark.parametrize(("name", "fields", "peer", "chain", "phrase"), _CASES)
 def test_the_extraction_warnings_follow_the_setting_with_no_app_scope(
@@ -254,7 +252,7 @@ def test_the_extraction_warnings_follow_the_setting_with_no_app_scope(
 
 @pytest.mark.usefixtures("lenient_unscoped_log_helpers")
 def test_a_copy_that_updates_the_mode_and_a_mode_set_back_are_followed(
-    registry: "weakref.WeakValueDictionary[int, object]",
+    registry: Callable[[], int],
 ) -> None:
     original = _config()
     copied = original.model_copy(update={"log_client_ip": "truncate"})
@@ -262,4 +260,107 @@ def test_a_copy_that_updates_the_mode_and_a_mode_set_back_are_followed(
 
     copied.log_client_ip = "full"
     assert privacy.log_ip("203.0.113.9") == "203.0.113.9"
-    assert len(registry) == 2
+    assert registry() == 2
+
+
+# ---- config reaches the helpers that can reach one -------------------------------
+
+
+class _Patterns:
+    """A patterns manager as the scan holds it: it knows its app's config."""
+
+    def __init__(self, config: SyncSecurityConfig) -> None:
+        self._config = config
+
+    def _scan_config(self) -> SyncSecurityConfig:
+        return self._config
+
+
+_CLIENT = "203.0.113.9"
+
+
+def _said(caplog: pytest.LogCaptureFixture) -> str:
+    return "\n".join(r.getMessage() + " " + repr(r.__dict__) for r in caplog.records)
+
+
+@pytest.mark.usefixtures("strict_unscoped_log_helpers", "both_fallback_states")
+@pytest.mark.parametrize("mode", ["truncate", "hash"])
+def test_the_scan_warnings_follow_the_setting_through_the_patterns_manager(
+    caplog: pytest.LogCaptureFixture, mode: str
+) -> None:
+    from guard_core.sync._utils import detection_scan
+
+    patterns = _Patterns(_config(mode))
+    detection_scan._json_depth_warned.set(False)
+    detection_scan._scanned_value_count.set(0)
+    detection_scan._scan_value_cap.set(0)
+    detection_scan._scan_char_cap.set(1)
+    detection_scan._scanned_char_count.set(5)
+    detection_scan._scan_char_cap_warned.set(False)
+    detection_scan._scan_time_cap_warned.set(False)
+    caplog.clear()
+    with caplog.at_level(logging.DEBUG):
+        detection_scan._warn_json_depth_cap_reached_once(_CLIENT, patterns)
+        assert detection_scan._scan_value_budget_exhausted(_CLIENT, patterns)
+        assert detection_scan._scan_char_budget_exhausted(_CLIENT, 9, patterns)
+        detection_scan._warn_scan_time_cap_reached_once(_CLIENT, patterns)
+        detection_scan._log_detected_component(
+            "<script>", "query param 'q'", _CLIENT, "WARNING", "xss", patterns
+        )
+    said = _said(caplog)
+
+    for phrase in (
+        "detection_max_json_depth",
+        "detection_max_scan_values",
+        "detection_max_scan_chars",
+        "detection_max_scan_seconds",
+        "Potential attack detected",
+    ):
+        assert phrase in said, f"the line was not logged: {phrase}"
+    assert _CLIENT not in said
+
+
+@pytest.mark.usefixtures("strict_unscoped_log_helpers", "both_fallback_states")
+@pytest.mark.parametrize("mode", ["truncate", "hash"])
+def test_log_activity_follows_the_config_it_is_given_with_no_scope(
+    caplog: pytest.LogCaptureFixture, mode: str
+) -> None:
+    from guard_core.sync.utils import log_activity
+
+    config = _config(mode)
+    request = SyncMockGuardRequest(
+        path="/x", headers={"User-Agent": "x"}, client_host=_CLIENT
+    )
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        log_activity(
+            request,
+            logging.getLogger("guard_core"),
+            log_type="suspicious",
+            reason=f"Rate limit exceeded for IP: {_CLIENT}",
+            config=config,
+        )
+    said = _said(caplog)
+
+    assert "Suspicious activity detected from" in said
+    assert _CLIENT not in said
+
+
+@pytest.mark.usefixtures(
+    "warn_again", "strict_unscoped_log_helpers", "both_fallback_states"
+)
+@pytest.mark.parametrize("mode", ["truncate", "hash"])
+def test_the_nat64_warning_from_a_trusted_proxy_check_follows_the_config(
+    caplog: pytest.LogCaptureFixture, mode: str
+) -> None:
+    config = _config(mode, trusted_proxies=[PROXY])
+    caplog.clear()
+    with caplog.at_level(logging.DEBUG):
+        ip_extraction._is_trusted_proxy(
+            NAT64_CLIENT, [PROXY], nat64.DEFAULT_NAT64_TABLE, config
+        )
+        ip_extraction._canonicalize_ip(NAT64_CLIENT, nat64.DEFAULT_NAT64_TABLE, config)
+    said = _said(caplog)
+
+    assert "A NAT64 address embeds the non-global" in said
+    assert "10.0.0.1" not in said

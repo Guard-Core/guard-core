@@ -6,7 +6,6 @@ import re
 import secrets
 import sys
 import uuid
-import weakref
 from collections.abc import AsyncGenerator, Callable, Generator, Iterator, Sequence
 from importlib.machinery import ModuleSpec
 from pathlib import Path
@@ -1217,10 +1216,35 @@ def _isolate_live_config_registry() -> Iterator[None]:
     asking for it this early would delay its undo past the other fixtures'
     teardown.)"""
     saved = (_parked_records._LIVE_CONFIGS, _parked_records._PRIVATE_MODE_CONFIGS)
-    _parked_records._LIVE_CONFIGS = weakref.WeakValueDictionary()
-    _parked_records._PRIVATE_MODE_CONFIGS = {}
+    _parked_records._LIVE_CONFIGS = ()
+    _parked_records._PRIVATE_MODE_CONFIGS = ()
     yield
     _parked_records._LIVE_CONFIGS, _parked_records._PRIVATE_MODE_CONFIGS = saved
+
+
+@pytest.fixture
+def fallbacks_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The three fallbacks of the log helpers (strictest live mode, the unscoped
+    policy, the value switches) answer as if no config were alive, so a line that a
+    config is passed to still follows it while a line that depends on a fallback
+    shows the defaults. A pin that must hold without the fallback runs with this."""
+    monkeypatch.setattr(_log_privacy_module, "_strictest_live_mode", lambda: "full")
+    monkeypatch.setattr(
+        _log_privacy_module,
+        "_unscoped_privacy",
+        lambda: _log_privacy_module.DEFAULT_LOG_PRIVACY,
+    )
+    monkeypatch.setattr(
+        _log_privacy_module, "_every_live_config_shows", lambda name: False
+    )
+
+
+@pytest.fixture(params=["fallbacks on", "fallbacks off"])
+def both_fallback_states(request: pytest.FixtureRequest) -> str:
+    """Runs the test twice: with the fallbacks and with all three disabled."""
+    if request.param == "fallbacks off":
+        request.getfixturevalue("fallbacks_disabled")
+    return str(request.param)
 
 
 @pytest.fixture

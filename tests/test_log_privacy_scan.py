@@ -3,6 +3,7 @@ matched value goes through a ``log_privacy`` helper; the scan refuses a raw one.
 
 import ast
 import re
+from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -621,7 +622,8 @@ def test_the_flow_scan_is_green_on_the_same_sites_routed_through_helpers() -> No
 # ---- Layer (b): where every other log argument gets its data, by key ------------
 #
 # Rule: each non-literal log argument that is not a bare helper call is one key,
-# ``file|enclosing function|its data leaves``. The leaves are the sorted set of
+# ``file|enclosing function|its data leaves`` (a list: two calls with the same data
+# are two keys). The leaves are the sorted set of
 # Names, Attributes, Calls and Subscripts the argument is built from, written by
 # ``_render`` (the same on every interpreter), with the literal parts of an f-string
 # dropped and a Name replaced by the leaves of what the function assigns to it,
@@ -633,8 +635,9 @@ def test_the_flow_scan_is_green_on_the_same_sites_routed_through_helpers() -> No
 # ``warnings.warn``, ``_log_at_level`` and ``_log_exception_safely``; the values of
 # ``extra=`` count. Limit: a parameter is a leaf named after itself, so data a
 # caller feeds into it, and what a helper function returns, are not followed (one
-# call is one leaf), nor a second hop; the runtime marker test and the test-only
-# strict mode (a helper that finds neither config nor scope raises) cover that.
+# call is one leaf), nor attributes of ``self`` set elsewhere, nor a second hop; the
+# runtime marker test and the test-only strict mode (a helper that finds neither
+# config nor scope raises) cover that.
 
 _KEYS_FILE = Path(__file__).resolve().parent / "log_argument_keys.txt"
 _NOT_DATA = frozenset({"self", "cls"})
@@ -667,14 +670,68 @@ def _render(node: ast.AST) -> str:
     return f"{type(node).__name__}({', '.join(children)})"
 
 
-def _local_values(function: ast.AST) -> dict[str, list[ast.expr]]:
-    values: dict[str, list[ast.expr]] = {}
+_ADDING_METHODS = frozenset(
+    {"append", "extend", "add", "insert", "update", "appendleft", "setdefault"}
+)
+
+
+def _local_values(
+    function: ast.AST, outer: dict[str, list[ast.expr]] | None = None
+) -> dict[str, list[ast.expr]]:
+    """What each local name is filled from: assignments (also ``+=``, a loop
+    target, a walrus), a value put into a local container (``parts.append(x)``),
+    ``with ... as name``, ``except ... as name`` (the calls of the try body, the
+    only data an exception can carry) and, for a nested function, the names of the
+    functions around it (a closure variable)."""
+    values: dict[str, list[ast.expr]] = {k: list(v) for k, v in (outer or {}).items()}
     for targets, value in _assignments(function):
         for target in targets:
             for name in ast.walk(target):
                 if isinstance(name, ast.Name):
                     values.setdefault(name.id, []).append(value)
+    for node in _own_nodes(function):
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr in _ADDING_METHODS
+            and isinstance(node.func.value, ast.Name)
+        ):
+            given = [*node.args, *(k.value for k in node.keywords)]
+            values.setdefault(node.func.value.id, []).extend(given)
+        elif isinstance(node, (ast.With, ast.AsyncWith)):
+            for item in node.items:
+                for name in ast.walk(item.optional_vars or ast.Constant(value=None)):
+                    if isinstance(name, ast.Name):
+                        values.setdefault(name.id, []).append(item.context_expr)
+        elif isinstance(node, ast.Try):
+            calls = [
+                n
+                for statement in node.body
+                for n in ast.walk(statement)
+                if isinstance(n, ast.Call)
+            ]
+            for handler in node.handlers:
+                if handler.name:
+                    values.setdefault(handler.name, []).extend(calls)
     return values
+
+
+def _values_by_function(
+    tree: ast.AST,
+) -> dict[int, dict[str, list[ast.expr]]]:
+    """``_local_values`` of every function, a nested one seeing its parents'."""
+    found: dict[int, dict[str, list[ast.expr]]] = {}
+
+    def visit(node: ast.AST, outer: dict[str, list[ast.expr]] | None) -> None:
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                found[id(child)] = _local_values(child, outer)
+                visit(child, found[id(child)])
+            else:
+                visit(child, outer)
+
+    visit(tree, None)
+    return found
 
 
 def _leaves(
@@ -704,20 +761,23 @@ def _leaves(
     )
 
 
-def log_argument_keys(sources: dict[str, str]) -> set[str]:
-    keys = set()
+def log_argument_keys(sources: dict[str, str]) -> list[str]:
+    """One key per log argument, in a list so that two calls with the same data
+    stay two keys (a call added next to an identical one is seen)."""
+    keys = []
     for relative, text in sources.items():
-        values_of: dict[int, dict[str, list[ast.expr]]] = {}
-        for function, _, arguments in _log_calls(ast.parse(text)):
-            values = values_of.setdefault(id(function), _local_values(function))
+        tree = ast.parse(text)
+        values_of = _values_by_function(tree)
+        for function, _, arguments in _log_calls(tree):
+            values = values_of[id(function)]
             for argument in arguments:
                 if _is_literal(argument) or _is_bare_helper(argument):
                     continue
                 leaves = sorted(_leaves(argument, values, frozenset()))
-                keys.add(
+                keys.append(
                     f"{relative}|{function.name}|{'; '.join(leaves) or '<constant>'}"
                 )
-    return keys
+    return sorted(keys)
 
 
 def _is_literal(node: ast.expr) -> bool:
@@ -735,10 +795,10 @@ def _is_bare_helper(node: ast.expr) -> bool:
 
 
 def test_every_log_argument_is_a_known_key() -> None:
-    keys = log_argument_keys(_tree_sources(_ROOT))
-    known = set(_KEYS_FILE.read_text().splitlines())
-    assert sorted(keys - known) == [], "log arguments no one has classified yet"
-    assert sorted(known - keys) == [], "keys that no log argument has any more"
+    keys = Counter(log_argument_keys(_tree_sources(_ROOT)))
+    known = Counter(_KEYS_FILE.read_text().splitlines())
+    assert sorted((keys - known).elements()) == [], "log arguments not classified yet"
+    assert sorted((known - keys).elements()) == [], "keys no log argument has any more"
 
 
 def test_a_swapped_log_argument_is_a_new_key() -> None:
@@ -782,3 +842,131 @@ def test_the_keys_see_extra_values_receivers_and_warnings_warn() -> None:
         "    logger.info('y', extra={'k': x})\n"
     )
     assert len(log_argument_keys({"m.py": planted})) == 3
+
+
+_BYPASS_SHAPES = {
+    "a value appended to a list that is joined": (
+        "def f(request):\n    parts = []\n"
+        "    parts.append(request.headers['x'])\n"
+        "    logger.warning(', '.join(parts))\n"
+    ),
+    "a value in a with-as name": (
+        "def f(request):\n    with ctx(request.headers['x']) as m:\n"
+        "        logger.warning('%s', m)\n"
+    ),
+    "an except-as name": (
+        "def f(request):\n    try:\n        use(request.headers['x'])\n"
+        "    except Exception as e:\n        logger.warning('%s', e)\n"
+    ),
+    "a closure variable": (
+        "def f(request):\n    note = request.headers['x']\n"
+        "    def inner():\n        logger.warning('%s', note)\n    inner()\n"
+    ),
+    "a value added with +=": (
+        "def f(request):\n    text = 'a'\n    text += request.headers['x']\n"
+        "    logger.warning(text)\n"
+    ),
+}
+
+
+@pytest.mark.parametrize("shape", sorted(_BYPASS_SHAPES))
+def test_a_data_source_reached_by_a_bypass_shape_is_a_new_key(shape: str) -> None:
+    plain = _BYPASS_SHAPES[shape].replace("request.headers['x']", "'literal'")
+    with_data = _BYPASS_SHAPES[shape]
+    assert log_argument_keys({"m.py": plain}) != log_argument_keys({"m.py": with_data})
+    assert any("request.headers" in k for k in log_argument_keys({"m.py": with_data}))
+
+
+def test_two_log_calls_with_the_same_data_are_two_keys() -> None:
+    twice = "def f(x):\n    logger.warning('%s', x)\n    logger.error('%s', x)\n"
+    assert len(log_argument_keys({"m.py": twice})) == 2
+
+
+# ---- the AST list of helper calls (DESIGN-K3b B) and the cache rule ----------------
+
+_HELPER_ARGUMENTS = {
+    "log_ip": 2,
+    "log_ip_text": 2,
+    "log_request_url": 2,
+    "log_headers": 3,
+    "log_header_value": 2,
+    "log_match": 3,
+}
+_HOLDERS = re.compile(r"\b(config|patterns)\b|self\.config|self\._scan_config")
+
+# Helper calls with no config passed, in a function that holds none of a config, a
+# patterns manager or self.config, each with why. A new one is a reviewed decision.
+_NO_CONFIG_IN_REACH = {
+    ("handlers/_security_headers_events.py", "validate_csp_report"): (
+        "a method of the headers manager, which holds no config; it logs the page "
+        "addresses a browser reports"
+    ),
+    ("handlers/cloud_handler.py", "is_cloud_ip"): (
+        "a public method that keeps v4.4.0's two arguments; the manager holds no "
+        "config, and a request-cost pin runs it with none"
+    ),
+    ("handlers/cloud_handler.py", "get_cloud_provider_details"): (
+        "a public method that keeps v4.4.0's two arguments; the manager holds no config"
+    ),
+}
+
+
+def _helper_calls_without_a_config() -> list[tuple[str, str, str]]:
+    root = Path(__file__).resolve().parent.parent / "guard_core"
+    found = []
+    for path in sorted(root.rglob("*.py")):
+        relative = str(path.relative_to(root))
+        if relative.startswith("sync/") or path.name == "log_privacy.py":
+            continue
+        tree = ast.parse(path.read_text())
+        for function in ast.walk(tree):
+            if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            holds = bool(_HOLDERS.search(ast.unparse(function)))
+            for call in ast.walk(function):
+                if (
+                    isinstance(call, ast.Call)
+                    and isinstance(call.func, ast.Name)
+                    and call.func.id in _HELPER_ARGUMENTS
+                    and len(call.args) < _HELPER_ARGUMENTS[call.func.id]
+                    and not any(k.arg == "config" for k in call.keywords)
+                ):
+                    found.append(
+                        (relative, function.name, "holds" if holds else "none")
+                    )
+    return found
+
+
+def test_every_helper_call_without_a_config_is_in_a_function_that_holds_none() -> None:
+    holding = [
+        (f, fn) for f, fn, holds in _helper_calls_without_a_config() if holds == "holds"
+    ]
+    assert sorted(set(holding)) == [], "a config, patterns or self.config is in reach"
+
+
+def test_the_helper_calls_without_a_config_are_the_listed_ones() -> None:
+    none_in_reach = {
+        (f, fn) for f, fn, holds in _helper_calls_without_a_config() if holds == "none"
+    }
+    assert sorted(none_in_reach) == sorted(_NO_CONFIG_IN_REACH)
+
+
+def test_no_cached_function_takes_a_config() -> None:
+    root = Path(__file__).resolve().parent.parent / "guard_core"
+    offenders = []
+    for path in sorted(root.rglob("*.py")):
+        if str(path.relative_to(root)).startswith("sync/"):
+            continue
+        for function in ast.walk(ast.parse(path.read_text())):
+            if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            if not any(
+                re.search(r"(lru_)?cache", ast.unparse(d))
+                for d in function.decorator_list
+            ):
+                continue
+            for argument in (*function.args.args, *function.args.kwonlyargs):
+                text = ast.unparse(argument)
+                if argument.arg in {"config", "patterns"} or "SecurityConfig" in text:
+                    offenders.append((path.name, function.name, argument.arg))
+    assert offenders == []

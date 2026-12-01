@@ -19,7 +19,9 @@ from guard_core.utils import extract_client_ip
 from tests.conftest import MockGuardRequest
 from tests.test_core.conftest import build_route_pipeline
 
-pytestmark = pytest.mark.usefixtures("strict_unscoped_log_helpers")
+pytestmark = pytest.mark.usefixtures(
+    "strict_unscoped_log_helpers", "both_fallback_states"
+)
 
 PROXY = "203.0.113.77"
 NAT64_CLIENT = "64:ff9b::a00:1"
