@@ -6,6 +6,7 @@ from guard_core._geo_handler_for_tree import (
     GeoIPHandlerOfEitherTree,
     geo_ip_handler_for_tree,
 )
+from guard_core._parked_records import track_live_config
 from guard_core.sync._utils.config_registry import REDIS_HANDLERS
 from guard_core.sync._utils.pending_rule_base import revert_pending_rule_base
 from guard_core.sync._utils.sensitive_names import masking_tracebacks
@@ -53,6 +54,7 @@ class HandlerInitializer(_HandlerInitializerStepsMixin):
         adapter: str | None = None,
     ):
         self.config = config
+        track_live_config(config)
         self.redis_handler = redis_handler
         if redis_handler is not None:
             REDIS_HANDLERS.register(config, redis_handler)

@@ -69,7 +69,7 @@ def _strictest_live_mode() -> str:
     if _parked_records._unscoped_helpers_raise:
         _refuse_an_unscoped_call()
     mode = "full"
-    for reference in tuple(_parked_records._PRIVATE_MODE_CONFIGS.values()):
+    for reference in _parked_records._PRIVATE_MODE_CONFIGS:
         found = getattr(reference(), "log_client_ip", "full")
         if found == "hash":
             return "hash"
@@ -80,7 +80,7 @@ def _strictest_live_mode() -> str:
 
 def _every_live_config_shows(name: str) -> bool:
     _refuse_an_unscoped_call()
-    configs = list(_parked_records._LIVE_CONFIGS.values())
+    configs = _parked_records.live_configs()
     return bool(configs) and all(getattr(c, name, False) is True for c in configs)
 
 

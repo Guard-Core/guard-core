@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar, Token
 from typing import TYPE_CHECKING, Generic, TypeVar, overload
 
-from guard_core._parked_records import APP_SCOPE_RECORD
+from guard_core._parked_records import APP_SCOPE_RECORD, track_live_config
 from guard_core.sync._utils.scan_config_scope import _scan_config_scope
 
 if TYPE_CHECKING:
@@ -42,6 +42,9 @@ class AppScope:
 
     def __init__(self, config: "SyncSecurityConfig") -> None:
         self.config_ref = weakref.ref(config)
+        # an app that binds is registered for the log helpers' fallback even when
+        # its config skipped the constructor hooks (a subclass without super())
+        track_live_config(config)
         self.agent_handler: SyncAgentHandlerProtocol | None = None
         self.running_agents: list[SyncAgentHandlerProtocol] = []
         self.redis_handler: SyncRedisHandlerProtocol | None = None

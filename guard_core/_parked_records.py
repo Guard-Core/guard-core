@@ -11,6 +11,7 @@ when a call has neither a config nor an app scope (``log_privacy``), and the
 test-only switch that turns such a call into an AssertionError.
 """
 
+import threading
 import weakref
 
 APP_SCOPE_RECORD = "_guard_app_scope"
@@ -43,46 +44,55 @@ def without_per_app_records(instance_dict: dict[str, object]) -> dict[str, objec
     return {key: value for key, value in instance_dict.items() if key not in names}
 
 
-# id(config) -> config, held weakly: a SecurityConfig is unhashable, so no WeakSet,
-# and a dropped config leaves the registry with no pass of the collector's.
-_LIVE_CONFIGS: "weakref.WeakValueDictionary[int, object]" = (
-    weakref.WeakValueDictionary()
-)
+# The configs alive in the process, for the log helpers' fallback: an immutable tuple
+# of weak references, replaced (never edited) under one lock when a config is built
+# or its log_client_ip changes. A reader reads the name once and dereferences
+# outside any lock, so nothing it iterates changes under it, and there is no weakref
+# callback: a callback that took the lock would deadlock a collector pass that runs
+# inside a locked section on the same thread. A SecurityConfig is unhashable, so the
+# references are compared by identity, never held in a set.
+_registry_lock = threading.Lock()
+_LIVE_CONFIGS: "tuple[weakref.ref[object], ...]" = ()
+# The live configs whose log_client_ip is truncate or hash, kept apart so that the
+# common unscoped read (none of them) is one empty-tuple test.
+_PRIVATE_MODE_CONFIGS: "tuple[weakref.ref[object], ...]" = ()
+_PRIVATE_MODES = frozenset({"truncate", "hash"})
 _unscoped_helpers_raise = False
 
 
-# The live configs whose log_client_ip is truncate or hash, as plain weak
-# references, so the common unscoped read (none of them) is one empty-dict test.
-_PRIVATE_MODE_CONFIGS: "dict[int, weakref.ref[object]]" = {}
-_PRIVATE_MODES = frozenset({"truncate", "hash"})
+def _alive_without(
+    references: "tuple[weakref.ref[object], ...]", config: object
+) -> "list[weakref.ref[object]]":
+    return [r for r in references if (held := r()) is not None and held is not config]
 
 
 def note_log_client_ip(config: object) -> None:
     """Record whether ``config`` asks for a truncated or hashed address; called when
     the config is built or copied and whenever ``log_client_ip`` is assigned."""
-    key = id(config)
-    if getattr(config, "log_client_ip", "full") not in _PRIVATE_MODES:
-        _PRIVATE_MODE_CONFIGS.pop(key, None)
-        return
-
-    def forget(dead: "weakref.ref[object]") -> None:
-        if _PRIVATE_MODE_CONFIGS.get(key) is dead:
-            del _PRIVATE_MODE_CONFIGS[key]
-
-    _PRIVATE_MODE_CONFIGS[key] = weakref.ref(config, forget)
+    global _PRIVATE_MODE_CONFIGS
+    private = getattr(config, "log_client_ip", "full") in _PRIVATE_MODES
+    with _registry_lock:
+        kept = _alive_without(_PRIVATE_MODE_CONFIGS, config)
+        if private:
+            kept.append(weakref.ref(config))
+        _PRIVATE_MODE_CONFIGS = tuple(kept)
 
 
 def track_live_config(config: object) -> None:
-    _LIVE_CONFIGS[id(config)] = config
+    global _LIVE_CONFIGS
+    with _registry_lock:
+        kept = _alive_without(_LIVE_CONFIGS, config)
+        kept.append(weakref.ref(config))
+        _LIVE_CONFIGS = tuple(kept)
     note_log_client_ip(config)
 
 
 def live_configs() -> list[object]:
-    return list(_LIVE_CONFIGS.values())
+    return [c for r in _LIVE_CONFIGS if (c := r()) is not None]
 
 
 def live_config_count() -> int:
-    return len(_LIVE_CONFIGS)
+    return len(live_configs())
 
 
 def raise_on_unscoped_log_helpers(enabled: bool) -> bool:
