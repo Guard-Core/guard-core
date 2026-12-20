@@ -16,7 +16,7 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "[;|&]\\s*(?:ls|cat|rm|id|whoami|uname|wget|curl|nc|netcat|socat|bash|sh|python|perl)\\b",
+            "pattern": "[;|&]\\s*(?:ls|cat|rm|id|whoami|uname|wget|curl|nc|netcat|socat|bash|sh|python|perl)(?=\\s|$)",
             "match": "; cat",
             "position": 0,
             "category": "cmd_injection",
@@ -96,7 +96,7 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "[;|&]\\s*(?:ls|cat|rm|id|whoami|uname|wget|curl|nc|netcat|socat|bash|sh|python|perl)\\b",
+            "pattern": "[;|&]\\s*(?:ls|cat|rm|id|whoami|uname|wget|curl|nc|netcat|socat|bash|sh|python|perl)(?=\\s|$)",
             "match": "| nc",
             "position": 0,
             "category": "cmd_injection",
@@ -128,7 +128,7 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "[;|&]\\s*(?:ls|cat|rm|id|whoami|uname|wget|curl|nc|netcat|socat|bash|sh|python|perl)\\b",
+            "pattern": "[;|&]\\s*(?:ls|cat|rm|id|whoami|uname|wget|curl|nc|netcat|socat|bash|sh|python|perl)(?=\\s|$)",
             "match": "& rm",
             "position": 1,
             "category": "cmd_injection",
@@ -152,7 +152,7 @@
         "threats": [
           {
             "type": "regex",
-            "pattern": "[;|&]\\s*(?:ls|cat|rm|id|whoami|uname|wget|curl|nc|netcat|socat|bash|sh|python|perl)\\b",
+            "pattern": "[;|&]\\s*(?:ls|cat|rm|id|whoami|uname|wget|curl|nc|netcat|socat|bash|sh|python|perl)(?=\\s|$)",
             "match": "; curl",
             "position": 0,
             "category": "cmd_injection",
@@ -436,6 +436,21 @@
         "threats": [],
         "original_length": 33,
         "processed_length": 33,
+        "detection_method": "enhanced"
+      }
+    },
+    {
+      "id": "cmdi_benign_separator_prefixed_token",
+      "input": {
+        "content": "session=abc|rm-123",
+        "context": "header:cookie:session"
+      },
+      "expected": {
+        "is_threat": false,
+        "threat_score": 0.0,
+        "threats": [],
+        "original_length": 18,
+        "processed_length": 18,
         "detection_method": "enhanced"
       }
     }

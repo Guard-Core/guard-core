@@ -114,7 +114,7 @@ from guard_core.sync.handlers._suspatterns_state import (
 
 _SHELL_KEYWORD_COMMAND_RE = (
     r"[;|&]\s*(?:ls|cat|rm|id|whoami|uname|wget|curl|nc|netcat|socat|bash|sh|"
-    r"python|perl)\b"
+    r"python|perl)(?=\s|$)"
 )
 
 NOISE_PRONE_PATTERN_SOURCES: frozenset[str] = frozenset(
