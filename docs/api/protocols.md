@@ -262,6 +262,77 @@ class GeoIPHandler(Protocol):
 | `refresh()`       | Reload the dataset from source (periodic update). Required by the protocol even if a given implementation makes it a no-op. |
 | `close()`         | Release the dataset/file handles.                   |
 
+### Custom handler example
+
+Adapters can provide their own `GeoIPHandler`. The example below uses a local IP2Location LITE country database (DB1), so `blocked_countries` works without an IPinfo token.
+
+Install the lookup library:
+
+```bash
+pip install IP2Location
+```
+
+```python
+import IP2Location
+from guard_core.models import SecurityConfig
+
+
+class IP2LocationLiteHandler:
+    def __init__(self, bin_path: str) -> None:
+        self._bin_path = bin_path
+        self._db: IP2Location.IP2Location | None = None
+
+    @property
+    def is_initialized(self) -> bool:
+        return self._db is not None
+
+    async def initialize(self) -> None:
+        self._db = IP2Location.IP2Location(self._bin_path)
+
+    async def initialize_redis(self, redis_handler) -> None:
+        await self.initialize()
+
+    async def initialize_agent(self, agent_handler) -> None:
+        pass
+
+    def get_country(self, ip: str) -> str | None:
+        db = self._db
+        if db is None:
+            return None
+        try:
+            code = db.get_country_short(ip)
+        except Exception:
+            return None
+        if not isinstance(code, str) or len(code) != 2 or not code.isalpha():
+            return None
+        return code.upper()
+
+    async def refresh(self) -> None:
+        new_db = IP2Location.IP2Location(self._bin_path)
+        old_db = self._db
+        self._db = new_db
+        if old_db is not None:
+            old_db.close()
+
+    def close(self) -> None:
+        db = self._db
+        self._db = None
+        if db is not None:
+            db.close()
+
+
+config = SecurityConfig(
+    blocked_countries={"CN"},
+    geo_ip_handler=IP2LocationLiteHandler("IP2LOCATION-LITE-DB1.IPV6.BIN"),
+)
+```
+
+`get_country` returns `None` for private, reserved and invalid addresses, and for any lookup error, so it never raises during a request.
+
+The free DB1 LITE database (`IP2LOCATION-LITE-DB1.IPV6.BIN`) can be downloaded directly from <https://download.ip2location.com/lite/>. Signing up at <https://www.ip2location.com/register?id=lite> is optional and gives you a download token. The database is updated on the 1st and 15th of each month, so replacing the file and calling `refresh()` periodically is enough to keep it current.
+
+IP2Location LITE asks for attribution. Add this sentence somewhere reasonably prominent, such as a footer, About page or your documentation: `This site or product includes IP2Location LITE data available from https://www.ip2location.com.`
+
 ___
 
 RedisHandlerProtocol
