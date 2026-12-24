@@ -274,6 +274,7 @@ pip install IP2Location
 
 ```python
 import IP2Location
+from guard_core.models import SecurityConfig
 
 
 class IP2LocationLiteHandler:
@@ -289,7 +290,7 @@ class IP2LocationLiteHandler:
         self._db = IP2Location.IP2Location(self._bin_path)
 
     async def initialize_redis(self, redis_handler) -> None:
-        pass
+        await self.initialize()
 
     async def initialize_agent(self, agent_handler) -> None:
         pass
@@ -307,8 +308,11 @@ class IP2LocationLiteHandler:
         return code.upper()
 
     async def refresh(self) -> None:
-        self.close()
-        await self.initialize()
+        new_db = IP2Location.IP2Location(self._bin_path)
+        old_db = self._db
+        self._db = new_db
+        if old_db is not None:
+            old_db.close()
 
     def close(self) -> None:
         db = self._db
